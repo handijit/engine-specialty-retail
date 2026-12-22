@@ -127,9 +127,9 @@ const PersonField = ({
   );
 };
 
-/** Who works at the counter; nothing is drawn while the shop has nobody written. */
+/** Who works at the counter, by the trade's word unless `label` says another; nothing is drawn while the shop has nobody written. */
 const StaffField = ({
-  label = "Kasiyer",
+  label,
   onChange,
   value,
 }: {
@@ -137,7 +137,7 @@ const StaffField = ({
   readonly value: string | null;
   readonly onChange: (id: string | null) => void;
 }): ReactElement | null => {
-  const { call } = useEngine();
+  const { call, term } = useEngine();
   const staff = useLoad(
     () =>
       call<Page<{ id: string; name: string }>>("staff.employee:list", {
@@ -148,12 +148,13 @@ const StaffField = ({
   );
   const rows = staff.data?.rows ?? [];
   if (rows.length === 0) return null;
+  const name = label ?? term("cashier");
   return (
-    <Field label={label}>
+    <Field label={name}>
       {({ id }) => (
         <Select<string>
           id={id}
-          label={label}
+          label={name}
           placeholder="Seçin"
           options={rows.map((row) => ({ value: row.id, label: row.name }))}
           value={value}

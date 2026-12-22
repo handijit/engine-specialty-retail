@@ -33,7 +33,10 @@ it("gives a new file its ready lists before anything is asked", () => {
   expect(shop.call("shell.firstRun")).toMatchObject({ due: true });
   expect(shop.call("core.undo.peek")).toBeNull();
   // A product of the shop's own makes it a file in use.
-  const own = shop.save("catalog.product", { name: "Kendi ürünüm" });
+  const own = shop.save("catalog.product", {
+    name: "Kendi ürünüm",
+    group: shop.rows("catalog.group")[0]?.id,
+  });
   expect(shop.call("shell.firstRun")).toMatchObject({ due: false });
   shop.call("catalog.product:remove", { id: own.id, version: own.version });
   // The sample uses them and leaves them.

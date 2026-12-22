@@ -31,11 +31,11 @@ const SOLD = "c.kind IN ('sale', 'return') AND c.status = 'completed'";
 const COST = `COALESCE((SELECT SUM(CAST(ROUND(CAST(m.quantity AS REAL) * m.unit_cost / 1000000) AS INTEGER))
   FROM stock_movement m WHERE m.source_type = 'pos.cart' AND m.source_id = l.cart_id
     AND m.source_line_id = COALESCE(l.return_of_line_id, l.id)), 0)`;
-const CASHIER = reportColumn.text("cashier", "Kasiyer", { width: 20 });
+const CASHIER = reportColumn.text("cashier", "Personel", { width: 20 });
 const CASHIER_SQL = "COALESCE(NULLIF(c.staff_name, ''), '–') AS cashier";
 const BY_CASHIER = {
   key: "cashier",
-  label: "Kasiyere göre",
+  label: "Personele göre",
   columns: ["cashier"],
 };
 const money = (key: string, label: string): ReportColumn =>
@@ -177,8 +177,8 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
   defineReport({
     id: "treasury.cashiers",
     group: "treasury",
-    title: "Kasiyere göre satış",
-    description: "Her kasiyerin satışı, iadesi, iptali ve verdiği indirim.",
+    title: "Personele göre satış",
+    description: "Her çalışanın satışı, iadesi, iptali ve verdiği indirim.",
     keywords: "personel iptal iade",
     source: (values) => ({
       sql: `SELECT ${CASHIER_SQL}, SUM(c.kind = 'sale' AND c.status = 'completed') AS sales,

@@ -27,7 +27,7 @@ import type { ComponentProps, FC, ReactElement } from "react";
 import { useState } from "react";
 import { CashCoin, FileMedical, UpcScan } from "react-bootstrap-icons";
 
-import { moneyOf, quantity, statusOf } from "../kit";
+import { moneyOf, statusOf } from "../kit";
 import { useProgram, useSector } from "../program-context";
 import type { Route } from "../routes";
 
@@ -40,6 +40,7 @@ type Today = {
   readonly expiryDays: number;
   readonly sold: number;
   readonly pieces: number;
+  /** Milligrams of fine gold sold today. */
   readonly fine: number;
   /** The day of a till nobody counted. */
   readonly openDay: string | null;
@@ -221,7 +222,7 @@ const TodayPage: FC = () => {
       count: formatMoney(today.sold),
       tone: "neutral",
       hint: hasGold
-        ? `${String(today.pieces)} satış, ${quantity(today.fine, "g")} has`
+        ? `${String(today.pieces)} satış, ${moneyOf(today.fine, "HAS-G")}`
         : `${String(today.pieces)} satış`,
       onOpen: go({ view: "till", tab: "sales" }),
     };

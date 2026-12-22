@@ -432,7 +432,6 @@ const OpenRegister = ({
               </Text>
             )}
             <StaffField
-              label={term("cashier")}
               value={cart?.staffId ?? null}
               onChange={(staff) => head({ staff })}
             />

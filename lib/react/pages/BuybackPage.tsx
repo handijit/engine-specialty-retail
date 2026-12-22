@@ -180,11 +180,7 @@ const BuybackPage: FC = () => {
                   />
                 </FormGridItem>
                 <FormGridItem span={6}>
-                  <StaffField
-                    label={term("cashier")}
-                    value={staff}
-                    onChange={setStaff}
-                  />
+                  <StaffField value={staff} onChange={setStaff} />
                 </FormGridItem>
               </FormGrid>
             ),
