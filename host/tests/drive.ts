@@ -101,10 +101,14 @@ export const find = async (box: Locator, text: string): Promise<void> => {
 /** Takes an option of a short list with the keyboard. */
 export const choose = async (box: Locator, text: string): Promise<void> => {
   const page = box.page();
-  await box.focus();
-  await page.keyboard.press("Enter");
   const option = page.getByRole("option", { name: text }).first();
-  await option.waitFor();
+  // The options may still be on their way when the box is drawn: it opens once it has them.
+  await expect(async () => {
+    await box.focus();
+    if ((await box.getAttribute("aria-expanded")) !== "true")
+      await page.keyboard.press("Enter");
+    await expect(option).toBeVisible({ timeout: 300 });
+  }).toPass();
   // Down to it: letters typed at once would be a scanner's.
   for (let at = 0; at < 30; at += 1) {
     const isOn = await option.evaluate(

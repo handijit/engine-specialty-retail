@@ -217,6 +217,9 @@ const TASKS: readonly Task[] = [
         .getByTestId("register")
         .getByRole("row", { name: /Alyans/ })
         .waitFor();
+      // For half a second after a dialog the cursor is the scan bar's, unless a key or a click says
+      // otherwise; the next field is given the focus by the test, which is neither.
+      await page.waitForTimeout(600);
       await find(page.getByRole("combobox", { name: "Müşteri" }), "Ayşe");
       await button(page, /^Nakit/).click();
       await choose(
@@ -304,9 +307,8 @@ const TASKS: readonly Task[] = [
       await button(page, "Kullanım etiketi").click();
       await field(dialog(page), /^Günde/).fill("2");
       await page.keyboard.press("Enter");
-      await expect(
-        page.getByRole("dialog", { name: "Kullanım etiketi" })
-      ).toHaveCount(0);
+      // Without a label printer the label is shown; its own window is not the form's.
+      await expect(page.getByTestId("usage-dialog")).toHaveCount(0);
     },
   },
   {
