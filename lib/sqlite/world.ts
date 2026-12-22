@@ -362,11 +362,12 @@ const createWorld = (
 
 /**
  * How much of a batch is in stock (`Qty4`), as SQL: what the balance holds, and the boxes in
- * stock of a product followed box by box, whose movements are kept by their number.
+ * stock of a product followed box by box, whose movements are kept by their number. The index of
+ * the balances by batch holds only rows with one, and is used only when the query says so.
  */
 const lotQuantity = (lot: string): string =>
   `(COALESCE((SELECT SUM(b.quantity) FROM stock_balance b JOIN stock_warehouse w
-      ON w.id = b.warehouse_id AND w.kind <> 'virtual' WHERE b.lot_key = ${lot}), 0)
+      ON w.id = b.warehouse_id AND w.kind <> 'virtual' WHERE b.lot_key = ${lot} AND b.lot_key <> ''), 0)
     + (SELECT COUNT(*) FROM stock_serial n JOIN stock_serial_state s ON s.serial_id = n.id
       WHERE n.lot_id = ${lot} AND s.status = 'in_stock') * 10000)`;
 
