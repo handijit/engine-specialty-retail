@@ -74,9 +74,9 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
     body: (
       <p>
         {menu("till")} &gt; Gün sonu&apos;nda sayılanla olması gereken
-        karşılaştırılır; fark varsa nedenini yazın. Kapanan gün değişmez,
-        sonraki satış yeni günü açar. Tutanağı Gün sonları sekmesinden yeniden
-        yazdırabilirsiniz.
+        karşılaştırılır; fark varsa nedenini yazın. İadeler Z toplamına girmez.
+        Kapanan gün değişmez, sonraki satış yeni günü açar. Tutanağı Gün sonları
+        sekmesinden yeniden yazdırabilirsiniz.
       </p>
     ),
     keywords: ["kasa sayımı", "z raporu", "fark", "tutanak"],
@@ -92,11 +92,11 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
       <p>
         {menu("people")} &gt; Borçlular&apos;da kimin ne kadar borcu olduğunu
         görün, sayfasında Tahsil et&apos;e basın. Defterdeki eski borcu kişinin
-        bilgilerine Önceki borcu olarak yazın. Hesap dökümünü yazdırıp
-        verebilirsiniz.
+        bilgilerine Önceki borcu olarak yazın. Hesap dökümünü ya da Mutabakat
+        mektubunu aynı sayfadan yazdırabilirsiniz.
       </p>
     ),
-    keywords: ["borç", "veresiye", "tahsilat", "hesap dökümü"],
+    keywords: ["borç", "veresiye", "tahsilat", "hesap dökümü", "mutabakat"],
     screens: ["people", "person", "till"],
     route: { view: "people" },
   },

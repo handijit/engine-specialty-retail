@@ -16,6 +16,7 @@ import { useMemo, useState } from "react";
 import { RecordPicker } from "./kit";
 import type { Page } from "./kit";
 import { useProgram } from "./program-context";
+import type { Route } from "./routes";
 
 /** What a new person of each side starts as, and which the lists and the pickers show. */
 const useKinds = (): {
@@ -34,6 +35,14 @@ const useKinds = (): {
     };
   }, [contactKinds]);
 };
+
+/** Where a person's page is: who the shop buys from has a page of their own. */
+const personPage = (
+  id: string,
+  kind: string,
+  suppliers: readonly string[]
+): Route =>
+  suppliers.includes(kind) ? { view: "supplier", id } : { view: "person", id };
 
 type PersonFieldProps = {
   readonly label: string;
@@ -132,4 +141,4 @@ const StaffField = ({
   );
 };
 
-export { PersonField, StaffField, useKinds };
+export { personPage, PersonField, StaffField, useKinds };

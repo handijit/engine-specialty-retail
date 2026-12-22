@@ -5,7 +5,6 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import {
   ContentCard,
-  DuplicateNotice,
   ListPage,
   RecordPage,
   TableCard,
@@ -21,11 +20,9 @@ import {
   ConfirmDialog,
   DataTable,
   FormGrid,
-  FormGridItem,
   formatDate,
   formatMoney,
   formatPhone,
-  toast,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
@@ -33,19 +30,11 @@ import type { ComponentProps, FC, ReactElement } from "react";
 import { useState } from "react";
 
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
-import { ActionDialog } from "../action-dialog";
 import { CollectFor } from "../collect";
-import {
-  Badge,
-  Fact,
-  labelOf,
-  listFooter,
-  moneyOf,
-  RecordPicker,
-  useRun,
-} from "../kit";
+import { Badge, Fact, labelOf, listFooter, moneyOf, useRun } from "../kit";
 import type { Frame } from "../kit";
-import { useKinds } from "../people";
+import { MergeDialog } from "../merge-dialog";
+import { personPage, useKinds } from "../people";
 import { useSector } from "../program-context";
 import type { Route } from "../routes";
 import { GoldMovementDialog, SettleAccountDialog } from "../settle";
@@ -102,14 +91,6 @@ const EDIT_FIELDS = [
   ...MONEY_FIELDS,
   "note",
 ] as const;
-
-/** Where a person's page is: who the shop buys from has a page of their own. */
-const pageOf = (
-  id: string,
-  kind: string,
-  suppliers: readonly string[]
-): Route =>
-  suppliers.includes(kind) ? { view: "supplier", id } : { view: "person", id };
 
 type PeopleTab = {
   readonly id: string;
@@ -273,7 +254,7 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
           rows={[...list.rows]}
           getRowKey={({ id }) => id}
           onRowActivate={({ id, kind }) =>
-            navigation.navigate(pageOf(id, kind, suppliers))
+            navigation.navigate(personPage(id, kind, suppliers))
           }
           columns={columns}
         />
@@ -290,7 +271,7 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
           initial={{ kind: (isSuppliers ? suppliers : customers)[0] }}
           onClose={() => setAdding(false)}
           onSaved={({ id, kind }) =>
-            navigation.navigate(pageOf(id, String(kind), suppliers))
+            navigation.navigate(personPage(id, String(kind), suppliers))
           }
         />
       ) : null}
@@ -399,89 +380,6 @@ const PeoplePage: FC<{ readonly tab?: string }> = ({ tab }) => {
     <ReportList frame={frame} />
   ) : (
     <PersonList key={current.id} frame={frame} tab={current} />
-  );
-};
-
-/** Birleştir: the same person written twice becomes one, their accounts and papers together. */
-const MergeDialog = ({
-  onClose,
-  onMerged,
-  person,
-}: {
-  readonly person: Person;
-  readonly onClose: () => void;
-  readonly onMerged: () => void;
-}): ReactElement => {
-  const { call } = useEngine();
-  const navigation = useNavigation<Route>();
-  const { customers, suppliers } = useKinds();
-  const [other, setOther] = useState<string | null>(null);
-  const found = useLoad(
-    () =>
-      call<readonly Person[]>("party.duplicates.find", {
-        name: person.name,
-        ...(person.phone === null ? {} : { phone: person.phone }),
-        ...(person.tax_number === null ? {} : { taxNumber: person.tax_number }),
-        exclude: person.id,
-      }),
-    [person.id]
-  );
-  return (
-    <ActionDialog
-      testId="merge-dialog"
-      title={`Birleştir · ${person.name}`}
-      description="Seçilen kaydın hesabı ve belgeleri bu kayda geçer; o kayıt kapanır."
-      submitLabel="Birleştir"
-      isDirty={other !== null}
-      fields={["merge"]}
-      onClose={onClose}
-      check={(): Readonly<Record<string, string>> =>
-        other === null ? { merge: "Birleştirilecek kaydı seçin." } : {}
-      }
-      onSubmit={async () => {
-        const { version } = await call<Person>(
-          "party.contact:get",
-          other as string
-        );
-        await call("party.duplicates.merge", {
-          keep: person.id,
-          merge: other,
-          version,
-        });
-        toast.success("İki kayıt birleştirildi.");
-        onMerged();
-      }}
-    >
-      {(problem) => (
-        <>
-          <FormGridItem span={12}>
-            <DuplicateNotice
-              title="Aynı kişi olabilecek kayıtlar"
-              candidates={(found.data ?? []).map(({ id, name, phone }) => ({
-                id,
-                label: name,
-                detail: phone === null ? "Telefonu yok" : formatPhone(phone),
-              }))}
-              onOpen={(id) => navigation.navigate({ view: "person", id })}
-              onUse={setOther}
-            />
-          </FormGridItem>
-          <FormGridItem span={12}>
-            <RecordPicker
-              label="Birleştirilecek kayıt"
-              channel="party.contact"
-              filters={{ kind: [...customers, ...suppliers] }}
-              value={other}
-              onChange={setOther}
-              isRequired
-              error={problem("merge")}
-              searchPlaceholder="Ad ya da telefon"
-              emptyMessage="Bu adla kayıt yok."
-            />
-          </FormGridItem>
-        </>
-      )}
-    </ActionDialog>
   );
 };
 

@@ -31,6 +31,7 @@ import { useState } from "react";
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
 import { Fact, listFooter, price, useRun } from "../kit";
 import type { Page } from "../kit";
+import { MergeDialog } from "../merge-dialog";
 import { useKinds } from "../people";
 import { useProgram, useSector } from "../program-context";
 import { ReasonDialog } from "../reason-dialog";
@@ -42,6 +43,7 @@ type Supplier = {
   readonly id: string;
   readonly version: number;
   readonly name: string;
+  readonly kind: string;
   readonly phone: string | null;
   readonly email: string | null;
   readonly city: string | null;
@@ -384,7 +386,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const [round, setRound] = useState(0);
   const [current, setCurrent] = useState(tab);
   const [dialog, setDialog] = useState<
-    "edit" | "term" | "remove" | "pay" | "collect" | "gold" | null
+    "edit" | "term" | "merge" | "remove" | "pay" | "collect" | "gold" | null
   >(null);
   const [cancelled, setCancelled] = useState<Paper | null>(null);
   const load = useLoad(
@@ -484,6 +486,12 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                 },
               ]
             : []),
+          {
+            id: "merge",
+            label: "Birleştir",
+            isWrite: true,
+            onSelect: () => setDialog("merge"),
+          },
           {
             id: "remove",
             label: "Sil",
@@ -681,6 +689,9 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             load.reload();
           }}
         />
+      ) : null}
+      {dialog === "merge" ? (
+        <MergeDialog person={supplier} onClose={close} onMerged={changed} />
       ) : null}
       <ConfirmDialog
         isOpen={dialog === "remove"}
