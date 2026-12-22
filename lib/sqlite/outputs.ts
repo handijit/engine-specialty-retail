@@ -1,0 +1,393 @@
+import type { Kurus } from "@handijitcom/decimal";
+import type { TemplateDefinition } from "@handijitcom/doc-template";
+import {
+  commercialDocumentLiveData,
+  commercialDocumentPrintData,
+  commercialDocumentTemplates,
+} from "@handijitcom/domain-commercial-document";
+import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
+import {
+  ACCOUNT_LINE_PARTIAL,
+  accountLine,
+  accountStatementData,
+  accountStatementFile,
+  accountStatementTemplate,
+} from "@handijitcom/domain-party";
+import type { AccountId, AccountLine } from "@handijitcom/domain-party";
+import {
+  saleSlipData,
+  saleSlipLive,
+  saleSlipTemplate,
+} from "@handijitcom/domain-pos";
+import type { Cart, Payment } from "@handijitcom/domain-pos";
+import {
+  receiptLiveData,
+  receiptPrintData,
+  sessionPrintData,
+  treasuryTemplates,
+} from "@handijitcom/domain-treasury";
+import {
+  OUTPUT,
+  OUTPUT_NAMES,
+  paymentType,
+} from "@handijitcom/engine-specialty-retail";
+
+import type { PeopleAccounts } from "./account";
+import type { Identities } from "./idcheck";
+import { refuse } from "./kit";
+import { goldText } from "./gold";
+import { said } from "./goods";
+import type { GoodsDetail, Sales } from "./sales";
+import { goldOf } from "./sales";
+import { SALE_SOURCE } from "./sources";
+import type { DayEndRow, ItemCount } from "./modules/treasury";
+import { TILL_KINDS } from "./world";
+import type { RetailWorld } from "./world";
+
+const field = (label: string, value: string): string =>
+  `<div class="hd-field"><span class="hd-field__label">${label}</span><span class="hd-field__value">{{${value}}}</span></div>`;
+
+/**
+ * Gün sonu tutanağı: every till of the day under one head, then the gold counted with them. The
+ * same source is printed on a sheet and on a roll.
+ */
+const DAY_END_SOURCE = `{{> letterhead}}
+<div class="hd-boxes">
+${field("Gün", "day | day")}
+${field("Kapanış", "closedAt | datetime")}
+{{#if zTotal}}${field("Yazarkasa Z toplamı", "zTotal | money")}{{/if}}
+</div>
+{{#each tills as till}}
+<div class="hd-section">{{till.account}}</div>
+<table class="hd-table">
+<thead><tr><th>Hareket</th><th class="num">Giren</th><th class="num">Çıkan</th></tr></thead>
+<tbody>
+{{#each till.byKind as row}}<tr><td>{{row.label}}</td><td class="num">{{row.in | amount:till.currency}}</td><td class="num">{{row.out | amount:till.currency}}</td></tr>{{/each}}
+</tbody>
+</table>
+<table class="hd-totals">
+<tr><td>Açılış</td><td>{{till.openingCount | money:till.currency}}</td></tr>
+<tr><td>Beklenen</td><td>{{till.expected | money:till.currency}}</td></tr>
+<tr><td>Sayılan</td><td>{{till.counted | money:till.currency}}</td></tr>
+<tr><td>Fark</td><td>{{till.difference | money:till.currency}}</td></tr>
+</table>
+{{#if till.comparisons}}
+<table class="hd-table">
+<thead><tr><th>Karşılaştırma</th><th class="num">Beklenen</th><th class="num">Bildirilen</th><th class="num">Fark</th></tr></thead>
+<tbody>
+{{#each till.comparisons as row}}<tr><td>{{row.label}}</td><td class="num">{{row.expected | amount}}</td><td class="num">{{row.reported | amount}}</td><td class="num">{{row.difference | amount}}</td></tr>{{/each}}
+</tbody>
+</table>
+{{/if}}
+{{#if till.note}}<p class="hd-note">Not: {{till.note}}</p>{{/if}}
+{{/each}}
+{{#if items}}
+<div class="hd-section">Sarrafiye ve hurda sayımı</div>
+<table class="hd-table">
+<thead><tr><th>Ürün</th><th class="num">Beklenen</th><th class="num">Sayılan</th><th class="num">Fark</th><th>Not</th></tr></thead>
+<tbody>
+{{#each items as item}}<tr><td>{{item.name}}</td><td class="num">{{item.expected}}</td><td class="num">{{item.counted}}</td><td class="num">{{item.difference}}</td><td>{{item.note}}</td></tr>{{/each}}
+</tbody>
+</table>
+{{/if}}
+<div class="hd-signs"><div><span class="hd-sign__title">Sayan</span></div><div><span class="hd-sign__title">Teslim alan</span></div></div>
+{{> footer}}`;
+
+const dayEndTemplate = (
+  paper: TemplateDefinition["paper"]
+): TemplateDefinition => ({
+  key: `retail.day-end-${String(paper).toLowerCase()}`,
+  name: OUTPUT_NAMES[OUTPUT.cashClose] as string,
+  kind: "report",
+  paper,
+  source: DAY_END_SOURCE,
+});
+
+/** What the person who sold gold signs (`buyback-slip`). */
+const BUYBACK_SOURCE = `{{#if seller}}<p>Yukarıda gramı ve ayarı yazılı ürünü {{total | money}} karşılığında {{company.name}} işletmesine sattım. Ürünün bana ait olduğunu beyan ederim. Satan: {{seller.name}}{{#if seller.nationalId}}, {{seller.nationalId}}{{/if}}, imza.</p>
+<div class="hd-signs"><div><span class="hd-sign__title">Satan</span></div></div>{{/if}}
+<p class="hd-note">Bu fiş gider pusulası yerine geçmez.</p>
+${ACCOUNT_LINE_PARTIAL}`;
+
+/** The engine's printed outputs of money: the data; the look is the packages'. */
+const registerOutputs = (
+  world: RetailWorld,
+  {
+    accounts,
+    identities,
+    sales: { pos },
+  }: {
+    readonly accounts: PeopleAccounts;
+    readonly identities: Identities;
+    readonly sales: Sales;
+  }
+): void => {
+  const {
+    clock,
+    contacts,
+    documents,
+    outputs,
+    party,
+    program,
+    read,
+    treasury,
+  } = world;
+
+  /**
+   * A document's account line ("Önceki borcunuz + Bu belge − Ödenen = Toplam borcunuz"): the
+   * ledger holds only what was left of the document, the paper says the whole.
+   */
+  const lineOf = (
+    account: string,
+    whole: number,
+    left: number
+  ): AccountLine => {
+    const { balance } = accounts.state(account);
+    const paid = whole - left;
+    const row = (
+      documentId: string,
+      debit: number,
+      credit: number,
+      after: number
+    ) => ({
+      documentId,
+      debit,
+      credit,
+      balance: after,
+    });
+    return accountLine(
+      {
+        currency: "TRY",
+        closing: balance,
+        rows: [
+          row("own", whole, 0, balance + paid),
+          row("paid", 0, paid, balance),
+        ] as never,
+      },
+      { document: whole as Kurus, own: ["own"] }
+    );
+  };
+  const openOf = (cart: string): number =>
+    party.ledger
+      .sourceDebts({ sourceType: SALE_SOURCE, sourceId: cart })
+      .reduce((sum, { movement }) => sum + movement.openAmount, 0);
+
+  // --- The slips --------------------------------------------------------------------------------
+  const cartOf = (id: string): Cart => pos.carts.get(id) as Cart;
+  const accountIn = (cart: Cart): string | null =>
+    cart.customer === null
+      ? null
+      : (party.accounts
+          .forContact(cart.customer.id as never)
+          .find(({ currency }) => currency === "TRY")?.id ?? null);
+  /** Gold given for a payment, with what was weighed. */
+  const paidWith = (payment: Payment): string => {
+    const detail = payment.detail as unknown as GoodsDetail | null;
+    if (paymentType(payment.method)?.kind !== "goods" || detail === null)
+      return "";
+    const { name, unit } = world.variantOf(detail.product);
+    return ` · ${name} ${said(detail.gross, unit)}`;
+  };
+  const slipData = (
+    id: string,
+    company: Parameters<typeof saleSlipData>[2]["company"]
+  ) => {
+    const cart = cartOf(id);
+    const payments = pos.payments.list({ cartId: id });
+    const account = accountIn(cart);
+    const data = saleSlipData(cart, payments, {
+      company,
+      methods: pos.methods,
+      returnOf:
+        cart.returnOfId === null ? null : cartOf(cart.returnOfId).receiptNo,
+      account:
+        account === null || cart.kind !== "sale"
+          ? null
+          : lineOf(account, cart.total, openOf(id)),
+    });
+    const taken = payments.filter(({ reversesId }) => reversesId === null);
+    return {
+      ...data,
+      lines: data.lines.map((line, n) => {
+        const basis = goldOf(cart.lines[n] as Cart["lines"][number]);
+        return basis === null
+          ? line
+          : { ...line, name: `${line.name} · ${goldText(basis)}` };
+      }),
+      payments: data.payments.map((row, n) => ({
+        ...row,
+        label: row.label + paidWith(taken[n] as Payment),
+      })),
+    };
+  };
+  const slip = saleSlipTemplate({ beforeFooter: ACCOUNT_LINE_PARTIAL });
+  const isVoided = (id: string) => saleSlipLive(cartOf(id));
+  outputs.register({
+    code: OUTPUT.saleSlip,
+    layouts: { "receipt-80": slip },
+    title: (id) => {
+      const { kind, receiptNo } = cartOf(id);
+      return `${kind === "return" ? "İade fişi" : "Satış fişi"} ${receiptNo as string}`;
+    },
+    data: slipData,
+    frozen: () => true,
+    live: isVoided,
+  });
+  const buyback = saleSlipTemplate({ beforeFooter: BUYBACK_SOURCE });
+  const buybackOn = (
+    paper: TemplateDefinition["paper"]
+  ): TemplateDefinition => ({
+    ...buyback,
+    key: `retail.buyback-${String(paper).toLowerCase()}`,
+    name: OUTPUT_NAMES[OUTPUT.buybackSlip] as string,
+    paper,
+  });
+  outputs.register({
+    code: OUTPUT.buybackSlip,
+    layouts: { "receipt-80": buybackOn("receipt-80"), A5: buybackOn("A5") },
+    title: (id) =>
+      `${OUTPUT_NAMES[OUTPUT.buybackSlip] as string} ${cartOf(id).receiptNo as string}`,
+    data: (id, company) => {
+      const { customerName } = cartOf(id);
+      const identity = identities.of(id);
+      const name = identity?.fullName ?? customerName;
+      return {
+        ...slipData(id, company),
+        seller:
+          name === "" ? null : { name, nationalId: identity?.nationalId ?? "" },
+      };
+    },
+    frozen: () => true,
+    live: isVoided,
+  });
+
+  // --- Money ------------------------------------------------------------------------------------
+  const templates = treasuryTemplates();
+  const receiptOf = (movement: string) =>
+    treasury.receiptData(movement as never);
+  outputs.register({
+    code: OUTPUT.receipt,
+    layouts: {
+      "receipt-80": templates.receiptRoll,
+      "A5-landscape": templates.receipt,
+    },
+    title: (movement) =>
+      `${OUTPUT_NAMES[OUTPUT.receipt] as string} ${receiptOf(movement).number}`,
+    data: (movement, company) =>
+      receiptPrintData(receiptOf(movement), { company }),
+    frozen: () => true,
+    live: (movement) => receiptLiveData(receiptOf(movement)),
+  });
+  outputs.register({
+    code: OUTPUT.cashClose,
+    layouts: {
+      A4: dayEndTemplate("A4"),
+      "receipt-80": dayEndTemplate("receipt-80"),
+    },
+    data: (id, company) => {
+      const row = read.one<DayEndRow>(
+        "SELECT * FROM retail_day_end WHERE id = ?",
+        id
+      ) as DayEndRow;
+      return {
+        company,
+        document: {
+          title: OUTPUT_NAMES[OUTPUT.cashClose] as string,
+          subtitle: row.day.split("-").reverse().join("."),
+        },
+        day: row.day,
+        closedAt: row.closed_at,
+        zTotal: row.z_total,
+        tills: (JSON.parse(row.session_ids_json) as string[]).map((session) =>
+          sessionPrintData(treasury.sessionSummary(session as never), {
+            company,
+            kinds: TILL_KINDS,
+          })
+        ),
+        items: (JSON.parse(row.item_counts_json) as ItemCount[]).map(
+          ({ counted, expected, name, note, unit }) => ({
+            name,
+            note,
+            expected: said(expected, unit),
+            counted: said(counted, unit),
+            difference: said(counted - expected, unit),
+          })
+        ),
+      };
+    },
+    frozen: () => true,
+  });
+
+  // --- The invoice and the account --------------------------------------------------------------
+  const documentOf = (id: string): CommercialDocument =>
+    documents.get(id) as CommercialDocument;
+  outputs.register({
+    code: OUTPUT.invoice,
+    layouts: {
+      A4: commercialDocumentTemplates(undefined, {
+        beforeFooter: ACCOUNT_LINE_PARTIAL,
+      }).invoice,
+    },
+    title: (id) => {
+      const { number, type } = documentOf(id);
+      return [
+        type === "sales_invoice" ? program.term("invoice") : "İade faturası",
+        number,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    },
+    data: (id, company) => {
+      const document = documentOf(id);
+      const { payable } = document.totals;
+      return {
+        ...commercialDocumentPrintData(document, { company }),
+        account:
+          document.type === "sales_invoice"
+            ? lineOf(
+                document.accountId as AccountId,
+                payable,
+                Math.min(openOf(document.origin?.id as string), payable)
+              )
+            : null,
+      };
+    },
+    frozen: (id) => documentOf(id).finalizedAt !== null,
+    live: (id) => commercialDocumentLiveData(documentOf(id)),
+  });
+  const statementOf = (
+    contact: string,
+    { currency, from, to }: Readonly<Record<string, unknown>>
+  ) => {
+    const card = contacts.get(contact) as Readonly<Record<string, unknown>>;
+    const code = typeof currency === "string" ? currency : "TRY";
+    const account =
+      party.accounts
+        .forContact(contact as never)
+        .find((each) => each.currency === code)?.id ??
+      refuse("NOT_FOUND", "Bu kişinin henüz hesabı yok.");
+    return {
+      statement: accounts.statement(account, {
+        ...(typeof from === "string" ? { from } : {}),
+        ...(typeof to === "string" ? { to } : {}),
+      }),
+      customer: {
+        name: card.name as string,
+        phone: card.phone as string | null,
+      },
+      today: clock.today(),
+    };
+  };
+  outputs.register({
+    code: OUTPUT.accountStatement,
+    layouts: { A4: accountStatementTemplate() },
+    data: (contact, company, params) => ({
+      company,
+      ...accountStatementData(statementOf(contact, params)),
+    }),
+    excel: (contact, params) =>
+      accountStatementFile(statementOf(contact, params)),
+  });
+};
+
+export { registerOutputs };

@@ -1,32 +1,286 @@
-import { CONTACT } from "@handijitcom/engine-specialty-retail";
+import {
+  CONTACT_KINDS,
+  SUPPLIER_KINDS,
+} from "@handijitcom/engine-specialty-retail";
+import type { Kurus } from "@handijitcom/decimal";
+import type {
+  AccountId,
+  Contact,
+  ContactId,
+  MovementId,
+} from "@handijitcom/domain-party";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
 
+import type { PeopleAccounts } from "../account";
+import { IN, refuse } from "../kit";
 import { hit } from "../world";
 import type { RetailWorld } from "../world";
 
-/** `party`: the people of `domain-party`; a purchase needs its supplier. */
-const partyModule = ({
-  contacts,
-  record,
-  registry,
-}: RetailWorld): OperationTable => {
+/** What may be written on an account by hand, and the side it goes to. */
+const HAND_MOVEMENTS = {
+  /** We bought gold on account, or its labour: we owe more. */
+  gold_debt: { kind: "gold_debt", side: "credit", label: "Has borç" },
+  labour: { kind: "labour", side: "credit", label: "İşçilik borcu" },
+  /** The workshop's agreed loss is taken off what it must give back. */
+  wastage: { kind: "wastage", side: "credit", label: "Fire" },
+} as const;
+
+const page = {
+  offset: z.number().int().min(0).default(0),
+  limit: z.number().int().min(1).max(500).default(100),
+};
+const currency = z.string().min(3).max(8);
+
+/** `party`: the people, their accounts, and two cards made one. */
+const partyModule = (
+  world: RetailWorld,
+  { accounts }: { readonly accounts: PeopleAccounts }
+): OperationTable => {
+  const {
+    clock,
+    contacts,
+    operations,
+    party: { accounts: accountStore, contacts: cards, ledger },
+    program,
+    read,
+    record,
+    registry,
+  } = world;
+  const suppliers = SUPPLIER_KINDS.filter((kind) =>
+    program.contactKinds.includes(kind)
+  );
   registry.sources.push({
     module: "party",
     find: (search, limit) =>
       contacts
         .list({
           search,
-          // Of the people only a supplier has a page.
-          filters: { kind: ["supplier"] },
+          filters: {},
           sort: { field: "name", direction: "asc" },
           offset: 0,
           limit,
         })
-        .rows.map((row) =>
-          hit("supplier", row.id, row.name as string, "Tedarikçi")
-        ),
+        .rows.map((row) => {
+          const kind = CONTACT_KINDS.find(
+            ({ value }) => value === row.kind
+          ) as (typeof CONTACT_KINDS)[number];
+          return hit(
+            suppliers.includes(kind.value) ? "supplier" : "contact",
+            row.id,
+            row.name as string,
+            kind.label
+          );
+        }),
   });
-  return record(CONTACT as never, contacts);
+
+  /** The accounts a person has, each with its currency; none opened by asking. */
+  const heldBy = (contact: string) =>
+    accountStore
+      .forContact(contact as ContactId)
+      .filter(({ currency: code }) =>
+        (program.currencies as readonly string[]).includes(code)
+      );
+  const need = (contact: string) =>
+    contacts.get(contact) ?? refuse("NOT_FOUND", "Kişi bulunamadı.");
+
+  return {
+    ...record(program.contact as never, contacts),
+    ...operationTable(operations, "party", {
+      "party.account.state": operation({
+        input: z.object({ contact: IN.id }),
+        run: ({ contact }) =>
+          heldBy(contact).map(({ id }) => ({
+            ...accounts.state(id),
+            debts: accounts.openDebts(id).map((debt) => ({
+              movement: debt.movement.id,
+              label: debt.label,
+              date: debt.movement.date,
+              open: debt.movement.openAmount,
+              dueOn: debt.dueOn,
+              isOverdue: debt.overdue,
+            })),
+          })),
+      }),
+      "party.account.statement": operation({
+        input: z.object({
+          contact: IN.id,
+          currency: currency.default("TRY"),
+          from: IN.day.optional(),
+          to: IN.day.optional(),
+        }),
+        run: ({ contact, currency: code, from, to }) => {
+          need(contact);
+          const account = heldBy(contact).find(
+            (each) => each.currency === code
+          );
+          return account === undefined
+            ? null
+            : accounts.statement(account.id, { from, to });
+        },
+      }),
+      "party.account.due": operation({
+        input: z.object({ movement: IN.id, dueOn: IN.day.nullable() }),
+        undo: "Ödeme tarihi",
+        run: ({ dueOn, movement }) => {
+          if (dueOn !== null && dueOn < clock.today())
+            refuse("INVALID", "Ödeme tarihi bugünden önce olamaz.", {
+              field: "dueOn",
+            });
+          ledger.setDue({ movementId: movement as MovementId, dueOn });
+          return {};
+        },
+      }),
+      "party.debtors": operation({
+        input: z.object({
+          search: z.string().max(200).default(""),
+          overdue: z.boolean().default(false),
+          currency: currency.default("TRY"),
+          ...page,
+        }),
+        run: ({ currency: code, limit, offset, overdue, search }) => {
+          const found = ledger.debtors({
+            today: clock.today(),
+            search,
+            currency: code,
+            overdueOnly: overdue,
+            offset,
+            limit,
+          });
+          return {
+            total: found.total,
+            rows: found.rows.map((row) => ({
+              ...row,
+              id: row.contactId,
+              phone: (cards.get(row.contactId) as Contact).phoneE164,
+            })),
+          };
+        },
+      }),
+      "party.creditLimit.check": operation({
+        input: z.object({
+          contact: IN.id,
+          amount: z.number().int().min(0).max(1e13),
+        }),
+        run: ({ amount, contact }) => {
+          const { available, exceeded, limit } = ledger.checkRisk(
+            world.accountOf(contact) as AccountId,
+            { amount: amount as Kurus }
+          );
+          return {
+            ok: !exceeded,
+            limit,
+            over: exceeded ? -(available as number) : 0,
+          };
+        },
+      }),
+      "party.movement.post": operation({
+        input: z.object({
+          contact: IN.id,
+          currency: currency.default("HAS-G"),
+          kind: z.enum(["gold_debt", "labour", "wastage"]),
+          /** In the currency's minor unit: a kuruş, a milligram. */
+          amount: z
+            .number()
+            .int()
+            .positive("Miktar sıfırdan büyük olmalı.")
+            .max(1e13),
+          date: IN.day.optional(),
+          note: IN.note,
+        }),
+        write: true,
+        run: ({ amount, contact, currency: code, date, kind, note }) => {
+          const movement = HAND_MOVEMENTS[kind];
+          const day = date ?? clock.today();
+          const rate = code === "TRY" ? undefined : world.rateOf(code);
+          if (rate === null)
+            return refuse("INVALID", "Önce günün fiyatını Fiyatlar'a yazın.", {
+              details: { reason: "rateMissing" },
+            });
+          const { id } = ledger.post({
+            accountId: world.accountOf(contact, code) as AccountId,
+            date: day,
+            kind: movement.kind,
+            side: movement.side,
+            amount: amount as Kurus,
+            description: note === "" ? movement.label : note,
+            ...(rate === undefined ? {} : { rate, rateDate: day }),
+          });
+          return { movement: id };
+        },
+      }),
+      "party.movement.reverse": operation({
+        input: z.object({
+          movement: IN.id,
+          reason: z.string().trim().min(1, "Nedenini yazın.").max(300),
+        }),
+        write: true,
+        run: ({ movement, reason }) => {
+          const row =
+            ledger.get(movement as MovementId) ??
+            refuse("NOT_FOUND", "Hareket bulunamadı.");
+          if (row.sourceType !== null)
+            refuse("WRONG_STATUS", "Bu hareket kendi belgesinden geri alınır.");
+          return {
+            movement: ledger.reverse(row.id, {
+              reason,
+              date: clock.today(),
+            }).id,
+          };
+        },
+      }),
+      "party.duplicates.find": operation({
+        input: z.object({
+          name: z.string().optional(),
+          phone: z.string().optional(),
+          taxNumber: z.string().optional(),
+          exclude: IN.id.optional(),
+        }),
+        run: ({ exclude, name, phone, taxNumber }) =>
+          cards
+            .suggestDuplicates({
+              order: "priority",
+              ...(name === undefined ? {} : { name }),
+              ...(phone === undefined ? {} : { phone }),
+              ...(taxNumber === undefined ? {} : { taxNumber }),
+              ...(exclude === undefined
+                ? {}
+                : { excludeId: exclude as ContactId }),
+            })
+            .flatMap(({ contact, reasons }) => {
+              const row = contacts.get(contact.id);
+              return row === null ? [] : [{ ...row, reasons }];
+            }),
+      }),
+      "party.duplicates.merge": operation({
+        input: z.object({ keep: IN.id, merge: IN.id, version: IN.version }),
+        write: true,
+        run: ({ keep, merge, version }) => {
+          if (keep === merge)
+            refuse("INVALID", "İki ayrı kişi seçin.", { field: "merge" });
+          need(keep);
+          need(merge);
+          cards.merge({
+            keepId: keep as ContactId,
+            mergeId: merge as ContactId,
+            mergeVersion: version,
+          });
+          return need(keep);
+        },
+      }),
+      "party.sales": operation({
+        input: z.object({ contact: IN.id }),
+        run: ({ contact }) =>
+          read.all(
+            `SELECT id, kind, receipt_no AS number, business_day AS date, total, status FROM pos_cart
+              WHERE customer_id = ? AND status IN ('completed', 'voided')
+              ORDER BY completed_at DESC, id LIMIT 500`,
+            contact
+          ),
+      }),
+    }),
+  };
 };
 
 export { partyModule };

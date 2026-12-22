@@ -1,4 +1,8 @@
-import { createSequences, createStore } from "@handijitcom/data/sqlite";
+import {
+  createSequences,
+  createStore,
+  readCompany,
+} from "@handijitcom/data/sqlite";
 import type { DataContext, Sequences, Store } from "@handijitcom/data/sqlite";
 import type { Outputs } from "@handijitcom/doc-template/sqlite";
 import {
@@ -6,8 +10,22 @@ import {
   createOutputs,
 } from "@handijitcom/doc-template/sqlite";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
-import { createCommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
-import type { CommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
+import {
+  createCommercialDocumentService,
+  createSalesInvoices,
+} from "@handijitcom/domain-commercial-document/sqlite";
+import type {
+  CommercialDocumentService,
+  SalesInvoices,
+} from "@handijitcom/domain-commercial-document/sqlite";
+import { createEmployeeService } from "@handijitcom/domain-employee/sqlite";
+import type { EmployeeService } from "@handijitcom/domain-employee/sqlite";
+import type {
+  Account,
+  AccountId,
+  Contact,
+  ContactId,
+} from "@handijitcom/domain-party";
 import {
   contactRecordService,
   createPartyStore,
@@ -19,14 +37,20 @@ import type {
 import type { ProductEvent, VariantId } from "@handijitcom/domain-product";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
 import type { ProductService } from "@handijitcom/domain-product/sqlite";
+import { instantToZonedTime } from "@handijitcom/date";
+import type { Rate6 } from "@handijitcom/decimal";
 import type { WarehouseId } from "@handijitcom/domain-stock";
+import type { MovementKindDefinition } from "@handijitcom/domain-treasury";
 import {
   createStockService,
   stockItem,
 } from "@handijitcom/domain-stock/sqlite";
 import type { StockItem, StockService } from "@handijitcom/domain-stock/sqlite";
+import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
+import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import type { RetailProgramDefinition } from "@handijitcom/engine-specialty-retail";
 import {
+  CONTACT_KINDS,
   PRODUCT_FLAGS,
   SETTING_DEFAULTS,
 } from "@handijitcom/engine-specialty-retail";
@@ -80,6 +104,8 @@ type VariantHead = {
   readonly code: string;
   readonly name: string;
   readonly unit: string;
+  /** The decimals its quantity is written with: 0 for a piece, 3 for a kilogram. */
+  readonly decimals: number;
   readonly tracking: "none" | "lot" | "serial";
   readonly expiryKind: string;
   readonly groupId: string | null;
@@ -109,6 +135,9 @@ type Received = {
   }[];
 };
 
+/** What keeps the day from being closed, and the page that has it. */
+type DayBlocker = { readonly action: string; readonly text: string };
+
 /** What the modules tell each other, by name; a module that is off is simply not there. */
 type Registry = {
   /** Told of every write of a card (`domain-product`'s events), before and after it. */
@@ -119,6 +148,10 @@ type Registry = {
   readonly receivedListeners: ((received: Received) => void)[];
   /** What Ctrl+K finds. */
   readonly sources: SearchSource[];
+  /** Why a finished sale may not be voided from its own page; null when it may. */
+  readonly saleGuards: ((cart: string) => string | null)[];
+  /** What must be finished before the day is closed. */
+  readonly dayBlockers: (() => readonly DayBlocker[])[];
   /** The record services other records name (a reference's text in an export). */
   readonly services: Map<string, RecordService>;
 };
@@ -136,6 +169,9 @@ type RetailWorld = EngineWorld & {
   readonly registry: Registry;
   readonly sequences: Sequences;
   readonly party: PartyStore;
+  readonly treasury: TreasuryService;
+  readonly employee: EmployeeService;
+  readonly invoices: SalesInvoices;
   readonly contacts: ContactRecordService;
   readonly product: ProductService;
   readonly stock: StockService;
@@ -152,15 +188,25 @@ type RetailWorld = EngineWorld & {
   ) => OperationTable;
   /** The shop's own warehouse ("MAĞAZA"), made at the first start. */
   readonly shop: () => WarehouseId;
+  /** Where bought scrap gold waits to be melted ("HURDA"), made when the first piece comes. */
+  readonly scrapStore: () => WarehouseId;
   /** The card of a product's one variant; a missing product is refused. */
   readonly variantOf: (product: string) => VariantHead;
   readonly headOf: (variant: string) => VariantHead;
-  /** A supplier's or a customer's lira account. */
-  readonly accountOf: (contact: string) => string;
+  /** A person's account in a currency (default lira), opened when they have none yet. */
+  readonly accountOf: (contact: string, currency?: string) => string;
+  /** The person an account belongs to, as they are now. */
+  readonly holderOf: (account: string) => Contact;
+  /** What a currency is worth in lira now; null when nobody wrote the day's price. */
+  readonly rateOf: (currency: string) => Rate6 | null;
+  /** The company's wall time now, `YYYY-MM-DDTHH:MM`. */
+  readonly wall: () => string;
+  /** Who works here, by name; empty for nobody. */
+  readonly staffName: (staff: string | null) => string;
 };
 
 const HEAD_SQL = `SELECT v.id AS variantId, p.id AS productId, p.code AS code, p.name AS name,
-    u.symbol AS unit, p.tracking AS tracking, p.expiry_kind AS expiryKind, p.group_id AS groupId,
+    u.symbol AS unit, u.decimals AS decimals, p.tracking AS tracking, p.expiry_kind AS expiryKind, p.group_id AS groupId,
     p.vat_rate AS vatRate, v.sale_price AS salePrice, v.purchase_price AS purchasePrice,
     (SELECT b.code FROM product_barcode b WHERE b.variant_id = v.id AND b.deleted_at IS NULL
       ORDER BY b.product_unit_id IS NOT NULL, b.created_at, b.id LIMIT 1) AS barcode
@@ -186,6 +232,35 @@ const CONTACT_PAPERS = [
 ] as const;
 
 const SHOP_CODE = "MAĞAZA";
+const SCRAP_CODE = "HURDA";
+
+/** The day's price that is a currency's rate. */
+const RATE_KEYS: Readonly<Record<string, string>> = {
+  USD: "currency.usd",
+  EUR: "currency.eur",
+  "HAS-G": "gold.24",
+};
+
+/** What a sale does to a till: earned money, unlike a debt collected or paid. */
+const TILL_KINDS: readonly MovementKindDefinition[] = (
+  [
+    ["sale", "Satış", "in"],
+    ["sale_return", "Satış iadesi", "out"],
+    ["purchase", "Alım", "out"],
+    ["purchase_return", "Alım iadesi", "in"],
+    ["change", "Para üstü", "any"],
+  ] as const
+).map(([id, label, sign]) => ({
+  id,
+  label,
+  sign,
+  manual: true,
+  internal: false,
+  pnl: true,
+}));
+
+/** What a jeweller's account is written with beside the package's kinds. */
+const PARTY_KINDS = ["gold_debt", "labour", "wastage"] as const;
 
 /**
  * One open file's services, made once and handed to every module: engine-kit's world, the
@@ -208,6 +283,8 @@ const createWorld = (
     productListeners: [],
     priceListeners: [],
     receivedListeners: [],
+    dayBlockers: [],
+    saleGuards: [],
     sources: [],
     services: new Map(),
   };
@@ -216,7 +293,16 @@ const createWorld = (
   const moved = (type: string) => (from: string, to: string) => {
     merge(type, from, to);
   };
+  // A movement's moment is a business fact: it is the company's day, a sample's past one too.
+  const facts = { ...data, now: clock.now };
+  const treasury = createTreasuryService(facts, {
+    ledger: () => party.ledger,
+    requireReversalReason: true,
+    extraMovementKinds: TILL_KINDS,
+  });
   const party = createPartyStore(data, {
+    cash: treasury.cashBridge,
+    kinds: PARTY_KINDS,
     onAccountMerge: moved("party.account"),
     onContactMerge: moved("party.contact"),
   });
@@ -224,11 +310,36 @@ const createWorld = (
     context: data,
     today: clock.today,
     keyedBy: "contact",
-    kinds: {
-      customer: { kind: "customer" },
-      supplier: { kind: "supplier" },
+    currencies: program.currencies,
+    kinds: Object.fromEntries(
+      CONTACT_KINDS.filter(({ value }) =>
+        program.contactKinds.includes(value)
+      ).map((kind) => [
+        kind.value,
+        {
+          kind: kind.side,
+          ...("role" in kind ? { roles: [kind.role] } : {}),
+        },
+      ])
+    ),
+    // Who works here has a card too, and is nobody's customer.
+    extension: {
+      from: "JOIN party_contact w ON w.id = c.id AND w.kind <> 'employee'",
     },
+    rateOf: (currency) => rateOf(currency),
   });
+  /** A currency's lira rate now, as the day's table has it; null when nobody wrote one. */
+  const rateOf = (currency: string): Rate6 | null => {
+    const row = read.one<{ buy: number | null; sell: number | null }>(
+      `SELECT buy_price AS buy, sell_price AS sell FROM retail_daily_price
+        WHERE kind = 'daily' AND price_key = ? AND priced_on <= ? AND deleted_at IS NULL
+        ORDER BY priced_on DESC LIMIT 1`,
+      RATE_KEYS[currency] as string,
+      clock.today()
+    );
+    const price = row?.buy ?? row?.sell ?? null;
+    return price === null ? null : ((price * 100) as Rate6);
+  };
   // A paper and a held product keep the person they name.
   const contacts: typeof cards = {
     ...cards,
@@ -244,8 +355,6 @@ const createWorld = (
       cards.remove(row, previous);
     },
   };
-  // A movement's moment is a business fact: it is the company's day, a sample's past one too.
-  const facts = { ...data, now: clock.now };
   const stock = createStockService(facts, { negativeStock: () => "allow" });
   const product = createProductService(data, {
     flags: PRODUCT_FLAGS.map(({ value }) => value),
@@ -254,27 +363,29 @@ const createWorld = (
       for (const listener of registry.productListeners) listener(event);
     },
   });
+  const holderOf = (account: string): Contact => {
+    const { contactId } = party.accounts.get(account as AccountId) as Account;
+    // A person on a paper is never removed, so the card is there.
+    return party.contacts.get(contactId) as Contact;
+  };
+  const employee = createEmployeeService(data, { contacts: party.contacts });
   const documents = createCommercialDocumentService(data, {
     ledger: party.ledger,
     partyOf: (account) => {
-      const { contact } = read.one(
-        "SELECT contact_id AS contact FROM party_account WHERE id = ?",
-        account
-      ) as { contact: string };
-      // A card on a paper is never removed, so it is there.
-      const card = contacts.get(contact) as Readonly<Record<string, unknown>>;
-      return {
-        name: card.name as string,
-        taxNumber: (card.tax_number as string | null) ?? null,
-        taxOffice: (card.tax_office as string | null) ?? null,
-        address: (card.address as string | null) ?? null,
-        phone: (card.phone as string | null) ?? null,
-      };
+      const card = holderOf(account);
+      return { ...card, phone: card.phoneE164 };
     },
     // Selling it already made the debt: a sale's invoice posts none.
     unpostedTypes: [...SALES_INVOICE_TYPES, "proforma"],
   });
-  const merge = createMerge(data, { party, stock, product, documents });
+  const merge = createMerge(data, {
+    party,
+    stock,
+    product,
+    documents,
+    treasury,
+    employee,
+  });
 
   const shop = (): WarehouseId => {
     const found = read.one<{ id: WarehouseId }>(
@@ -291,17 +402,21 @@ const createWorld = (
       })
     );
   };
+  const scrapStore = (): WarehouseId =>
+    read.one<{ id: WarehouseId }>(
+      `SELECT id FROM stock_warehouse WHERE code = ? AND deleted_at IS NULL LIMIT 1`,
+      SCRAP_CODE
+    )?.id ??
+    stock.warehouses.save({
+      id: null,
+      code: SCRAP_CODE,
+      name: "Hurda",
+      kind: "warehouse",
+    });
   const item = stockItem(facts, product, stock, {
     warehouse: shop,
     documentOf: movementDocuments(read),
-    supplierName: (account) =>
-      (
-        read.one(
-          `SELECT c.name AS name FROM party_account a JOIN party_contact c ON c.id = a.contact_id
-          WHERE a.id = ?`,
-          account
-        ) as { name: string }
-      ).name,
+    supplierName: (account) => holderOf(account).name,
   });
 
   const missing = (): never => refuse("NOT_FOUND", "Ürün bulunamadı.");
@@ -316,6 +431,17 @@ const createWorld = (
     registry,
     sequences: createSequences(data),
     party,
+    treasury,
+    employee,
+    invoices: createSalesInvoices(documents, {
+      contactOf: holderOf,
+      company: () => readCompany(data),
+      eInvoice: true,
+      customer: {
+        name: program.term("customer"),
+        of: program.term("customer.gen"),
+      },
+    }),
     contacts,
     product,
     stock,
@@ -345,6 +471,7 @@ const createWorld = (
       });
     },
     shop,
+    scrapStore,
     variantOf: (id) =>
       read.one<VariantHead>(
         `${HEAD_SQL} AND p.id = ? ORDER BY v.created_at, v.id LIMIT 1`,
@@ -352,13 +479,20 @@ const createWorld = (
       ) ?? missing(),
     headOf: (id) =>
       read.one<VariantHead>(`${HEAD_SQL} AND v.id = ?`, id) ?? missing(),
-    accountOf: (contact) => {
-      const card = contacts.get(contact);
-      return (
-        (card?.account_id as string | null | undefined) ??
-        refuse("NOT_FOUND", "Kişi bulunamadı.", { field: "supplier" })
-      );
+    accountOf: (contact, currency = "TRY") =>
+      contacts.get(contact) === null
+        ? refuse("NOT_FOUND", "Kişi bulunamadı.", { field: "contact" })
+        : party.accounts.ensure(contact as ContactId, currency).id,
+    holderOf,
+    rateOf,
+    wall: () => {
+      const { date, time } = instantToZonedTime(Date.parse(clock.now()));
+      return `${date}T${time.slice(0, 5)}`;
     },
+    staffName: (staff) =>
+      staff === null
+        ? ""
+        : (employee.staff.get(staff as never) as { name: string }).name,
   };
 };
 
@@ -394,4 +528,4 @@ export type {
   VariantHead,
   WorldOptions,
 };
-export { createWorld, hit, lotQuantity };
+export { createWorld, hit, lotQuantity, TILL_KINDS };

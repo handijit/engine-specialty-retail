@@ -1,6 +1,7 @@
 import type { DataHost } from "@handijitcom/data/node";
 import type { RetailProgramDefinition } from "@handijitcom/engine-specialty-retail";
 import { RECORDS } from "@handijitcom/engine-specialty-retail";
+import { createPromotionService } from "@handijitcom/domain-promotion/sqlite";
 import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
@@ -8,27 +9,41 @@ import type {
   SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { createAccounts } from "./account";
 import { RETAIL_MIGRATION_CHAIN } from "./chain";
+import { dayLock } from "./day-lock";
+import { createGold } from "./gold";
 import { createGoods } from "./goods";
+import { createIdCheck, createIdentities } from "./idcheck";
 import { createLabels } from "./labels";
+import { billingModule } from "./modules/billing";
 import { catalogModule } from "./modules/catalog";
 import { coreModule } from "./modules/core";
 import { countModule } from "./modules/count";
 import { dashboardModule } from "./modules/dashboard";
 import { expiryModule } from "./modules/expiry";
+import { idcheckModule, installIdRule } from "./modules/idcheck";
 import { labelsModule } from "./modules/labels";
 import { partyModule } from "./modules/party";
+import { posModule } from "./modules/pos";
 import { pricingModule } from "./modules/pricing";
+import { installRestrictions, promotionsModule } from "./modules/promotions";
 import { purchaseModule } from "./modules/purchase";
 import { replenishModule } from "./modules/replenish";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
+import { staffModule } from "./modules/staff";
 import { stockModule } from "./modules/stock";
 import { transferModule } from "./modules/transfer";
+import { treasuryModule } from "./modules/treasury";
+import { registerOutputs } from "./outputs";
 import { createPrices } from "./prices";
 import { createPurchases } from "./purchase";
+import { createRestrictions } from "./restrictions";
+import { createSales } from "./sales";
 import { createScan } from "./scan";
 import { ENGINE } from "./schema";
+import { createTill } from "./till";
 import { createWorld } from "./world";
 import type { RetailWorld } from "./world";
 
@@ -62,28 +77,56 @@ const createRetailDataHost = ({
     records: RECORDS,
     isModuleOn: program.isModuleOn,
     text: program.text,
+    // Before every write of the file, the undo's among them.
+    beforeWrite: dayLock,
     ...(now === undefined ? {} : { now }),
     ...(sector.modules === undefined
       ? {}
       : { sector: { modules: sector.modules } }),
     operations: (engine) => {
       const world = createWorld(engine, { program, stylesheet });
-      const prices = createPrices(world);
+      const accounts = createAccounts(world);
+      const till = createTill(world);
+      const gold = createGold(world);
+      const prices = createPrices(world, { gold });
       const scan = createScan(world);
       const goods = createGoods(world);
       const labels = createLabels(world, { prices });
       const purchases = createPurchases(world, { goods });
+      const promotions = createPromotionService(
+        { ...world.data, now: world.clock.now },
+        { catalog: world.product }
+      );
+      const restrictions = createRestrictions(world);
+      const idCheck = createIdCheck(world);
+      const identities = createIdentities(world, idCheck);
+      const sales = createSales(world, {
+        gold,
+        goods,
+        idCheck,
+        prices,
+        promotions,
+        restrictions,
+        till,
+      });
+      registerOutputs(world, { accounts, identities, sales });
       const operations = {
         ...coreModule(world),
-        ...partyModule(world),
+        ...partyModule(world, { accounts }),
+        ...staffModule(world),
+        ...treasuryModule(world, { goods, till }),
         ...catalogModule(world, { prices, scan }),
         ...pricingModule(world, { prices }),
-        ...stockModule(world, { goods, labels }),
+        ...stockModule(world, { gold, goods, labels }),
         ...countModule(world, { goods, prices, scan }),
         ...labelsModule(world, { labels }),
         ...purchaseModule(world, { labels, purchases, scan }),
         ...expiryModule(world, { goods, labels, prices, purchases }),
         ...replenishModule(world, { purchases }),
+        ...billingModule(world, { sales, till }),
+        ...posModule(world, { accounts, identities, sales, scan, till }),
+        ...promotionsModule(world, { promotions, restrictions }),
+        ...idcheckModule(world, { idCheck }),
         ...shellModule(world, {
           sources: world.registry.sources,
           hasRecords: () =>
@@ -100,6 +143,9 @@ const createRetailDataHost = ({
       world.outputs.install();
       if (program.isModuleOn("stock")) world.shop();
       if (program.isModuleOn("purchase")) purchases.installSeries();
+      if (program.isModuleOn("documents")) world.invoices.ensureSeries();
+      if (program.isModuleOn("promotions")) installRestrictions(world);
+      if (program.isModuleOn("idcheck")) installIdRule(world);
       return operations;
     },
   });

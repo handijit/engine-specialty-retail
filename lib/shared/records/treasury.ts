@@ -1,0 +1,53 @@
+import { ACCOUNT_FIELDS } from "@handijitcom/domain-treasury";
+import { defineRecord } from "@handijitcom/engine-kit";
+
+/** Kasa hesabı (`treasury.account`): a till, a bank account or what a card company owes. */
+const CASH_ACCOUNT = defineRecord({
+  id: "account",
+  module: "treasury",
+  class: "main",
+  channel: "treasury.account",
+  terms: { one: "cashAccount", many: "cashAccount.plural" },
+  fields: {
+    name: ACCOUNT_FIELDS.name,
+    kind: {
+      ...ACCOUNT_FIELDS.kind,
+      options: [
+        { value: "cash", label: "Kasa" },
+        { value: "bank", label: "Banka hesabı" },
+        { value: "pos", label: "Kart alacağı" },
+      ],
+    },
+    currency: ACCOUNT_FIELDS.currency,
+    iban: ACCOUNT_FIELDS.iban,
+    commission_ppm: ACCOUNT_FIELDS.commission_ppm,
+    settlement_days: {
+      ...ACCOUNT_FIELDS.settlement_days,
+      label: "Kaç günde yatar",
+    },
+    settlement_account_id: {
+      ...ACCOUNT_FIELDS.settlement_account_id,
+      label: "Yattığı hesap",
+    },
+    opening_balance: ACCOUNT_FIELDS.opening_balance,
+    opening_rate: ACCOUNT_FIELDS.opening_rate,
+    is_active: ACCOUNT_FIELDS.is_active,
+    balance: ACCOUNT_FIELDS.balance,
+  },
+  title: "name",
+  list: {
+    columns: [
+      { field: "name" },
+      { field: "kind", sortable: false },
+      { field: "currency", sortable: false },
+      { field: "balance", sortable: false },
+    ],
+    defaultSort: { field: "name", direction: "asc" },
+    filters: [
+      { id: "kind", label: "Tür", field: "kind", kind: "choice" },
+      { id: "currency", label: "Birim", field: "currency", kind: "choice" },
+    ],
+  },
+});
+
+export { CASH_ACCOUNT };

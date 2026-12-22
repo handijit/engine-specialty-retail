@@ -1,0 +1,384 @@
+import {
+  INVOICE,
+  OUTPUT,
+  paymentType,
+  TREASURY_METHODS,
+} from "@handijitcom/engine-specialty-retail";
+import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
+import { lineAmount, mulDiv } from "@handijitcom/decimal";
+import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
+import type {
+  CommercialDocument,
+  DraftInput,
+} from "@handijitcom/domain-commercial-document";
+import { documentRecordService } from "@handijitcom/domain-commercial-document/sqlite";
+import type { AccountId } from "@handijitcom/domain-party";
+import { saleDocument } from "@handijitcom/domain-pos";
+import type { Cart } from "@handijitcom/domain-pos";
+import type { RecordService } from "@handijitcom/engine-kit";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import { IN, refuse } from "../kit";
+import type { Sales } from "../sales";
+import { SALE_SOURCE } from "../sources";
+import type { Till } from "../till";
+import type { RetailWorld } from "../world";
+
+const [SALES_INVOICE, SALES_RETURN] = SALES_INVOICE_TYPES;
+const ONE = 10_000;
+const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
+
+/** GİB's code of a unit by its symbol on the card; any other is counted in pieces. */
+const UNIT_CODES: Readonly<Record<string, string>> = {
+  kg: "KGM",
+  g: "GRM",
+  lt: "LTR",
+  m: "MTR",
+  paket: "PA",
+  koli: "CT",
+  kutu: "BX",
+};
+const unitCode = (symbol: string): string =>
+  UNIT_CODES[symbol.toLocaleLowerCase("tr")] ?? "C62";
+
+/** `billing`: the debts collected, and the invoices of the sales and of what came back. */
+const billingModule = (
+  world: RetailWorld,
+  { sales, till }: { readonly sales: Sales; readonly till: Till }
+): OperationTable => {
+  const {
+    clock,
+    documents,
+    holderOf,
+    invoices,
+    operations,
+    outputs,
+    party: { ledger },
+    program,
+    registry,
+    treasury,
+  } = world;
+  const { carts, returns } = sales.pos;
+
+  const needCart = (id: string, kind: Cart["kind"], missing: string): Cart => {
+    const cart = carts.get(id);
+    return cart === null || cart.kind !== kind || cart.status !== "completed"
+      ? refuse("NOT_FOUND", missing)
+      : cart;
+  };
+  const invoiceOf = (cart: string, type: string): CommercialDocument | null => {
+    const found = documents
+      .list({
+        types: [type],
+        origin: { type: SALE_SOURCE, id: cart },
+        limit: 50,
+      })
+      .rows.find(({ cancelledAt }) => cancelledAt === null);
+    return found === undefined ? null : documents.get(found.id);
+  };
+  const needInvoice = (id: string): CommercialDocument => {
+    const document = documents.get(id);
+    return document === null ||
+      !(SALES_INVOICE_TYPES as readonly string[]).includes(document.type)
+      ? refuse("NOT_FOUND", "Fatura bulunamadı.")
+      : document;
+  };
+
+  // --- Faturalar --------------------------------------------------------------------------
+  const { restore: _restore, ...invoiceRecord } = documentRecordService(
+    documents,
+    {
+      types: [...SALES_INVOICE_TYPES],
+      row: (document) => ({
+        contact: holderOf(document.accountId as string).id,
+        sale: document.origin?.id ?? null,
+        lacks_e_document:
+          document.finalizedAt !== null && document.eDocumentNumber === null,
+      }),
+      filters: {
+        "no-e-document": (row, value) =>
+          (row as unknown as Record<string, unknown>).lacks_e_document ===
+          value,
+      },
+    }
+  );
+  registry.saleGuards.push((cart) =>
+    invoiceOf(cart, SALES_INVOICE) === null
+      ? null
+      : "Bu satışın faturası var; iptal edilmez, iade alınır."
+  );
+
+  /** What an invoice's draft takes of a cart whose lines are said as they were sold. */
+  const draftOf = (
+    cart: Cart,
+    type: string,
+    {
+      lines,
+      ...terms
+    }: Pick<DraftInput, "lines"> & Partial<Omit<DraftInput, "lines" | "type">>
+  ): { id: string; version: number } => {
+    if (cart.customer === null)
+      return refuse(
+        "WRONG_STATUS",
+        `Fatura ${program.term("customer").toLocaleLowerCase("tr")} kaydına kesilir; bu satışta kimse seçilmemiş.`
+      );
+    if (invoiceOf(cart.id, type) !== null)
+      refuse("CONFLICT", "Bu satışın faturası zaten var.");
+    const { id, version } = documents.createDraft({
+      type,
+      date: clock.today(),
+      accountId: world.accountOf(cart.customer.id),
+      origin: { type: SALE_SOURCE, id: cart.id },
+      pricesIncludeVat: true,
+      ...terms,
+      lines,
+    });
+    return { id, version };
+  };
+  /** The lines of a sale or a return with their units' codes. */
+  const linesOf = (cart: Cart) => {
+    const { lines, ...terms } = saleDocument(cart);
+    return {
+      ...terms,
+      lines: lines.map((line, n) => {
+        const { quantity, unit } = cart.lines[n] as Cart["lines"][number];
+        // An amount a scale fixed is written as one of itself when no unit price gives it.
+        return {
+          ...line,
+          unitCode: line.quantity === quantity ? unitCode(unit) : "C62",
+        };
+      }),
+    };
+  };
+  /** What is left of a sale some of which came back before it was invoiced. */
+  const remainingOf = (cart: Cart) => ({
+    lines: returns
+      .returnable(cart.id)
+      .flatMap(({ amount, line, returnable }) => {
+        if (returnable === 0) return [];
+        const whole = lineAmount(returnable, line.unitPrice);
+        const isMeasured = whole >= amount;
+        return [
+          {
+            item: line.item,
+            description: line.name,
+            vatRate: line.vatRate,
+            exemptionCode: line.exemptionCode,
+            specialVatBase:
+              line.specialVatBase === null
+                ? null
+                : (mulDiv(line.vatBase, returnable, line.quantity) as Kurus),
+            ...(isMeasured
+              ? {
+                  quantity: returnable,
+                  unitPrice: line.unitPrice,
+                  unitCode: unitCode(line.unit),
+                  discountAmount: (whole - amount) as Kurus,
+                }
+              : {
+                  quantity: ONE as Qty4,
+                  unitPrice: (amount * 100) as Price4,
+                  unitCode: "C62",
+                }),
+          },
+        ];
+      }),
+  });
+  const returnsOf = (sale: string): readonly Cart[] =>
+    carts
+      .list({ returnOfId: sale, statuses: ["completed"], limit: 500 })
+      .rows.map(({ id }) => carts.get(id) as Cart);
+
+  const collected = (movement: string) => {
+    const { id, number } = treasury.getMovement(movement as never);
+    outputs.render({ output: OUTPUT.receipt, record: id });
+    return { id, number };
+  };
+
+  return {
+    ...world.record(
+      INVOICE as never,
+      invoiceRecord as unknown as RecordService
+    ),
+    ...operationTable(operations, "billing", {
+      "billing.collect": operation({
+        input: z.object({
+          contact: IN.id,
+          amount: z
+            .number()
+            .int()
+            .positive("Tutar sıfırdan büyük olmalı.")
+            .max(1e13),
+          method: z.enum(["cash", "card", "transfer", "usd", "eur", "gold"]),
+        }),
+        write: true,
+        run: ({ amount, contact, method }) => {
+          const { currency = "TRY", kind } = paymentType(method) as NonNullable<
+            ReturnType<typeof paymentType>
+          >;
+          const rate = currency === "TRY" ? undefined : world.rateOf(currency);
+          if (rate === null)
+            return refuse("INVALID", "Önce günün fiyatını Fiyatlar'a yazın.", {
+              details: { reason: "rateMissing" },
+            });
+          const { cash } = ledger.collect({
+            accountId: world.accountOf(contact, currency) as AccountId,
+            date: clock.today(),
+            amount: amount as Kurus,
+            cashAccountId: till.accountOf(method, currency).id,
+            method: TREASURY_METHODS[kind] as "cash",
+            allocate: "oldest",
+            ...(rate === undefined ? {} : { rate, rateDate: clock.today() }),
+          });
+          return collected(cash.sourceId);
+        },
+      }),
+      "billing.collect.reverse": operation({
+        input: z.object({ movement: IN.id, reason }),
+        write: true,
+        run: ({ movement, reason: why }) => {
+          const row = treasury.getMovement(movement as never);
+          if (row.partyAccountId === null)
+            refuse("WRONG_STATUS", "Bu hareket bir tahsilat değil.");
+          const back = treasury.takeBack(row.id, { reason: why });
+          // A payment of a closed day goes back with a receipt of its own.
+          for (const { id, number } of back)
+            if (number !== null)
+              outputs.render({ output: OUTPUT.receipt, record: id });
+          return { movements: back.map(({ id }) => id) };
+        },
+      }),
+
+      "billing.invoice.draft": operation({
+        input: z.object({ sale: IN.id }),
+        undo: "Fatura taslağı hazırlandı",
+        run: ({ sale }) => {
+          const cart = needCart(sale, "sale", "Satış bulunamadı.");
+          const isWhole = returnsOf(sale).length === 0;
+          const terms = isWhole ? linesOf(cart) : remainingOf(cart);
+          if (terms.lines.length === 0)
+            refuse("WRONG_STATUS", "Bu satışın tamamı iade edilmiş.");
+          return draftOf(cart, SALES_INVOICE, terms);
+        },
+      }),
+      "billing.invoice.return": operation({
+        input: z.object({ sale: IN.id }),
+        undo: "İade faturası taslağı hazırlandı",
+        run: ({ sale }) => {
+          const back = needCart(
+            sale,
+            "return",
+            "Önce iade alın; iade faturası iadeden kesilir."
+          );
+          const invoice = invoiceOf(back.returnOfId as string, SALES_INVOICE);
+          if (invoice === null || invoice.finalizedAt === null)
+            return refuse(
+              "WRONG_STATUS",
+              "İade edilen satışın kesilmiş faturası yok."
+            );
+          if ((back.completedAt as string) < invoice.createdAt)
+            refuse(
+              "WRONG_STATUS",
+              "Bu iade faturadan önce yapılmış; fatura zaten iadesiz kesildi."
+            );
+          return draftOf(back, SALES_RETURN, linesOf(back));
+        },
+      }),
+      "billing.invoice.issue": operation({
+        input: z.object({ invoice: IN.id, version: IN.version }),
+        write: true,
+        run: ({ invoice, version }) => {
+          const draft = needInvoice(invoice);
+          const cart = carts.get(draft.origin?.id as string) as Cart;
+          if (
+            draft.type === SALES_INVOICE &&
+            returnsOf(cart.id).some(
+              ({ completedAt }) => (completedAt as string) > draft.createdAt
+            )
+          )
+            refuse(
+              "WRONG_STATUS",
+              "Taslaktan sonra iade alınmış; taslağı silip yeniden hazırlayın."
+            );
+          const issued = invoices.issue(invoice, version);
+          if (issued.type === SALES_RETURN)
+            documents.addReference(
+              (
+                invoiceOf(
+                  cart.returnOfId as string,
+                  SALES_INVOICE
+                ) as CommercialDocument
+              ).id,
+              issued.id
+            );
+          outputs.render({ output: OUTPUT.invoice, record: issued.id });
+          return { id: issued.id, number: issued.number };
+        },
+      }),
+      "billing.invoice.of": operation({
+        input: z.object({ sale: IN.id }),
+        run: ({ sale }) => {
+          const cart = carts.get(sale);
+          const invoice =
+            cart === null
+              ? null
+              : invoiceOf(
+                  sale,
+                  cart.kind === "return" ? SALES_RETURN : SALES_INVOICE
+                );
+          return invoice === null
+            ? null
+            : {
+                id: invoice.id,
+                number: invoice.number,
+                isDraft: invoice.finalizedAt === null,
+              };
+        },
+      }),
+      "billing.invoice.detail": operation({
+        input: z.object({ invoice: IN.id }),
+        run: ({ invoice }) => {
+          const document = needInvoice(invoice);
+          const cart = carts.get(document.origin?.id as string) as Cart;
+          return {
+            document,
+            sale: { id: cart.id, number: cart.receiptNo },
+            contact: holderOf(document.accountId as string).id,
+            related: invoices.related(invoice),
+          };
+        },
+      }),
+      "billing.invoice.eInvoice.check": operation({
+        input: z.object({ invoice: IN.id }),
+        run: ({ invoice }) => invoices.check(invoice),
+      }),
+      "billing.invoice.eInvoice": operation({
+        input: z.object({ invoice: IN.id }),
+        run: ({ invoice }) => invoices.file(invoice),
+      }),
+      "billing.invoice.eArchive.portal": operation({
+        input: z.object({ invoice: IN.id }),
+        run: ({ invoice }) => invoices.portal(invoice),
+      }),
+      "billing.invoice.eDocument": operation({
+        input: z.object({
+          invoice: IN.id,
+          number: z.string().trim().max(40),
+          uuid: z.string().trim().max(40),
+        }),
+        write: true,
+        run: ({ invoice, number, uuid }) => {
+          invoices.recordEDocument(invoice, {
+            number: number === "" ? null : number,
+            uuid: uuid === "" ? null : uuid,
+          } as never);
+          return {};
+        },
+      }),
+    }),
+  };
+};
+
+export { billingModule };

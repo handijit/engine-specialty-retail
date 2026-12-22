@@ -1,0 +1,125 @@
+import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
+import type {
+  AccountId,
+  AccountSummary,
+  CustomerStatement,
+  OpenDebt,
+  StatementSource,
+} from "@handijitcom/domain-party";
+import { customerStatement } from "@handijitcom/domain-party/sqlite";
+
+import { DOCUMENT_SOURCE, SALE_SOURCE } from "./sources";
+import type { RetailWorld } from "./world";
+
+/** A person's account in one currency, as a page and a slip say it. */
+type AccountState = AccountSummary & { readonly overdue: number };
+
+type PeriodDays = {
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+};
+
+/** The people's accounts (ORTAK section 17) as the engine's modules read them. */
+type PeopleAccounts = {
+  readonly state: (account: string) => AccountState;
+  /** What is owed, the oldest first, each named by its document. */
+  readonly openDebts: (
+    account: string
+  ) => readonly (OpenDebt & { readonly label: string })[];
+  /** Every movement and invoice named by its document, with what is owed after each. */
+  readonly statement: (
+    account: string,
+    range?: PeriodDays
+  ) => CustomerStatement;
+};
+
+const createAccounts = ({
+  clock,
+  documents,
+  party: { ledger },
+  read,
+}: Pick<
+  RetailWorld,
+  "clock" | "documents" | "party" | "read"
+>): PeopleAccounts => {
+  const named =
+    (document: string, word: string): StatementSource =>
+    (documentId, row) => ({
+      document,
+      documentId,
+      number: row.documentLabel,
+      label: `${word} ${row.documentLabel}`,
+    });
+  const purchase: StatementSource = (documentId) => {
+    const { label } = read.one(
+      `SELECT CASE type WHEN 'purchase_return' THEN 'Alış iadesi ' ELSE 'Alış faturası ' END
+          || COALESCE(NULLIF(external_ref, ''), number) AS label
+        FROM commercialdocument_document WHERE id = ?`,
+      documentId
+    ) as { label: string };
+    return { document: "purchase", documentId, number: label, label };
+  };
+  const sources = new Map([
+    [SALE_SOURCE, named("sale", "Satış")],
+    [DOCUMENT_SOURCE, purchase],
+  ]);
+
+  const openDebts: PeopleAccounts["openDebts"] = (account) =>
+    ledger
+      .openDebts({ accountId: account as AccountId, today: clock.today() })
+      .map((debt) => ({
+        ...debt,
+        label:
+          debt.movement.sourceType === SALE_SOURCE
+            ? `Satış ${debt.movement.reference}`
+            : debt.movement.description || "Devir",
+      }));
+
+  return {
+    openDebts,
+    state: (account) => ({
+      ...ledger.accountSummary(account as AccountId, { today: clock.today() }),
+      overdue: openDebts(account)
+        .filter((debt) => debt.overdue)
+        .reduce((sum, { movement }) => sum + movement.openAmount, 0),
+    }),
+    statement: (account, { from, to } = {}) =>
+      customerStatement(
+        {
+          ledger,
+          sources,
+          // An invoice made from a sale posts no debt, and still has its line.
+          documents: (accountId, range) =>
+            documents
+              .list({
+                types: [...SALES_INVOICE_TYPES],
+                accountIds: [accountId],
+                ...(range.from === undefined ? {} : { from: range.from }),
+                ...(range.to === undefined ? {} : { to: range.to }),
+                limit: 1_000,
+              })
+              .rows.filter(
+                ({ cancelledAt, finalizedAt }) =>
+                  finalizedAt !== null && cancelledAt === null
+              )
+              .map((invoice) => ({
+                id: invoice.id,
+                date: invoice.date,
+                postedAt: invoice.finalizedAt as string,
+                document: "invoice",
+                documentId: invoice.id,
+                number: invoice.number as string,
+                label: `Fatura ${invoice.number as string}`,
+              })),
+        },
+        account as AccountId,
+        {
+          ...(from === undefined ? {} : { from }),
+          ...(to === undefined ? {} : { to }),
+        }
+      ),
+  };
+};
+
+export type { AccountState, PeopleAccounts };
+export { createAccounts };

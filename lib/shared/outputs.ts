@@ -4,6 +4,12 @@ const OUTPUT = Object.freeze({
   countDifference: "count-diff",
   purchaseOrder: "purchase-order",
   returnList: "return-list",
+  saleSlip: "sale-slip",
+  buybackSlip: "buyback-slip",
+  receipt: "receipt",
+  cashClose: "cash-close",
+  invoice: "invoice",
+  accountStatement: "account-statement",
 } as const);
 
 /** Each output's name, on screen and as a file, by the code a page asks for it with. */
@@ -12,6 +18,12 @@ const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   [OUTPUT.countDifference]: "Sayım fark tutanağı",
   [OUTPUT.purchaseOrder]: "Tedarikçi sipariş listesi",
   [OUTPUT.returnList]: "İade listesi",
+  [OUTPUT.saleSlip]: "Satış fişi",
+  [OUTPUT.buybackSlip]: "Hurda alım fişi",
+  [OUTPUT.receipt]: "Tahsilat makbuzu",
+  [OUTPUT.cashClose]: "Gün sonu tutanağı",
+  [OUTPUT.invoice]: "Fatura",
+  [OUTPUT.accountStatement]: "Hesap dökümü",
 });
 
 export { OUTPUT, OUTPUT_NAMES };

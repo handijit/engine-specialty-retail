@@ -2,13 +2,11 @@ import { createStore } from "@handijitcom/data/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import { createAttachmentStore } from "@handijitcom/domain-attachment/sqlite";
 import type { CommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
-import { createEmployeeService } from "@handijitcom/domain-employee/sqlite";
 import type { PartyStore } from "@handijitcom/domain-party/sqlite";
 import { createPosService } from "@handijitcom/domain-pos/sqlite";
 import { createPricingService } from "@handijitcom/domain-pricing/sqlite";
 import { createPromotionService } from "@handijitcom/domain-promotion/sqlite";
 import { createFollowupService } from "@handijitcom/domain-reminder/sqlite";
-import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import { createWorkOrderService } from "@handijitcom/domain-work-order/sqlite";
 
 import { refuse } from "./kit";
@@ -95,12 +93,16 @@ type SubjectMover = {
   readonly moveSubject: (type: string, from: string, to: string) => unknown;
 };
 
+type AccountMover = Pick<CommercialDocumentService, "movePartyAccount">;
+
 /** The shared services a merge moves through. */
 type MergeServices = {
   readonly party: PartyStore;
   readonly stock: SubjectMover;
   readonly product: SubjectMover;
-  readonly documents: CommercialDocumentService;
+  readonly employee: SubjectMover;
+  readonly documents: AccountMover;
+  readonly treasury: AccountMover;
 };
 
 type Merge = (type: string, from: string, to: string) => void;
@@ -112,13 +114,13 @@ type Merge = (type: string, from: string, to: string) => void;
  */
 const createMerge = (
   data: DataContext,
-  { party, stock, product, documents }: MergeServices
+  { party, stock, product, employee, documents, treasury }: MergeServices
 ): Merge => {
   const subjects: readonly SubjectMover[] = [
     stock,
     product,
     createAttachmentStore(data),
-    createEmployeeService(data, { contacts: party.contacts }),
+    employee,
     createPosService(data),
     createPricingService(data),
     createPromotionService(data),
@@ -129,7 +131,7 @@ const createMerge = (
     }),
     createFollowupService({ context: data, triggers: [] }),
   ];
-  const accounts = [documents, createTreasuryService(data)];
+  const accounts = [documents, treasury];
   return (type, from, to) => {
     for (const { moveSubject } of subjects) moveSubject(type, from, to);
     if (type === "party.contact") moveContact(data, from, to);

@@ -137,6 +137,13 @@ const UNIT = defineRecord({
     },
     note: { kind: "text", label: "Not", maxLength: 300 },
     product_name: { kind: "text", label: "Ürün adı", readOnly: true },
+    fine: {
+      kind: "number",
+      label: "Has gram",
+      scale: "qty4",
+      readOnly: true,
+    },
+    carat: { kind: "text", label: "Ayar", readOnly: true },
     status: {
       kind: "choice",
       label: "Durum",
@@ -150,6 +157,7 @@ const UNIT = defineRecord({
       { field: "code" },
       { field: "product_name", sortable: false },
       { field: "gross", sortable: false },
+      { field: "fine", sortable: false },
       { field: "status", sortable: false },
     ],
     defaultSort: { field: "code", direction: "asc" },
@@ -160,7 +168,16 @@ const UNIT = defineRecord({
     ],
   },
   export: {
-    columns: ["code", "product_name", "gross", "net", "status", "hold"],
+    columns: [
+      "code",
+      "product_name",
+      "gross",
+      "net",
+      "carat",
+      "fine",
+      "status",
+      "hold",
+    ],
   },
 });
 

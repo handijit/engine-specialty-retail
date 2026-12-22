@@ -105,6 +105,7 @@ describe("the search", () => {
         })
         .map(({ kind, title }) => `${kind}: ${title}`);
     expect(find("yılmaz").sort()).toEqual([
+      "contact: Yılmaz Can",
       "purchase_order: Taslak sipariş",
       "receiving: Taslak mal kabul",
       "return_list: IL00001",

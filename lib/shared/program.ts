@@ -1,8 +1,19 @@
 import { checkProfile } from "@handijitcom/engine-kit";
-import type { TermWords, TextRef } from "@handijitcom/engine-kit";
+import type {
+  RecordDefinition,
+  TermWords,
+  TextRef,
+} from "@handijitcom/engine-kit";
 
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
+import { PAYMENT_TYPES } from "./payments";
+import type { PaymentId } from "./payments";
+import { PRODUCT_FLAGS } from "./records/catalog";
+import { CONTACT_KINDS, contactRecord, CURRENCIES } from "./records/party";
+import type { ContactProfile } from "./records/party";
 import { ENGINE_TERMS } from "./terms";
+
+type ProductFlag = (typeof PRODUCT_FLAGS)[number]["value"];
 
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
 const MENU_ITEMS = Object.freeze([
@@ -29,6 +40,14 @@ type RetailProgramSpec = {
   readonly menu?: readonly MenuItemId[];
   /** The program's modules; default every module of the engine. */
   readonly modules?: readonly string[];
+  /** Whom the program knows, the first a new person's; default every kind. */
+  readonly contactKinds?: ContactProfile["contactKinds"];
+  /** The currencies accounts are kept in, lira first; default every one. */
+  readonly currencies?: ContactProfile["currencies"];
+  /** The ways to pay the till offers; default every one. */
+  readonly payments?: readonly PaymentId[];
+  /** What a product of the program may be marked as (alcohol, medicine); default every flag. */
+  readonly flags?: readonly ProductFlag[];
   /** The sector's words over the engine's. */
   readonly terms?: TermWords;
 };
@@ -36,6 +55,8 @@ type RetailProgramSpec = {
 /** A program on the engine: the one object its three processes read. */
 type RetailProgramDefinition = Readonly<Required<RetailProgramSpec>> & {
   readonly isModuleOn: (module: string) => boolean;
+  /** The people's record with this program's kinds and currencies. */
+  readonly contact: RecordDefinition;
   /** A word of the program; the key itself when it has none. */
   readonly term: (key: string) => string;
   /** The same for the screens: undefined when the program has none. */
@@ -51,6 +72,10 @@ const defineRetailProgram = ({
   glyph,
   menu = MENU_ITEMS,
   modules = MODULE_LIST,
+  contactKinds = CONTACT_KINDS.map(({ value }) => value),
+  currencies = CURRENCIES,
+  payments = PAYMENT_TYPES.map(({ id: payment }) => payment),
+  flags = PRODUCT_FLAGS.map(({ value }) => value),
   terms = {},
 }: RetailProgramSpec): RetailProgramDefinition => {
   checkProfile(
@@ -69,6 +94,11 @@ const defineRetailProgram = ({
     glyph,
     menu,
     modules,
+    contactKinds,
+    currencies,
+    payments,
+    flags,
+    contact: contactRecord({ contactKinds, currencies }),
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),
     term,

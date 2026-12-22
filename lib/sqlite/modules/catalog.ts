@@ -4,6 +4,7 @@ import {
   PRODUCT_FLAGS,
   PRODUCT_GROUP,
   QUICK_KEY,
+  SETTING,
 } from "@handijitcom/engine-specialty-retail";
 import type {
   GroupId,
@@ -16,7 +17,7 @@ import {
   systemUnitId,
 } from "@handijitcom/domain-product/sqlite";
 import type { ProductRecordChange } from "@handijitcom/domain-product/sqlite";
-import type { Qty4 } from "@handijitcom/decimal";
+import type { Pct2, Qty4 } from "@handijitcom/decimal";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   allOf,
@@ -42,7 +43,13 @@ const CARTON_UNITS = ["koli", "paket", "kutu", "palet", "düzine"] as const;
 /** Where a quickly added product goes until someone gives it its group. */
 const OTHER_GROUP = "Diğer";
 
+/** The VAT of a product nobody gave a rate, by its group or its card (`Pct2`). */
+const BASE_VAT = 100 as Pct2;
+
 const EQUIVALENT = "equivalent";
+
+/** What a jeweller keeps of a card, in its custom values. */
+const GOLD_FIELDS = ["gold", "carat", "fineness", "price_key"] as const;
 
 const trackingOf = (card: ProductDetail): string =>
   card.tracking === "serial" && card.expiryKind !== "none"
@@ -92,6 +99,7 @@ const catalogModule = (
     read,
     record,
     registry,
+    settings,
     shop,
     stock,
   } = world;
@@ -106,6 +114,19 @@ const catalogModule = (
   const equivalentOf = (card: ProductDetail): string | null =>
     card.codes.find(({ kind }) => kind === EQUIVALENT)?.code ?? null;
 
+  /** The VAT of a group's new product: its own, else the nearest group's above it, else 1 %. */
+  const groupVat = (group: string | null): Pct2 => {
+    const rates = settings.read(SETTING.groupVat) as Record<string, number>;
+    const byId = new Map(
+      product.groups.list().map((row) => [row.id as string, row.parentId])
+    );
+    for (let id = group; id !== null; id = byId.get(id) ?? null) {
+      const rate = rates[id];
+      if (rate !== undefined) return rate as Pct2;
+    }
+    return BASE_VAT;
+  };
+
   const withFields = (
     draft: ProductInput,
     { card, value }: ProductRecordChange
@@ -116,11 +137,18 @@ const catalogModule = (
     const custom = customOf(card);
     delete custom.origin;
     if (origin !== "") custom.origin = origin;
+    for (const field of GOLD_FIELDS) {
+      delete custom[field];
+      const said = value(field) ?? null;
+      if (said !== null) custom[field] = said;
+    }
     const [first, ...others] = draft.variants;
+    const groupId = draft.groupId ?? inGroup(undefined);
     const codes = (card?.codes ?? []).filter(({ kind }) => kind !== EQUIVALENT);
     return {
       ...draft,
-      groupId: draft.groupId ?? inGroup(undefined),
+      groupId,
+      vatRate: (value("vat_rate") ?? groupVat(groupId)) as Pct2,
       tracking: (tracking === "box" ? "serial" : tracking) as never,
       expiryKind: tracking === "lot" || tracking === "box" ? "use_by" : "none",
       issueRule: tracking === "lot" || tracking === "box" ? "fefo" : "fifo",
@@ -243,8 +271,15 @@ const catalogModule = (
           origin: customOf(card).origin ?? null,
           scale_plu: variant.scalePlu,
           net_weight: card.weightGrams,
-          alcohol: card.flags.includes("alcohol"),
-          tobacco: card.flags.includes("tobacco"),
+          ...Object.fromEntries(
+            GOLD_FIELDS.map((field) => [field, customOf(card)[field] ?? null])
+          ),
+          ...Object.fromEntries(
+            PRODUCT_FLAGS.map((flag) => [
+              flag.value,
+              card.flags.includes(flag.value),
+            ])
+          ),
           critical,
           order_multiple: policy?.multiple ?? null,
           shelf: policy?.shelf ?? null,
@@ -293,6 +328,9 @@ const catalogModule = (
     deleted_at: null,
     name: group.name,
     parent: group.parentId,
+    vat_rate:
+      (settings.read(SETTING.groupVat) as Record<string, number>)[group.id] ??
+      null,
     product_count: group.productCount,
   });
   const groups: RecordService = {
@@ -310,12 +348,26 @@ const catalogModule = (
     },
     save: ({ id, values, version }, previous) => {
       const value = fieldOf(values, previous);
-      return product.groups.save({
+      const saved = product.groups.save({
         id: id as GroupId | null,
         ...(version === null ? {} : { version }),
         name: value("name") as string,
         parentId: (value("parent") ?? null) as GroupId | null,
       });
+      if (Object.hasOwn(values, "vat_rate")) {
+        const { version: read, value: kept } = settings.entry(SETTING.groupVat);
+        const { [saved as string]: _, ...others } = kept as Record<
+          string,
+          number
+        >;
+        const rate = (values.vat_rate ?? null) as number | null;
+        settings.save(
+          SETTING.groupVat,
+          rate === null ? others : { ...others, [saved as string]: rate },
+          read ?? undefined
+        );
+      }
+      return saved;
     },
     remove: ({ id }, previous) => {
       if ((previous.product_count as number) > 0)

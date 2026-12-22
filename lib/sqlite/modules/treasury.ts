@@ -1,0 +1,419 @@
+import { CASH_ACCOUNT } from "@handijitcom/engine-specialty-retail";
+import type { Kurus, Qty4 } from "@handijitcom/decimal";
+import type {
+  CashSession,
+  CloseSessionInput,
+  MovementListRow,
+} from "@handijitcom/domain-treasury";
+import { accountRecord } from "@handijitcom/domain-treasury/sqlite";
+import type { RecordService } from "@handijitcom/engine-kit";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import type { GoodsMoves } from "../goods";
+import { IN, refuse } from "../kit";
+import type { Till } from "../till";
+import type { RetailWorld, StoredRow } from "../world";
+
+/** Goods counted with the till: coins and scrap gold, by product. */
+type ItemCount = {
+  readonly product: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly kind: "coin" | "scrap";
+  /** `Qty4`. */
+  readonly expected: number;
+  readonly counted: number;
+  readonly note: string;
+};
+type DayEndRow = StoredRow & {
+  readonly day: string;
+  readonly status: "open" | "closed";
+  readonly session_ids_json: string;
+  readonly item_counts_json: string;
+  readonly z_total: number | null;
+};
+
+const kurus = z
+  .number()
+  .int()
+  .positive("Tutar sıfırdan büyük olmalı.")
+  .max(1e13);
+const signed = z.number().int().min(-1e13).max(1e13);
+const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
+
+const Z_LABEL = "Yazarkasa Z raporu";
+
+/** What a page shows of a movement of money. */
+const movementView = (row: MovementListRow) => ({
+  id: row.id,
+  number: row.number,
+  kind: row.kind,
+  method: row.method,
+  amount: row.amount,
+  currency: row.currency,
+  date: row.date,
+  account: row.accountName,
+  party: row.partyName,
+  description: row.description,
+  undo: row.undo,
+  isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
+});
+
+/** `treasury`: the tills and accounts, money in and out by hand, and the day's end. */
+const treasuryModule = (
+  world: RetailWorld,
+  { goods, till }: { readonly goods: GoodsMoves; readonly till: Till }
+): OperationTable => {
+  const {
+    clock,
+    operations,
+    outputs,
+    read,
+    record,
+    registry,
+    stock,
+    treasury,
+  } = world;
+  const dayEnds = world.store<DayEndRow>("day_end");
+
+  /** The coins and the scrap the shop holds: their count belongs to the gold till. */
+  const goldGoods = (): Omit<ItemCount, "counted" | "note">[] =>
+    read.all(
+      `SELECT p.id AS product, p.name AS name, json_extract(p.custom_json, '$.gold') AS kind, u.symbol AS unit, COALESCE(t.quantity, 0) AS expected
+        FROM product_product p JOIN product_variant v ON v.product_id = p.id AND v.deleted_at IS NULL
+        JOIN product_unit u ON u.id = p.base_unit_id
+        LEFT JOIN stock_item_total t ON t.variant_id = v.id
+        WHERE p.deleted_at IS NULL AND p.tracking = 'none'
+          AND json_extract(p.custom_json, '$.gold') IN ('coin', 'scrap')
+        ORDER BY json_extract(p.custom_json, '$.gold'), p.name_sort`
+    );
+
+  /** What the day sold, by the way it was paid, in lira. */
+  const takenBy = (day: string, method: string): number =>
+    (
+      read.one<{ total: number }>(
+        `SELECT COALESCE(SUM(direction * amount_base), 0) AS total FROM pos_payment
+          WHERE business_day = ? AND method = ?`,
+        day,
+        method
+      ) as { total: number }
+    ).total;
+  const soldOn = (day: string): number =>
+    (
+      read.one<{ total: number }>(
+        `SELECT COALESCE(SUM(CASE kind WHEN 'sale' THEN total ELSE -total END), 0) AS total
+          FROM pos_cart WHERE business_day = ? AND status = 'completed' AND kind IN ('sale', 'return')`,
+        day
+      ) as { total: number }
+    ).total;
+
+  const blockers = () => registry.dayBlockers.flatMap((source) => source());
+
+  /** The day as the count sees it; asking for the tills opens their day. */
+  const readDay = () => {
+    const today = clock.today();
+    const claims = [
+      { label: "Kart", expected: takenBy(today, "card") },
+      { label: "Yemek kartı", expected: takenBy(today, "meal_card") },
+      { label: Z_LABEL, expected: soldOn(today) },
+    ].filter(({ expected }) => expected !== 0);
+    return {
+      day: today,
+      blockers: blockers(),
+      items: goldGoods(),
+      tills: till.tills().map((account) => {
+        till.accountOf("cash", account.currency);
+        const session = treasury.currentSession(account.id) as CashSession;
+        const isLira = account.currency === "TRY";
+        return {
+          accountId: account.id,
+          summary: treasury.sessionSummary(session.id),
+          count: account.currency === "HAS-G" ? "total" : "denominations",
+          comparisons: isLira ? claims : [],
+          lines: isLira
+            ? [
+                {
+                  label: "Veresiye bırakılan",
+                  amount: takenBy(today, "account"),
+                },
+              ].filter(({ amount }) => amount !== 0)
+            : [],
+        };
+      }),
+    };
+  };
+
+  const rateFor = (currency: string) =>
+    currency === "TRY" ? undefined : world.rateOf(currency);
+
+  return {
+    ...record(
+      CASH_ACCOUNT as never,
+      accountRecord(treasury, {
+        kinds: ["cash", "bank", "pos"],
+        today: clock.today,
+      }) as unknown as RecordService
+    ),
+    ...operationTable(operations, "treasury", {
+      "treasury.session.read": operation({
+        input: IN.noInput,
+        write: true,
+        run: readDay,
+      }),
+      "treasury.session.close": operation({
+        input: z.object({
+          counts: z
+            .array(
+              z.object({
+                sessionId: IN.id,
+                counted: z.number().int().min(0).max(1e13),
+                breakdown: z
+                  .array(
+                    z.object({
+                      value: z.number().int().min(1),
+                      count: z.number().int().min(0),
+                    })
+                  )
+                  .optional(),
+                comparisons: z
+                  .array(
+                    z.object({
+                      label: z.string().max(80),
+                      expected: signed,
+                      reported: signed,
+                    })
+                  )
+                  .default([]),
+                note: z.string().trim().max(300).nullable().default(null),
+              })
+            )
+            .min(1),
+          items: z
+            .array(
+              z.object({
+                product: IN.id,
+                counted: z.number().int().min(0).max(1e13),
+                note: IN.note,
+              })
+            )
+            .default([]),
+        }),
+        write: true,
+        run: ({ counts, items }) => {
+          const [blocker] = blockers();
+          if (blocker !== undefined) refuse("WRONG_STATUS", blocker.text);
+          const day = clock.today();
+          const held = new Map(
+            goldGoods().map((row) => [row.product, row] as const)
+          );
+          const itemCounts = items.map(({ counted, note, product }) => {
+            const row =
+              held.get(product) ?? refuse("NOT_FOUND", "Ürün bulunamadı.");
+            if (row.expected !== counted && note === "")
+              refuse("INVALID", `${row.name}: sayım farkının nedenini yazın.`, {
+                field: "note",
+              });
+            return { ...row, counted, note };
+          });
+          const closed = treasury.closeSessions(
+            counts.map(({ breakdown, sessionId, ...count }) => {
+              const { account } = treasury.sessionSummary(sessionId as never);
+              const rate = rateFor(account.currency);
+              if (rate === null)
+                refuse(
+                  "INVALID",
+                  `${account.name}: önce günün kurunu Fiyatlar'a yazın.`
+                );
+              return {
+                ...count,
+                sessionId,
+                ...(breakdown === undefined ? {} : { breakdown }),
+                ...(rate === undefined ? {} : { rate, rateDate: day }),
+                date: day,
+              } as unknown as CloseSessionInput;
+            })
+          );
+          const kept = dayEnds.insert({
+            day,
+            status: "closed",
+            session_ids_json: closed.map(({ id }) => id),
+            item_counts_json: itemCounts,
+            z_total:
+              counts
+                .flatMap(({ comparisons }) => comparisons)
+                .find(({ label }) => label === Z_LABEL)?.reported ?? null,
+            closed_at: clock.now(),
+          });
+          for (const row of itemCounts) {
+            const difference = row.counted - row.expected;
+            if (difference === 0) continue;
+            const head = world.variantOf(row.product);
+            const source = { type: "retail.day_end", id: kept.id };
+            const warehouse =
+              row.kind === "scrap" ? world.scrapStore() : world.shop();
+            if (difference < 0)
+              goods.leave(source, [
+                {
+                  head,
+                  warehouse,
+                  quantity: -difference,
+                  kind: "count_shortage",
+                  note: row.note,
+                  lineId: head.variantId,
+                },
+              ]);
+            else
+              stock.post(source, [
+                {
+                  variantId: head.variantId,
+                  warehouseId: warehouse,
+                  direction: 1,
+                  quantity: difference as Qty4,
+                  kind: "count_surplus",
+                  note: row.note,
+                  sourceLineId: head.variantId,
+                },
+              ]);
+          }
+          outputs.render({ output: "cash-close", record: kept.id });
+          return {
+            id: kept.id,
+            sessions: closed.map(({ difference, id }) => ({ id, difference })),
+          };
+        },
+      }),
+      "treasury.day.list": operation({
+        input: z.object({
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(200).default(50),
+        }),
+        run: ({ limit, offset }) => ({
+          total: dayEnds.count({}),
+          rows: read.all(
+            `SELECT e.id, e.day, e.z_total AS zTotal, e.closed_at AS closedAt,
+                (SELECT SUM(s.counted) FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id
+                  WHERE a.currency = 'TRY' AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS counted,
+                (SELECT SUM(s.difference) FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id
+                  WHERE a.currency = 'TRY' AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS difference
+              FROM retail_day_end e WHERE e.deleted_at IS NULL
+              ORDER BY e.closed_at DESC, e.id LIMIT ? OFFSET ?`,
+            limit,
+            offset
+          ),
+        }),
+      }),
+      "treasury.movements": operation({
+        input: z.object({
+          account: IN.id.optional(),
+          from: IN.day.optional(),
+          to: IN.day.optional(),
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(500).default(100),
+        }),
+        run: ({ account, from, limit, offset, to }) => {
+          const page = treasury.movements({
+            ...(account === undefined ? {} : { accountId: account as never }),
+            ...(from === undefined ? {} : { from }),
+            ...(to === undefined ? {} : { to }),
+            offset,
+            limit,
+          });
+          return { ...page, rows: page.rows.map(movementView) };
+        },
+      }),
+      "treasury.expense": operation({
+        input: z.object({
+          account: IN.id,
+          amount: kurus,
+          date: IN.day.optional(),
+          kind: z.enum(["expense", "income"]).default("expense"),
+          description: reason,
+        }),
+        write: true,
+        run: ({ account, amount, date, description, kind }) =>
+          treasury.recordMovement({
+            accountId: account as never,
+            kind,
+            amount: amount as Kurus,
+            date: date ?? clock.today(),
+            description,
+          }).id,
+      }),
+      "treasury.transfer": operation({
+        input: z.object({
+          from: IN.id,
+          to: IN.id,
+          amount: kurus,
+          date: IN.day.optional(),
+          description: IN.note,
+        }),
+        write: true,
+        run: ({ amount, date, description, from, to }) =>
+          treasury
+            .transfer({
+              fromAccountId: from as never,
+              toAccountId: to as never,
+              amount: amount as Kurus,
+              date: date ?? clock.today(),
+              description,
+            })
+            .map(({ id }) => id),
+      }),
+      "treasury.movement.reverse": operation({
+        input: z.object({ movement: IN.id, reason }),
+        write: true,
+        run: ({ movement, reason: why }) => {
+          const row = treasury.getMovement(movement as never);
+          // A sale's money goes back with the sale, a debt's with its collection.
+          if (row.sourceType !== null || row.partyAccountId !== null)
+            refuse(
+              "WRONG_STATUS",
+              "Bu hareket kendi satışından ya da tahsilatından geri alınır."
+            );
+          return treasury.takeBack(row.id, { reason: why }).map(({ id }) => id);
+        },
+      }),
+      "treasury.intermediary.statement": operation({
+        input: IN.noInput,
+        run: () =>
+          till.claims().map((account) => ({
+            account: account.id,
+            name: account.name,
+            balance: account.balance,
+            commission: account.commissionPpm,
+            rows: treasury.posPending(account.id),
+          })),
+      }),
+      "treasury.intermediary.settle": operation({
+        input: z.object({
+          account: IN.id,
+          movements: z.array(IN.id).min(1, "Yatan ödemeleri seçin."),
+          commission: z
+            .number()
+            .int()
+            .min(0)
+            .max(1e13)
+            .nullable()
+            .default(null),
+          date: IN.day.optional(),
+        }),
+        write: true,
+        run: ({ account, commission, date, movements }) => {
+          const bank = till.accountOf("transfer");
+          return treasury.settlePos({
+            posAccountId: account as never,
+            movementIds: movements as never,
+            bankAccountId: bank.id,
+            commission: commission as Kurus | null,
+            date: date ?? clock.today(),
+          });
+        },
+      }),
+    }),
+  };
+};
+
+export type { DayEndRow, ItemCount };
+export { movementView, treasuryModule };

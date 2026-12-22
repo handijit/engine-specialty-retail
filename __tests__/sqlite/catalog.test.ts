@@ -390,7 +390,7 @@ describe("the catalogue's operations", () => {
       shop
         .call<{ kind: string }[]>("shell.search", { text })
         .map(({ kind }) => kind);
-    expect(kinds("yıldız").sort()).toEqual(["product", "supplier"]);
+    expect(kinds("yıldız").sort()).toEqual(["contact", "product", "supplier"]);
     expect(kinds("T000001")).toEqual(["unit"]);
   });
 });

@@ -1,6 +1,9 @@
 import { PRODUCT_FIELDS, SYSTEM_UNITS } from "@handijitcom/domain-product";
 import { defineRecord } from "@handijitcom/engine-kit";
 
+import { CARATS, GOLD_KINDS } from "../gold";
+import { DAILY_PRICES } from "./pricing";
+
 /**
  * How a product is followed: by quantity, by lot and expiry day, box by box with the number its
  * data matrix has (a medicine), or one piece at a time with the shop's own code (a jewel).
@@ -20,7 +23,15 @@ const UNIT_OPTIONS = Object.freeze(
 const PRODUCT_FLAGS = Object.freeze([
   { value: "alcohol", label: "Alkol" },
   { value: "tobacco", label: "Tütün" },
+  { value: "medicine", label: "İlaç" },
+  { value: "controlled", label: "Kontrole tabi" },
+  { value: "cold_chain", label: "Soğuk zincir" },
 ] as const);
+
+/** The coins, whose price is the day's. */
+const COIN_PRICES = DAILY_PRICES.filter(({ key }) =>
+  key.startsWith("coin.")
+).map(({ key, label }) => ({ value: key, label }));
 
 /**
  * Ürün (`catalog.product`): a domain-product card with one variant. Prices are the consumer's,
@@ -50,7 +61,14 @@ const PRODUCT = defineRecord({
       default: "none",
       options: TRACKING_OPTIONS,
     },
-    vat_rate: { ...PRODUCT_FIELDS.vat_rate, default: 100 },
+    vat_rate: {
+      kind: "number",
+      label: "KDV oranı",
+      scale: "pct2",
+      min: 0,
+      max: 10_000,
+      help: "Boş bırakılırsa ürün grubunun KDV oranı yazılır.",
+    },
     sale_price: {
       ...PRODUCT_FIELDS.sale_price,
       label: "Satış fiyatı (KDV dahil)",
@@ -74,8 +92,40 @@ const PRODUCT = defineRecord({
       min: 1,
       help: "Raf etiketindeki kilogram fiyatı bundan hesaplanır.",
     },
+    gold: {
+      kind: "choice",
+      label: "Altın türü",
+      options: GOLD_KINDS,
+      help: "Altın olmayan üründe boş bırakılır.",
+    },
+    carat: {
+      kind: "choice",
+      label: "Ayar",
+      options: CARATS.map(({ label, value }) => ({ label, value })),
+      visibleWhen: { field: "gold", is: ["jewel", "scrap"] },
+      required: true,
+    },
+    fineness: {
+      kind: "integer",
+      label: "Milyem",
+      min: 1,
+      max: 1_000,
+      grouping: false,
+      visibleWhen: { field: "gold", is: ["jewel", "scrap"] },
+      help: "Boşsa ayarın milyemi kullanılır.",
+    },
+    price_key: {
+      kind: "choice",
+      label: "Günün fiyatı",
+      options: COIN_PRICES,
+      visibleWhen: { field: "gold", is: ["coin"] },
+      required: true,
+    },
     alcohol: { kind: "boolean", label: "Alkol" },
     tobacco: { kind: "boolean", label: "Tütün" },
+    medicine: { kind: "boolean", label: "İlaç" },
+    controlled: { kind: "boolean", label: "Kontrole tabi" },
+    cold_chain: { kind: "boolean", label: "Soğuk zincir" },
     critical: {
       kind: "number",
       label: "Kritik seviye",
@@ -183,6 +233,14 @@ const PRODUCT_GROUP = defineRecord({
       display: "name",
       table: "product_group",
     },
+    vat_rate: {
+      kind: "number",
+      label: "KDV oranı (%)",
+      scale: "pct2",
+      min: 0,
+      max: 10_000,
+      help: "Gruba eklenen yeni ürüne yazılır. Boşsa üst grubunki geçerlidir.",
+    },
     product_count: { kind: "integer", label: "Ürün", readOnly: true },
   },
   title: "name",
@@ -190,6 +248,7 @@ const PRODUCT_GROUP = defineRecord({
     columns: [
       { field: "name" },
       { field: "parent", sortable: false },
+      { field: "vat_rate", sortable: false },
       { field: "product_count", sortable: false },
     ],
     defaultSort: { field: "name", direction: "asc" },

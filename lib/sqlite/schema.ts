@@ -64,9 +64,7 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
       code: required,
       code_key: key("code"),
       name: required,
-      kind: choice(["fixed", "rate_and_labor", "official_price"]),
-      tariff_id: optionalRef("pricing_tariff"),
-      params_json: object,
+      kind: choice(["fixed", "official_price"]),
       rounding_kurus: whole("$ >= 1", 1),
       manual_price: choice(
         ["free", "within_limit", "reason", "never"],
@@ -76,7 +74,6 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
     },
     search: ["code", "name"],
     unique: [["code_key"]],
-    checks: ["kind <> 'rate_and_labor' OR tariff_id IS NOT NULL"],
   },
   price_rule_scope: {
     columns: {
@@ -86,6 +83,17 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
     },
     unique: [["scope_type", "scope_id"]],
     index: [["rule_id"]],
+  },
+  labour: {
+    columns: {
+      group_id: optionalRef("product_group"),
+      group_key: required,
+      carat: required,
+      sell: whole("$ BETWEEN 0 AND 10000"),
+      least: whole("$ BETWEEN 0 AND 10000", 0),
+    },
+    unique: [["group_key", "carat"]],
+    checks: ["least <= sell"],
   },
   margin_target: {
     columns: {

@@ -1,6 +1,7 @@
 import { lineAmount, mulDiv } from "@handijitcom/decimal";
 import type { Price4, Qty4 } from "@handijitcom/decimal";
 
+import type { Gold, GoldBasis } from "./gold";
 import { refuse } from "./kit";
 import type { RetailWorld, VariantHead } from "./world";
 
@@ -20,20 +21,23 @@ type Quote = {
   readonly unitPrice: Price4;
   /** `Kurus` for the quantity asked. */
   readonly amount: number;
-  readonly basis: PriceBasis;
+  readonly basis: PriceBasis | GoldBasis;
 };
 
 type RuleRow = {
   readonly id: string;
   readonly code: string;
-  readonly kind: "fixed" | "official_price" | "rate_and_labor";
+  readonly kind: "fixed" | "official_price";
   readonly rounding: number;
+  readonly manual_price: "free" | "within_limit" | "reason" | "never";
 };
 
 type QuoteInput = {
   readonly variantId: string;
   readonly quantity: number;
   readonly lotId?: string | null;
+  /** The one piece asked about; a jewel has no price without it. */
+  readonly unitId?: string | null;
   readonly day?: string;
 };
 
@@ -67,18 +71,18 @@ const roundedTo = (price: number, kurus: number): number => {
  * the day's price of the whole product, then its rule: the product's own, its deepest group's,
  * and the card's price when there is none.
  */
-const createPrices = ({
-  clock,
-  headOf,
-  read,
-}: Pick<RetailWorld, "clock" | "headOf" | "read">): Prices => {
+const createPrices = (
+  { clock, headOf, read }: Pick<RetailWorld, "clock" | "headOf" | "read">,
+  { gold }: { readonly gold: Gold }
+): Prices => {
   const ruleOf = ({ groupId, variantId }: VariantHead): RuleRow | undefined =>
     read.one<RuleRow>(
       `WITH RECURSIVE up(id, depth) AS (
          SELECT ?1, 1 WHERE ?1 IS NOT NULL
          UNION ALL SELECT g.parent_id, up.depth + 1 FROM product_group g
            JOIN up ON up.id = g.id WHERE g.parent_id IS NOT NULL)
-       SELECT r.id AS id, r.code AS code, r.kind AS kind, r.rounding_kurus AS rounding
+       SELECT r.id AS id, r.code AS code, r.kind AS kind, r.rounding_kurus AS rounding,
+         r.manual_price AS manual_price
        FROM retail_price_rule_scope s JOIN retail_price_rule r ON r.id = s.rule_id
        LEFT JOIN up ON s.scope_type = 'group' AND up.id = s.scope_id
        WHERE s.deleted_at IS NULL AND r.deleted_at IS NULL AND r.active = 1
@@ -190,9 +194,23 @@ const createPrices = ({
     day = clock.today(),
     lotId = null,
     quantity,
+    unitId = null,
     variantId,
   }: QuoteInput): Quote => {
     const head = headOf(variantId);
+    const card = gold.cardOf(head);
+    if (card?.kind === "jewel" && unitId !== null) {
+      const { amount, basis } = gold.jewel(head, unitId, day);
+      return { unitPrice: (amount * PRICE_KURUS) as Price4, amount, basis };
+    }
+    if (card?.kind === "coin") {
+      const { basis, price } = gold.coin(head, day);
+      return {
+        unitPrice: price as Price4,
+        amount: lineAmount(quantity as Qty4, price as Price4),
+        basis,
+      };
+    }
     const list = listPrice(head, day);
     const cut = reduced(variantId, lotId, day);
     const isCut =

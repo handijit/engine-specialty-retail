@@ -1,6 +1,8 @@
 import {
+  fineMilligrams,
   ITEM_DEBT,
   LOT,
+  MILLIGRAM,
   UNIT,
   WAREHOUSE,
 } from "@handijitcom/engine-specialty-retail";
@@ -22,12 +24,13 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import type { Gold } from "../gold";
 import type { GoodsMoves } from "../goods";
 import type { Labels } from "../labels";
 import { IN, refuse } from "../kit";
 import { withoutVat } from "../purchase";
 import { hit, lotQuantity } from "../world";
-import type { RetailWorld, StoredRow } from "../world";
+import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
 type UnitRow = StoredRow & {
   readonly code: string;
@@ -61,7 +64,15 @@ const moveInput = z.object({
 /** `stock`: the warehouses, the pieces, the batches, what is kept or owed, and the movements. */
 const stockModule = (
   world: RetailWorld,
-  { goods, labels }: { readonly goods: GoodsMoves; readonly labels: Labels }
+  {
+    gold,
+    goods,
+    labels,
+  }: {
+    readonly gold: Gold;
+    readonly goods: GoodsMoves;
+    readonly labels: Labels;
+  }
 ): OperationTable => {
   const { clock, data, item, operations, read, record, registry, stock } =
     world;
@@ -120,6 +131,7 @@ const stockModule = (
   const UNIT_SELECT = `u.id, u.version, u.created_at, u.updated_at, u.deleted_at, u.code,
     p.id AS product, p.name AS product_name, json_extract(u.custom_json, '$.gross') AS gross,
     json_extract(u.custom_json, '$.net') AS net, json_extract(u.custom_json, '$.note') AS note,
+    u.second_qty AS fine, json_extract(p.custom_json, '$.carat') AS carat,
     n.unit_cost AS unit_cost, l.code AS shelf, u.hold, ${UNIT_STATUS} AS status`;
   const nextUnitCode = (): string => {
     for (;;) {
@@ -183,6 +195,12 @@ const stockModule = (
         net,
         note: textOf(value("note")).trim() || null,
       });
+      const second = (head: VariantHead): number | null => {
+        const card = gold.cardOf(head);
+        return card === null
+          ? null
+          : fineMilligrams(net, card.fineness) * MILLIGRAM;
+      };
       const hold = value("hold") as string;
       if (previous !== null) {
         for (const fixed of ["product", "code", "unit_cost"])
@@ -198,6 +216,7 @@ const stockModule = (
         if (shelf !== textOf(previous.shelf)) moveShelf(previous.id, shelf);
         return unitStore.update(id as string, version as number, {
           custom_json,
+          second_qty: second(world.variantOf(previous.product as string)),
           hold,
         }).id;
       }
@@ -220,6 +239,7 @@ const stockModule = (
         variant_id: head.variantId,
         serial_id: serialId,
         hold,
+        second_qty: second(head),
         custom_json,
       });
       stock.post({ type: UNIT_SOURCE, id: saved }, [

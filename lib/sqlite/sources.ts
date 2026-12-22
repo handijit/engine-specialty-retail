@@ -7,14 +7,19 @@ const DOCUMENT_SOURCE = "commercialdocument.document";
 /** The stock movements of an approved count carry it as their source. */
 const COUNT_SOURCE = "retail.count";
 
+/** A sale, a purchase over the counter or a return: domain-pos's cart. */
+const SALE_SOURCE = "pos.cart";
+
 /** What a stock movement came from, and the page that shows it. */
 type MovementDocument = {
   readonly label: string;
-  readonly view: "receiving" | "count" | "return-list" | null;
+  readonly view: "receiving" | "count" | "return-list" | "sale" | null;
   readonly id: string;
 };
 
 const FROM: Readonly<Record<string, string>> = {
+  [SALE_SOURCE]: `SELECT CASE kind WHEN 'sale' THEN 'Satış ' WHEN 'return' THEN 'İade ' ELSE 'Alım ' END
+      || receipt_no AS label, 'sale' AS view, id FROM pos_cart WHERE id = ?`,
   [COUNT_SOURCE]: `SELECT 'Sayım ' || no AS label, 'count' AS view, id
     FROM retail_count_session WHERE id = ?`,
   [DOCUMENT_SOURCE]: `SELECT CASE WHEN r.id IS NULL THEN 'İade ' ELSE 'Mal kabul ' END
@@ -46,4 +51,4 @@ const movementDocuments =
     );
 
 export type { MovementDocument };
-export { COUNT_SOURCE, DOCUMENT_SOURCE, movementDocuments };
+export { COUNT_SOURCE, DOCUMENT_SOURCE, movementDocuments, SALE_SOURCE };

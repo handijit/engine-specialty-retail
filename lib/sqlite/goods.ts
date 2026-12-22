@@ -26,6 +26,11 @@ type Leaving = {
   readonly reasonId?: string | null;
   readonly note?: string;
   readonly lineId?: string | null;
+  /**
+   * A sale: only goods fit to sell, and what the records do not show leaves all the same. The
+   * customer holds it; a count puts the records right. A batch and a piece must be there.
+   */
+  readonly isSale?: boolean;
 };
 
 type Part = {
@@ -85,6 +90,7 @@ const createGoods = ({
         lines.flatMap(
           ({
             head,
+            isSale = false,
             kind,
             lineId = null,
             lotId = null,
@@ -136,10 +142,11 @@ const createGoods = ({
               warehouseId: warehouse,
               quantity: quantity as Qty4,
               lotId: lotId as LotId | null,
-              returning: true,
+              ...(isSale ? { sellableOnly: true } : { returning: true }),
               taken,
             });
-            if (missing > 0)
+            const isShortSale = isSale && head.tracking === "none";
+            if (missing > 0 && !isShortSale)
               refuse(
                 "INVALID",
                 `${head.name}: depoda ${said(onHand, head.unit)} var.`,
@@ -148,7 +155,14 @@ const createGoods = ({
                   details: { reason: "shortage", onHand },
                 }
               );
-            return found.map((part) => {
+            const all =
+              missing > 0
+                ? [
+                    ...found,
+                    { lotId: null, locationId: null, quantity: missing },
+                  ]
+                : found;
+            return all.map((part) => {
               parts.push({ ...part, serialId: null });
               return {
                 ...base,

@@ -3,6 +3,17 @@ export {
   RETAIL_OPERATIONS,
   RETAIL_OUTPUT_CHANNELS,
 } from "./shared/channels";
+export {
+  afterLoss,
+  CARATS,
+  COIN_GRAMS,
+  fineMilligrams,
+  finenessOf,
+  GOLD_KINDS,
+  goldWorth,
+  MILLIGRAM,
+} from "./shared/gold";
+export type { GoldKind } from "./shared/gold";
 export { HARDWARE_CHANNELS } from "./shared/hardware";
 export type {
   DeviceSettings,
@@ -18,6 +29,13 @@ export {
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { RetailModule } from "./shared/modules";
 export { OUTPUT, OUTPUT_NAMES } from "./shared/outputs";
+export {
+  PAYMENT_METHODS,
+  PAYMENT_TYPES,
+  paymentType,
+  TREASURY_METHODS,
+} from "./shared/payments";
+export type { PaymentId, PaymentKind, PaymentType } from "./shared/payments";
 export { defineRetailProgram, MENU_ITEMS } from "./shared/program";
 export type {
   MenuItemId,
