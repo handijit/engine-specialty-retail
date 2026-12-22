@@ -41,7 +41,7 @@ const createExpired = ({
   stock,
 }: Pick<RetailWorld, "clock" | "read" | "shop" | "stock">): Expired => {
   const dayOf = (sql: string, id: string): string | null =>
-    read.one<{ day: string | null }>(sql, id)?.day ?? null;
+    (read.one(sql, id) as { day: string | null }).day;
   const lotDay = (lot: string): string | null =>
     dayOf("SELECT expires_on AS day FROM stock_lot WHERE id = ?", lot);
 
@@ -56,7 +56,7 @@ const createExpired = ({
     if (expiresOn !== null) return expiresOn;
     if (serialId !== null)
       return dayOf(
-        `SELECT l.expires_on AS day FROM stock_serial s JOIN stock_lot l ON l.id = s.lot_id
+        `SELECT l.expires_on AS day FROM stock_serial s LEFT JOIN stock_lot l ON l.id = s.lot_id
           WHERE s.id = ?`,
         serialId
       );
