@@ -208,6 +208,7 @@ const NoteField = ({
       {(props) => (
         <Input
           {...props}
+          autoFocus={!isRequired}
           maxLength={500}
           value={typed ?? kept}
           onChange={(event) => setTyped(event.target.value)}
@@ -260,6 +261,7 @@ const OpenRegister = ({
   const [method, setMethod] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [found, setFound] = useState<Found | null>(null);
+  const [notedCart, setNotedCart] = useState<string | null>(null);
   const held = useLoad(
     () =>
       call<readonly unknown[]>("pos.cart.held").then(({ length }) => length),
@@ -320,6 +322,11 @@ const OpenRegister = ({
     else setLineId(unsaid);
   };
   const account = cart?.account;
+  // The note takes its place only when it is wanted: the last button stays on a small screen.
+  const isNoteAsked = cart?.requiredFields.includes("note") ?? false;
+  const hasNote =
+    isNoteAsked ||
+    (cart !== null && (notedCart === cart.id || Boolean(cart.note)));
   return (
     <>
       {done === null ? null : (
@@ -429,10 +436,9 @@ const OpenRegister = ({
               value={cart?.staffId ?? null}
               onChange={(staff) => head({ staff })}
             />
-            <NoteField
-              register={register}
-              isRequired={cart?.requiredFields.includes("note") ?? false}
-            />
+            {hasNote ? (
+              <NoteField register={register} isRequired={isNoteAsked} />
+            ) : null}
           </>
         }
         actions={
@@ -460,6 +466,17 @@ const OpenRegister = ({
             >
               Beklet
             </WriteButton>
+            {hasNote ? null : (
+              <WriteButton
+                type="button"
+                size={UISize.SMALL}
+                variant={UIVariant.SECONDARY}
+                disabled={cart === null}
+                onClick={() => setNotedCart(cart?.id ?? null)}
+              >
+                Not ekle
+              </WriteButton>
+            )}
             {(held.data ?? 0) === 0 ? null : (
               <Button
                 type="button"

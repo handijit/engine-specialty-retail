@@ -1,4 +1,7 @@
-import { documentFields } from "@handijitcom/domain-commercial-document";
+import {
+  documentFields,
+  seriesFields,
+} from "@handijitcom/domain-commercial-document";
 import { defineRecord } from "@handijitcom/engine-kit";
 
 import { omit } from "../omit";
@@ -64,4 +67,31 @@ const INVOICE = defineRecord({
   },
 });
 
-export { INVOICE };
+/** The documents the program numbers itself; a supplier's invoice keeps the supplier's number. */
+const NUMBERED_DOCUMENTS = Object.freeze([
+  { value: "sales_invoice", label: "Satış faturası" },
+  { value: "purchase_order", label: "Tedarikçi siparişi" },
+  { value: "purchase_return", label: "Alış iadesi" },
+] as const);
+
+/** Belge serileri (`billing.series`): the letters each kind of document is numbered under. */
+const NUMBER_SERIES = defineRecord({
+  id: "series",
+  module: "billing",
+  class: "main",
+  channel: "billing.series",
+  terms: { one: "series", many: "series.plural" },
+  fields: seriesFields({ types: NUMBERED_DOCUMENTS }),
+  title: "name",
+  list: {
+    columns: [
+      { field: "prefix" },
+      { field: "name" },
+      { field: "document_type", sortable: false },
+      { field: "is_default", sortable: false },
+    ],
+    defaultSort: { field: "prefix", direction: "asc" },
+  },
+});
+
+export { NUMBER_SERIES, NUMBERED_DOCUMENTS, INVOICE };

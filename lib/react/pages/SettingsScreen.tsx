@@ -15,6 +15,7 @@ import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 import { MESSAGE_TEXTS } from "@handijitcom/engine-specialty-retail";
 import type { FC } from "react";
 
+import { SeriesList } from "../lists";
 import type { Route } from "../routes";
 import { useDeviceSettings } from "./device-settings";
 
@@ -44,6 +45,9 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
         ...(texts.length === 0
           ? []
           : [{ id: "messages" as const, ...messages }]),
+        ...(has("documents")
+          ? [{ id: "series" as const, content: <SeriesList /> }]
+          : []),
         { id: "devices", ...devices },
         {
           id: "transfer",

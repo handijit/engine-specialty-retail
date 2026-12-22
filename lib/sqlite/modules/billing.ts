@@ -1,5 +1,7 @@
 import {
   INVOICE,
+  NUMBER_SERIES,
+  NUMBERED_DOCUMENTS,
   OUTPUT,
   paymentType,
   TREASURY_METHODS,
@@ -13,7 +15,10 @@ import type {
   CommercialDocument,
   DraftInput,
 } from "@handijitcom/domain-commercial-document";
-import { documentRecordService } from "@handijitcom/domain-commercial-document/sqlite";
+import {
+  documentRecordService,
+  seriesRecordService,
+} from "@handijitcom/domain-commercial-document/sqlite";
 import type { AccountId } from "@handijitcom/domain-party";
 import { saleDocument } from "@handijitcom/domain-pos";
 import type { Cart } from "@handijitcom/domain-pos";
@@ -241,6 +246,12 @@ const billingModule = (
     ...world.record(
       INVOICE as never,
       invoiceRecord as unknown as RecordService
+    ),
+    ...world.record(
+      NUMBER_SERIES as never,
+      seriesRecordService(documents, {
+        types: NUMBERED_DOCUMENTS.map(({ value }) => value),
+      }) as unknown as RecordService
     ),
     ...operationTable(operations, "billing", {
       "billing.collect": operation({

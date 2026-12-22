@@ -9,6 +9,7 @@ import {
   ID_OPERATIONS,
   PRICE_RULE_KINDS,
   RESTRICTION_KINDS,
+  NUMBERED_DOCUMENTS,
   WAREHOUSE_KINDS,
 } from "@handijitcom/engine-specialty-retail";
 import {
@@ -312,6 +313,51 @@ const QuickKeyList = (): ReactElement => (
   />
 );
 
+/** Ayarlar › Belge serileri: the letters a document's number starts with. */
+const SeriesList = (): ReactElement => (
+  <RecordListSettings<{
+    readonly id: string;
+    readonly prefix: string;
+    readonly name: string;
+    readonly document_type: string;
+    readonly is_default: boolean;
+    readonly is_e_invoice: boolean;
+    readonly is_active: boolean;
+  }>
+    record="series"
+    label="Belge serileri"
+    addLabel="Belge serisi ekle"
+    emptyMessage="Henüz belge serisi yok."
+    columns={[
+      {
+        key: "prefix",
+        label: "Seri",
+        isAlwaysVisible: true,
+        render: ({ prefix }) => prefix,
+      },
+      { key: "name", label: "Ad", render: ({ name }) => name },
+      {
+        key: "document_type",
+        label: "Belge türü",
+        render: ({ document_type }) =>
+          labelOf(NUMBERED_DOCUMENTS, document_type),
+      },
+      {
+        key: "use",
+        label: "Kullanımı",
+        render: ({ is_active, is_default, is_e_invoice }) =>
+          !is_active
+            ? "Kullanımda değil"
+            : is_e_invoice
+              ? "e-Fatura mükelleflerine"
+              : is_default
+                ? "Kendiliğinden seçilir"
+                : "–",
+      },
+    ]}
+  />
+);
+
 const WarehouseList = (): ReactElement => (
   <RecordListSettings<{
     readonly id: string;
@@ -476,5 +522,6 @@ export {
   QuickKeyList,
   RestrictionList,
   ScaleLabelList,
+  SeriesList,
   WarehouseList,
 };

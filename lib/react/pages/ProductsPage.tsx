@@ -111,6 +111,11 @@ const ProductList = ({
   return (
     <ListPage
       {...frame}
+      primaryAction={{
+        label: "Yeni ürün",
+        isWrite: true,
+        onClick: () => navigation.navigate({ view: "new-product" }),
+      }}
       search={{
         value: search,
         onChange: setSearch,

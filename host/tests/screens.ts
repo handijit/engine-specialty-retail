@@ -256,7 +256,12 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       name: "Fiyatlar",
       open: { menu: "Fiyatlar" },
       tabs: ["Günün fiyatı", "İşçilik tablosu"],
-      dialogs: [dialog("Sabitle", /^Sabitle/)],
+      dialogs: [
+        {
+          name: "Sabitle",
+          open: steps(tab(/^Günün fiyatı/), press(/^Sabitle/)),
+        },
+      ],
     },
     ...panels("Fiyatlar", [["Kurallar"]]),
     {
@@ -282,7 +287,7 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "İade al",
-      open: steps(at("Kasa"), tab(/^Satışlar/), pickMore("İade al")),
+      open: steps(at("Kasa"), tab(/^Satışlar/), press("İade al")),
     },
     { name: "Gün sonu", open: steps(at("Kasa"), press("Gün sonu")) },
     {
@@ -297,7 +302,6 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Kasa hesabı",
       open: steps(at("Kasa"), tab(/^Kasalar/), row(/^Kasa/)),
-      tabs: ["Özet", "Hareketler"],
     },
     { name: "Hurda alım", open: { menu: "Hurda alım" } },
     {
@@ -313,7 +317,7 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Tamir",
       open: steps(at("Tamir ve emanet"), row(/kolye|bilezik/)),
-      tabs: ["Özet", "Fotoğraflar", "Geçmiş"],
+      tabs: ["Özet", "Fotoğraf", "Geçmiş"],
     },
     {
       name: "Hazır tamir",
@@ -341,8 +345,8 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       name: "Kişiler",
       open: { menu: "Kişiler" },
       tabs: [
+        "Müşteriler",
         "Borçlular",
-        "Vadesi geçen",
         "Emanet ve borç ilacı olan",
         "Raporu bitecek",
         "Toptancı ve atölye",
@@ -352,7 +356,7 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Kişi",
-      open: steps(at("Kişiler"), row(/Hasan Çelik/)),
+      open: steps(at("Kişiler"), tab(/^Müşteriler/), row(/Hasan Çelik/)),
       tabs: ["Özet", "Hesap dökümü", "Satışlar", "Reçeteler", "Raporlar"],
       dialogs: [dialog("Tahsil et"), more("Has hareketi"), more("Birleştir")],
     },
@@ -374,7 +378,6 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Dönem",
       open: steps(at("Dönem sonu"), row(/SGK/)),
-      dialogs: [more("Kesinti yaz")],
     },
     { name: "Kurumlar", open: { menu: "Kurumlar" } },
     { name: "Kurum", open: steps(at("Kurumlar"), row(/SGK/)) },

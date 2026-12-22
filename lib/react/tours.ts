@@ -9,7 +9,7 @@ import { MENU } from "./menu";
 import type { Route } from "./routes";
 
 const { action, listRow, nextStep, tab } = tourTargets;
-const SCAN_BOX = '[data-testid="register"] input';
+const SCAN_BOX = '[data-testid="register"] .hd-sales__scan';
 
 type Tour = GuidedTour<Route>;
 type Program = Pick<RetailProgramDefinition, "isModuleOn" | "menu" | "term">;

@@ -163,6 +163,28 @@ describe("an invoice", () => {
     ).toContain(number);
   });
 
+  it("is numbered under the letters the shop chose", () => {
+    const shop = openCounter();
+    const ayse = person(shop);
+    shop.save("billing.series", {
+      prefix: "DMR",
+      name: "Dükkân",
+      document_type: "sales_invoice",
+      is_default: true,
+    });
+    expect(
+      shop
+        .rows("billing.series")
+        .filter(({ document_type }) => document_type === "sales_invoice")
+        .filter(({ is_default }) => is_default)
+        .map(({ prefix }) => prefix)
+    ).toEqual(["DMR"]);
+    shop.add(shop.stocked({ name: "Çay" }), 1);
+    shop.head({ customer: ayse.id });
+    const sale = shop.complete([cash(100)]);
+    expect(issue(shop, draftOf(shop, sale)).number).toMatch(/^DMR/);
+  });
+
   it("of a partial return says the slip's VAT, to the kuruş, every time", () => {
     const shop = openCounter();
     const ayse = person(shop);
