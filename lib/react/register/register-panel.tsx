@@ -28,6 +28,7 @@ import { useProgram } from "../program-context";
 import type { Exchange, Route } from "../routes";
 import { useRegisterScan } from "../scan";
 import { useRegister } from "./cart";
+import { useCustomerScreen } from "./customer-screen";
 import type { Register, RegisterCart, RegisterLine } from "./cart";
 import {
   DiscountDialog,
@@ -262,6 +263,7 @@ const OpenRegister = ({
     []
   );
   const { act, cart, change } = register;
+  useCustomerScreen(cart, done?.change ?? null);
   // What is given back pays the new sale first: the worth is asked again as the sale grows.
   const towards = cart?.total ?? 0;
   const back = useLoad(

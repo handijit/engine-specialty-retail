@@ -147,13 +147,19 @@ const GoodsFields = ({
   return (
     <FormGrid>
       <FormGridItem span={12}>
-        <Field label={kind === "scrap" ? "Hurda" : "Sarrafiye"} isRequired>
+        <Field
+          label={kind === "scrap" ? "Hurda" : "Sarrafiye"}
+          isRequired
+          error={products.error ?? undefined}
+        >
           {({ id }) => (
             <Select<string>
               id={id}
               label={kind === "scrap" ? "Hurda" : "Sarrafiye"}
               placeholder={
-                rows.length === 0 ? "Önce Ürünler'den ekleyin" : "Seçin"
+                products.data?.rows.length === 0
+                  ? "Önce Ürünler'den ekleyin"
+                  : "Seçin"
               }
               options={rows.map((row) => ({ value: row.id, label: row.name }))}
               value={goods.product}
@@ -171,9 +177,13 @@ const GoodsFields = ({
           onChange={(gross) => onChange({ ...goods, gross, source: "manual" })}
         />
         {kind === "scrap" && (
-          <WeighButton
-            onWeight={(gross) => onChange({ ...goods, gross, source: "scale" })}
-          />
+          <div className="retail-weigh">
+            <WeighButton
+              onWeight={(gross) =>
+                onChange({ ...goods, gross, source: "scale" })
+              }
+            />
+          </div>
         )}
       </FormGridItem>
       {kind === "scrap" && (

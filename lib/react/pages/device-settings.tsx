@@ -24,7 +24,7 @@ import { LABEL_SIZES, SETTING } from "@handijitcom/engine-specialty-retail";
 import type {
   DeviceSettings,
   Printer,
-  ScalePort,
+  DeviceChoice,
   ScaleSettings,
 } from "@handijitcom/engine-specialty-retail";
 import {
@@ -43,7 +43,7 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useDevices } from "../devices";
 import { ONE } from "../kit";
@@ -62,6 +62,7 @@ type Form = {
   readonly repairLayout: boolean;
   readonly baudRate: string;
   readonly unit: ScaleSettings["unit"];
+  readonly customerScreen: string;
   /** The size of each kind of label, by its setting. */
   readonly sizes: Readonly<Record<string, string>>;
 };
@@ -80,12 +81,25 @@ const WEIGHT_UNITS = [
 
 /** No label printer: labels open in the preview. The option's value, as "" marks an empty box. */
 const PREVIEW = "preview";
+/** No monitor for the customer, as an option. */
+const NO_SCREEN = "none";
 const SUFFIXES = [
   { value: "any", label: "Hepsi" },
   { value: "enter", label: "Enter" },
   { value: "tab", label: "Tab" },
 ] as const;
 const MOST_PORT = 65_535;
+
+type Option = { readonly value: string; readonly label: string };
+/** The devices in sight, and the chosen one also while it is not attached. */
+const withChosen = (
+  options: readonly Option[],
+  chosen: string,
+  name: string
+): readonly Option[] =>
+  chosen === "" || options.some(({ value }) => value === chosen)
+    ? options
+    : [...options, { value: chosen, label: `${name} (bağlı değil)` }];
 
 const within = (
   text: string,
@@ -136,7 +150,8 @@ const ScannerTest = ({ gap }: { readonly gap: number }): ReactElement => {
 
 /**
  * Terazi: the port it is on, chosen by the user, and what it says now. The page asks for the port in
- * the same click the main process is told which one it is: no other port is ever opened.
+ * the click that lists them, and the main process answers it with the chosen one: no other port is
+ * ever opened.
  */
 const ScalePortField = ({
   settings,
@@ -144,9 +159,13 @@ const ScalePortField = ({
   readonly settings: ScaleSettings;
 }): ReactElement => {
   const ask = useDevices();
-  const [ports, setPorts] = useState<readonly ScalePort[] | null>(null);
+  const [ports, setPorts] = useState<readonly DeviceChoice[] | null>(null);
   const [isBusy, setBusy] = useState(false);
-  const chosen = useLoad(() => ask<ScalePort | null>("hardware:scale"), []);
+  /** The page's own request, which waits until one of the listed ports is chosen. */
+  const asked = useRef<ReturnType<typeof requestSerialPort>>(
+    Promise.resolve(null)
+  );
+  const chosen = useLoad(() => ask<DeviceChoice | null>("hardware:scale"), []);
   const { weight } = useScaleWeight(chosen.data === null ? null : settings);
   const attempt = async (work: () => Promise<unknown>): Promise<void> => {
     setBusy(true);
@@ -158,13 +177,19 @@ const ScalePortField = ({
       setBusy(false);
     }
   };
+  const look = (): void =>
+    void attempt(async () => {
+      const seen = ask<readonly DeviceChoice[]>("hardware:scale-ports");
+      asked.current = requestSerialPort();
+      // A request nothing was chosen for ends when the next one is made.
+      asked.current.catch(() => undefined);
+      setPorts(await seen);
+    });
   const choose = (id: string): void =>
     void attempt(async () => {
-      const [port] = await Promise.all([
-        requestSerialPort(),
-        ask("hardware:scale-choose", { id }),
-      ]);
-      if (port === null) toast.error("Terazinin portu açılamadı.");
+      await ask("hardware:scale-choose", { id });
+      if ((await asked.current) === null)
+        toast.error("Terazinin portu açılamadı.");
       else toast.success("Terazi seçildi.");
       setPorts(null);
       chosen.reload();
@@ -188,13 +213,7 @@ const ScalePortField = ({
             type="button"
             variant={UIVariant.SECONDARY}
             isLoading={isBusy}
-            onClick={() =>
-              void attempt(async () =>
-                setPorts(
-                  await ask<readonly ScalePort[]>("hardware:scale-ports")
-                )
-              )
-            }
+            onClick={look}
           >
             {chosen.data === null ? "Teraziyi seç" : "Başka port seç"}
           </Button>
@@ -256,6 +275,10 @@ const useDeviceSettings = (): SettingsSectionState => {
     () => ask<readonly Printer[]>("hardware:printers"),
     []
   );
+  const screens = useLoad(
+    () => ask<readonly DeviceChoice[]>("hardware:screens"),
+    []
+  );
   const [isOpening, setOpening] = useState(false);
   const settings = useSettingsForm<Form>({
     keys: [
@@ -263,6 +286,7 @@ const useDeviceSettings = (): SettingsSectionState => {
       SETTING.drawer,
       SETTING.scanner,
       SETTING.scale,
+      SETTING.customerScreen,
       ...SIZE_FIELDS.map(({ key }) => key),
     ],
     read: (values) => {
@@ -279,6 +303,7 @@ const useDeviceSettings = (): SettingsSectionState => {
         repairLayout: scanner.repairLayout,
         baudRate: String(scale.baudRate),
         unit: scale.unit,
+        customerScreen: values[SETTING.customerScreen] as string,
         sizes: Object.fromEntries(
           SIZE_FIELDS.map(({ key }) => [key, values[key] as string])
         ),
@@ -294,6 +319,7 @@ const useDeviceSettings = (): SettingsSectionState => {
         repairLayout: form.repairLayout,
       },
       [SETTING.scale]: { baudRate: Number(form.baudRate), unit: form.unit },
+      [SETTING.customerScreen]: form.customerScreen,
       ...form.sizes,
     }),
     check: (form): Record<string, string> => ({
@@ -334,7 +360,15 @@ const useDeviceSettings = (): SettingsSectionState => {
   return {
     isDirty: settings.isDirty,
     isSaving: settings.isSaving,
-    onSave: () => settings.save().then(reload),
+    onSave: () =>
+      settings.save().then(() => {
+        reload();
+        // Another monitor, or none: the window that is open closes; the till opens the new one.
+        void ask("hardware:customer-screen", {
+          screen: "",
+          view: { company: "", lines: [], total: null },
+        });
+      }),
     content: (
       <>
         <SettingsGroup title="Etiket yazıcısı">
@@ -355,19 +389,14 @@ const useDeviceSettings = (): SettingsSectionState => {
                       }
                       options={[
                         { value: PREVIEW, label: "Önce ekranda göster" },
-                        ...known.map(({ displayName, name }) => ({
-                          value: name,
-                          label: displayName,
-                        })),
-                        ...(chosen === "" ||
-                        known.some(({ name }) => name === chosen)
-                          ? []
-                          : [
-                              {
-                                value: chosen,
-                                label: `${chosen} (bağlı değil)`,
-                              },
-                            ]),
+                        ...withChosen(
+                          known.map(({ displayName, name }) => ({
+                            value: name,
+                            label: displayName,
+                          })),
+                          chosen,
+                          chosen
+                        ),
                       ]}
                     />
                   )}
@@ -493,6 +522,42 @@ const useDeviceSettings = (): SettingsSectionState => {
                 >
                   Çekmeceyi aç
                 </WriteButton>
+              </FormGridItem>
+            </FormGrid>
+          </SettingsBlock>
+        </SettingsGroup>
+        <SettingsGroup title="Müşteri ekranı">
+          <SettingsBlock>
+            <FormGrid>
+              <FormGridItem span={6}>
+                <Field
+                  label="Ekran"
+                  hint="Satışın ürünleri ve toplamı müşteriye bu ekranda görünür."
+                >
+                  {(props) => (
+                    <Select
+                      {...props}
+                      label="Ekran"
+                      value={form?.customerScreen || NO_SCREEN}
+                      onChange={(value) =>
+                        set({
+                          customerScreen: value === NO_SCREEN ? "" : value,
+                        })
+                      }
+                      options={[
+                        { value: NO_SCREEN, label: "Yok" },
+                        ...withChosen(
+                          (screens.data ?? []).map(({ id, name }) => ({
+                            value: id,
+                            label: name,
+                          })),
+                          form?.customerScreen ?? "",
+                          "Seçilen ekran"
+                        ),
+                      ]}
+                    />
+                  )}
+                </Field>
               </FormGridItem>
             </FormGrid>
           </SettingsBlock>

@@ -253,6 +253,15 @@ const catalogModule = (
             .join(" OR ")})`
         )
       );
+    const gold = (filters.gold ?? []) as readonly string[];
+    if (gold.length > 0)
+      parts.push(
+        idsWhere(
+          `SELECT p.id AS id FROM product_product p WHERE p.deleted_at IS NULL
+            AND json_extract(p.custom_json, '$.gold') IN (${gold.map(() => "?").join(", ")})`,
+          ...gold
+        )
+      );
     return parts.length === 0
       ? null
       : parts.reduce((kept, next) => {

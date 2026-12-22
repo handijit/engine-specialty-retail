@@ -12,6 +12,14 @@ import { printHtmlSilently } from "@handijitcom/print/electron";
 import { sendRaw } from "@handijitcom/print/node";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { BrowserWindow, screen } from "../support/electron";
+
+const BOUNDS = { x: 0, y: 0, width: 800, height: 600 };
+screen.displays = [
+  { id: 1, label: "", bounds: BOUNDS },
+  { id: 2, label: "LG", bounds: BOUNDS },
+];
+
 vi.mock("@handijitcom/print/electron", async (load) => ({
   ...(await load<object>()),
   printHtmlSilently: vi.fn(),
@@ -36,6 +44,8 @@ const handlers = hardwareHandlers({
   serialPort: serialPort as never,
   window: () =>
     ({
+      getBounds: () => ({}),
+      once: () => undefined,
       webContents: {
         getPrintersAsync: () =>
           Promise.resolve([
@@ -126,4 +136,17 @@ it("shows the ports in sight, keeps the chosen one and forgets it", async () => 
   expect(serialPort.choose).toHaveBeenCalledWith("7");
   await handlers["hardware:scale-forget"](undefined, EVENT);
   expect(serialPort.forget).toHaveBeenCalledOnce();
+});
+
+it("shows the sale on the customer's monitor", async () => {
+  expect(await handlers["hardware:screens"](undefined, EVENT)).toEqual([
+    { id: "2", name: "LG (800 x 600)" },
+  ]);
+  await handlers["hardware:customer-screen"](
+    { screen: "2", view: { company: "Demir", lines: [], total: null } },
+    EVENT
+  );
+  expect(
+    BrowserWindow.made.at(-1)?.webContents.executeJavaScript
+  ).toHaveBeenCalledOnce();
 });

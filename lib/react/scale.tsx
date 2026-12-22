@@ -6,7 +6,7 @@ import type { SerialPortLike } from "@handijitcom/devices/browser";
 import { useSerialLines } from "@handijitcom/devices/react";
 import { SETTING } from "@handijitcom/engine-specialty-retail";
 import type {
-  ScalePort,
+  DeviceChoice,
   ScaleSettings,
 } from "@handijitcom/engine-specialty-retail";
 import { UISize, UIVariant } from "@handijitcom/ui";
@@ -86,7 +86,7 @@ const WeighButton = ({
   const { call } = useEngine();
   const ask = useDevices();
   const load = useLoad(async () => {
-    const chosen = await ask<ScalePort | null>("hardware:scale");
+    const chosen = await ask<DeviceChoice | null>("hardware:scale");
     if (chosen === null) return null;
     const given = await call<Record<string, { value: unknown }>>(
       "core.settings.get",

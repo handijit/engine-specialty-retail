@@ -99,6 +99,17 @@ describe("a jewel", () => {
 });
 
 describe("gold as money", () => {
+  it("is chosen from the cards of its own kind", () => {
+    const shop = openJeweller();
+    const [scrap, coin] = [shop.gold("scrap"), shop.gold("coin")];
+    shop.gold("jewel");
+    const ids = (gold: string[]) =>
+      shop.rows("catalog.product", { filters: { gold } }).map(({ id }) => id);
+    expect(ids(["scrap"])).toEqual([scrap.id]);
+    expect(ids(["scrap", "coin"])).toHaveLength(2);
+    expect(ids(["scrap", "coin"])).toContain(coin.id);
+  });
+
   it("pays a sale: scrap goes to its own store, coins to the shop", () => {
     const shop = openJeweller();
     const bangle = shop.gold("jewel");

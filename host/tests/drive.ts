@@ -41,8 +41,10 @@ export const openRow = (page: Page, text: RegExp): Promise<void> =>
 export const scan = (app: ElectronApplication, code: string): Promise<void> =>
   app.evaluate(
     ({ BrowserWindow }, keys) => {
-      const { webContents } =
-        BrowserWindow.getAllWindows()[0] as Electron.BrowserWindow;
+      // The reader types where the keyboard is: the program, never the customer's monitor.
+      const { webContents } = BrowserWindow.getAllWindows().find((window) =>
+        window.isFocusable()
+      ) as Electron.BrowserWindow;
       for (const keyCode of keys) {
         webContents.sendInputEvent({ type: "keyDown", keyCode });
         if (keyCode !== "Enter")

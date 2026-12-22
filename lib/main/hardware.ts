@@ -10,10 +10,13 @@ import { sendRaw } from "@handijitcom/print/node";
 import { BrowserWindow } from "electron";
 import { z } from "zod";
 
+import { createCustomerScreen } from "./customer-screen";
+
 /** How it went, with the sentence the page shows when it did not. */
 const outcome = z.object({ error: z.string().nullable() });
 
-const scalePort = z.object({ id: z.string(), name: z.string() });
+/** A port or a monitor to choose from. */
+const choice = z.object({ id: z.string(), name: z.string() });
 
 /** The devices the main process reaches: the printers, the cash drawer and the scale's port. */
 const HARDWARE_CONTRACT = {
@@ -38,14 +41,36 @@ const HARDWARE_CONTRACT = {
       output: outcome,
     },
     // The scale chosen on this computer.
-    "hardware:scale": { output: scalePort.nullable() },
+    "hardware:scale": { output: choice.nullable() },
     // The page's `requestPort()` of the same click waits for the answer of `choose`.
-    "hardware:scale-ports": { output: z.array(scalePort) },
+    "hardware:scale-ports": { output: z.array(choice) },
     "hardware:scale-choose": {
       input: z.object({ id: z.string().min(1).nullable() }),
-      output: scalePort.nullable(),
+      output: choice.nullable(),
     },
     "hardware:scale-forget": {},
+    // The monitors the customer's screen may be on.
+    "hardware:screens": { output: z.array(choice) },
+    "hardware:customer-screen": {
+      input: z.object({
+        screen: z.string().max(64),
+        view: z.object({
+          company: z.string().max(300),
+          lines: z
+            .array(
+              z.object({
+                name: z.string().max(500),
+                quantity: z.string().max(60),
+                amount: z.string().max(60),
+              })
+            )
+            .max(20),
+          total: z
+            .object({ label: z.string().max(60), amount: z.string().max(60) })
+            .nullable(),
+        }),
+      }),
+    },
   },
   events: {},
 } as const;
@@ -82,6 +107,7 @@ const hardwareHandlers = ({
 >): Handlers<typeof HARDWARE_CONTRACT> => {
   // `retailProgramOptions` asks for the port, so the program has one.
   const serialPort = asked as NonNullable<typeof asked>;
+  const customerScreen = createCustomerScreen(window);
   return {
     "hardware:printers": async () =>
       (await listSystemPrinters(window().webContents)).map(
@@ -119,6 +145,9 @@ const hardwareHandlers = ({
     "hardware:scale-choose": async ({ id }) =>
       portView(await serialPort.choose(id)),
     "hardware:scale-forget": async () => serialPort.forget(),
+    "hardware:screens": async () => customerScreen.list(),
+    "hardware:customer-screen": async ({ screen, view }) =>
+      customerScreen.show(screen, view),
   };
 };
 

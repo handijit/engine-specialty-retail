@@ -135,9 +135,11 @@ const WeightField = ({
       value={weighed.quantity}
       onChange={(grams) => onChange({ quantity: grams, source: "manual" })}
     />
-    <WeighButton
-      onWeight={(grams) => onChange({ quantity: grams, source: "scale" })}
-    />
+    <div className="retail-weigh">
+      <WeighButton
+        onWeight={(grams) => onChange({ quantity: grams, source: "scale" })}
+      />
+    </div>
   </>
 );
 

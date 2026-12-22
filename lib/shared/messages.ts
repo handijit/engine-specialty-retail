@@ -77,6 +77,8 @@ const SETTING = Object.freeze({
   drawer: "hardware.drawer",
   /** How the counter's scale talks (`ScaleSettings`). */
   scale: "hardware.scale",
+  /** The monitor of the customer's screen, by the system's id; empty: none. */
+  customerScreen: "hardware.customerScreen",
 } as const);
 
 /** The label sizes a roll comes in (`width x height`, millimetres), by the setting. */
@@ -112,6 +114,7 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   [SETTING.labelPrinter]: "",
   [SETTING.drawer]: { host: "", port: 9_100 },
   [SETTING.scale]: { baudRate: 9_600, unit: "g" },
+  [SETTING.customerScreen]: "",
 });
 
 export type { Cooler, MessageText };

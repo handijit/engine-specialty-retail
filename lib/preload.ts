@@ -13,6 +13,8 @@ const RETAIL_PRELOAD_CHANNELS = Object.freeze({
     "hardware:scale-ports": true,
     "hardware:scale-choose": true,
     "hardware:scale-forget": true,
+    "hardware:screens": true,
+    "hardware:customer-screen": true,
     "attachments:call": true,
   } as const),
 });

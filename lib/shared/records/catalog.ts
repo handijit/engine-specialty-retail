@@ -170,6 +170,7 @@ const PRODUCT = defineRecord({
     filters: [
       { id: "group", label: "Grup", field: "group", kind: "ref" },
       { id: "tracking", label: "İzleme", field: "tracking", kind: "choice" },
+      { id: "gold", label: "Altın", field: "gold", kind: "choice" },
       {
         id: "critical",
         label: "Kritik",

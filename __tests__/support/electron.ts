@@ -47,13 +47,42 @@ class FakeTray {
   }
 }
 const Tray = FakeTray;
-/** A hidden print window (`@handijitcom/print/electron` drives it; the tests mock that). */
-class BrowserWindow {
+/** A window: the hidden print one (`@handijitcom/print/electron` is mocked), or the customer's. */
+class BrowserWindow extends EventEmitter {
+  static readonly made: BrowserWindow[] = [];
   readonly options: unknown;
+  readonly webContents = {
+    executeJavaScript: vi
+      .fn<(code: string) => Promise<void>>()
+      .mockResolvedValue(),
+  };
+  readonly loadURL = vi
+    .fn<(url: string) => Promise<void>>()
+    .mockResolvedValue();
+  readonly showInactive = vi.fn();
+  isGone = false;
   constructor(options: unknown) {
+    super();
     this.options = options;
+    BrowserWindow.made.push(this);
+  }
+  isDestroyed(): boolean {
+    return this.isGone;
+  }
+  destroy(): void {
+    this.isGone = true;
   }
 }
+type Display = {
+  id: number;
+  label: string;
+  bounds: { x: number; y: number; width: number; height: number };
+};
+const screen = {
+  displays: [] as Display[],
+  getAllDisplays: (): Display[] => screen.displays,
+  getDisplayMatching: (): Display => screen.displays[0] as Display,
+};
 const contextBridge = { exposeInMainWorld: vi.fn() };
 const ipcRenderer = { invoke: vi.fn(), on: vi.fn(), removeListener: vi.fn() };
 const ipcMain = { handle: vi.fn(), removeHandler: vi.fn() };
@@ -76,7 +105,7 @@ export {
   stub as powerMonitor,
   stub as protocol,
   stub as safeStorage,
-  stub as screen,
+  screen,
   stub as session,
   stub as shell,
   stub as webContents,

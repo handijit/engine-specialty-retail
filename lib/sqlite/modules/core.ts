@@ -56,6 +56,7 @@ const RULES: Readonly<Record<string, z.ZodType>> = {
     unit: z.enum(["g", "kg"]),
   }),
   [SETTING.labelPrinter]: z.string().max(300),
+  [SETTING.customerScreen]: z.string().max(64),
   [SETTING.drawer]: z.object({
     host: z.string().trim().max(255),
     port: z.number().int().min(1).max(65_535),

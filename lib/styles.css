@@ -10,6 +10,10 @@
 @import "@handijitcom/domain-treasury/styles.css";
 
 /* A few controls beside each other that go to the next line when they do not fit. */
+/* The scale's button under the box it fills; no room is kept where there is no scale. */
+.retail-weigh:not(:empty) {
+  margin-block-start: var(--hd-space-2);
+}
 .retail-chosen__actions {
   display: flex;
   flex-wrap: wrap;

@@ -16,10 +16,11 @@ export {
 export type { GoldKind } from "./shared/gold";
 export { ATTACHMENTS_CHANNEL, HARDWARE_CHANNELS } from "./shared/hardware";
 export type {
+  CustomerView,
   DeviceSettings,
   DrawerSettings,
   Printer,
-  ScalePort,
+  DeviceChoice,
   ScaleSettings,
 } from "./shared/hardware";
 export {
