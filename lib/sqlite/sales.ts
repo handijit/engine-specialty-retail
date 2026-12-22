@@ -193,13 +193,16 @@ const createSales = (
       paid
     );
   };
+  const weighed = ({ detail }: { readonly detail: unknown }): GoodsDetail =>
+    (detail as GoodsDetail | null) ??
+    refuse("INVALID", "Altını tartıp ayarını seçin.", { field: "payments" });
   const paymentLimit = ({
     amountBase,
     cart,
     payment,
   }: Extract<LimitSubject, { subject: "payment" }>): string | null => {
     if (paymentType(payment.method)?.kind === "goods") {
-      const { value } = goodsValue(payment.detail as unknown as GoodsDetail);
+      const { value } = goodsValue(weighed(payment));
       return amountBase > value
         ? "Altına, tartılan değerinden fazlası veriliyor."
         : null;
@@ -230,11 +233,7 @@ const createSales = (
     };
   };
   const takeGoods = (payment: Payment, direction: 1 | -1): void => {
-    const detail = payment.detail as unknown as GoodsDetail | null;
-    if (detail === null)
-      return refuse("INVALID", "Altını tartıp ayarını seçin.", {
-        field: "payments",
-      });
+    const detail = weighed(payment);
     const { fine, head, net, price, pricedOn } = goodsValue(detail);
     const isScrap = gold.cardOf(head)?.kind === "scrap";
     const warehouse = isScrap ? world.scrapStore() : world.shop();
@@ -546,7 +545,7 @@ const createSales = (
           sourceId: payment.id,
         });
     },
-    reverse: ({ payment }) => {
+    reverse: ({ cart, payment }) => {
       const tender = tenders.list({
         where: "payment_id = ?",
         params: [payment.id],
@@ -559,7 +558,7 @@ const createSales = (
         sourceType: PAYMENT_SOURCE,
         sourceId: payment.id,
       }).rows)
-        treasury.reverseMovement(id);
+        treasury.reverseMovement(id, { reason: cart.voidReason });
     },
   };
 

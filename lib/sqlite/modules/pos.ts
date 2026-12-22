@@ -680,7 +680,11 @@ const posModule = (
             ...(back === undefined ? {} : { payments: payments(back) }),
           });
           if (!result.isReplay) printed(result.cart);
-          return { id: result.cart.id, number: result.cart.receiptNo };
+          return {
+            id: result.cart.id,
+            number: result.cart.receiptNo,
+            total: result.cart.total,
+          };
         },
       }),
       "pos.goods.value": operation({

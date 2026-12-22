@@ -1,4 +1,5 @@
 import {
+  LABOUR,
   MARGIN_TARGET,
   PRICE_RULE,
 } from "@handijitcom/engine-specialty-retail";
@@ -8,6 +9,7 @@ import type { PriceChange } from "@handijitcom/domain-pricing";
 import { mulDiv } from "@handijitcom/decimal";
 import type { Price4 } from "@handijitcom/decimal";
 import { uniqueKey } from "@handijitcom/data";
+import { foldTurkish } from "@handijitcom/tr";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   allOf,
@@ -100,7 +102,6 @@ const pricingModule = (
   const daily = world.store<DailyRow>("daily_price");
   const ruleStore = world.store<RuleRow>("price_rule");
   const scopeStore = world.store<ScopeRow>("price_rule_scope");
-  const marginStore = world.store("margin_target");
 
   // --- Fiyat kuralı -----------------------------------------------------------------------
   const scopesOf = (rule: string): ScopeRow[] =>
@@ -196,47 +197,89 @@ const pricingModule = (
     },
   };
 
-  // --- Hedef kâr --------------------------------------------------------------------------
-  const EVERY = "*";
-  const MARGIN_SQL = `SELECT m.id, m.version, m.created_at, m.updated_at, m.deleted_at,
-      m.group_id AS "group", m.target_pct2 AS target, m.rounding AS rounding,
-      COALESCE(g.name, 'Bütün gruplar') AS group_name
-    FROM retail_margin_target m LEFT JOIN product_group g ON g.id = m.group_id
-    WHERE m.deleted_at IS NULL`;
-  const margins: RecordService = {
-    list: ({ limit, offset }) => {
-      const rows = read.all<StoredRow>(
-        `${MARGIN_SQL} ORDER BY m.group_id IS NOT NULL, g.name_sort`
-      );
-      return { rows: rows.slice(offset, offset + limit), total: rows.length };
-    },
-    get: (id) => read.one<StoredRow>(`${MARGIN_SQL} AND m.id = ?`, id) ?? null,
-    save: ({ id, values, version }, previous) => {
-      const value = fieldOf(values, previous);
-      const group = (value("group") ?? null) as string | null;
-      const key = group ?? EVERY;
-      const taken = marginStore.list({
-        where: "group_key = ?",
-        params: [key],
-      })[0];
-      if (taken !== undefined && taken.id !== id)
-        refuse("CONFLICT", "Bu grubun hedef kârı zaten var.", {
-          field: "group",
-        });
-      const row = {
-        group_id: group,
-        group_key: key,
-        target_pct2: value("target"),
-        rounding: value("rounding"),
-      };
-      return id === null
-        ? marginStore.insert(row).id
-        : marginStore.update(id, version as number, row).id;
-    },
-    remove: ({ id, version }) => {
-      marginStore.remove(id, version);
-    },
+  // --- Hedef kâr ve işçilik ---------------------------------------------------------------
+  /** One row a group (and what else its key says), the row without a group for all the others. */
+  const byGroup = (
+    table: "margin_target" | "labour",
+    {
+      columns,
+      conflict,
+      key,
+      row,
+    }: {
+      readonly columns: string;
+      readonly conflict: string;
+      readonly key: readonly string[];
+      readonly row: (
+        value: ReturnType<typeof fieldOf>
+      ) => Readonly<Record<string, unknown>>;
+    }
+  ): RecordService => {
+    const store = world.store(table);
+    const sql = `SELECT m.id, m.version, m.created_at, m.updated_at, m.deleted_at,
+        m.group_id AS "group", ${columns}, COALESCE(g.name, 'Bütün gruplar') AS group_name
+      FROM retail_${table} m LEFT JOIN product_group g ON g.id = m.group_id
+      WHERE m.deleted_at IS NULL`;
+    return {
+      list: ({ limit, offset, search }) => {
+        const wanted = foldTurkish(search);
+        const rows = read
+          .all<StoredRow>(
+            `${sql} ORDER BY m.group_id IS NOT NULL, g.name_sort, m.id`
+          )
+          .filter(({ group_name: name }) =>
+            foldTurkish(name as string).includes(wanted)
+          );
+        return { rows: rows.slice(offset, offset + limit), total: rows.length };
+      },
+      get: (id) => read.one<StoredRow>(`${sql} AND m.id = ?`, id) ?? null,
+      save: ({ id, values, version }, previous) => {
+        const value = fieldOf(values, previous);
+        const group = (value("group") ?? null) as string | null;
+        const saved = {
+          group_id: group,
+          group_key: group ?? "*",
+          ...row(value),
+        };
+        const taken = store.list({
+          where: key.map((column) => `${column} = ?`).join(" AND "),
+          params: key.map(
+            (column) => (saved as Record<string, unknown>)[column] as string
+          ),
+        })[0];
+        if (taken !== undefined && taken.id !== id)
+          refuse("CONFLICT", conflict, { field: "group" });
+        return id === null
+          ? store.insert(saved).id
+          : store.update(id, version as number, saved).id;
+      },
+      remove: ({ id, version }) => {
+        store.remove(id, version);
+      },
+    };
   };
+  const margins = byGroup("margin_target", {
+    columns: "m.target_pct2 AS target, m.rounding AS rounding",
+    conflict: "Bu grubun hedef kârı zaten var.",
+    key: ["group_key"],
+    row: (value) => ({
+      target_pct2: value("target"),
+      rounding: value("rounding"),
+    }),
+  });
+  const labours = byGroup("labour", {
+    columns: "m.carat AS carat, m.sell AS sell, m.least AS least",
+    conflict: "Bu grubun bu ayarda işçiliği zaten var.",
+    key: ["group_key", "carat"],
+    row: (value) => {
+      const [sell, least] = [value("sell"), value("least") ?? 0] as number[];
+      if ((least as number) > (sell as number))
+        refuse("INVALID", "En düşük milyem, satış milyemini aşamaz.", {
+          field: "least",
+        });
+      return { carat: value("carat"), sell, least };
+    },
+  });
 
   // --- Günlük fiyat -----------------------------------------------------------------------
   const rowAt = (
@@ -344,19 +387,22 @@ const pricingModule = (
   return {
     ...record(PRICE_RULE as never, rules),
     ...record(MARGIN_TARGET as never, margins),
+    ...record(LABOUR as never, labours),
     ...operationTable(operations, "pricing", {
       "pricing.quote": operation({
         input: z.object({
           product: IN.id,
           quantity: IN.quantity.default(10_000),
           lot: IN.id.nullable().default(null),
+          unit: IN.id.nullable().default(null),
           day: IN.day.optional(),
         }),
-        run: ({ day, lot, product: id, quantity }) =>
+        run: ({ day, lot, product: id, quantity, unit }) =>
           prices.quote({
             variantId: world.variantOf(id).variantId,
             quantity,
             lotId: lot,
+            unitId: unit,
             ...(day === undefined ? {} : { day }),
           }),
       }),

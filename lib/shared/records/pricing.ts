@@ -1,5 +1,7 @@
 import { defineRecord } from "@handijitcom/engine-kit";
 
+import { CARATS } from "../gold";
+
 /** Where a price comes from. A sector gives its parameters, never a new kind. */
 const PRICE_RULE_KINDS = Object.freeze([
   { value: "fixed", label: "Sabit fiyat" },
@@ -138,6 +140,59 @@ const MARGIN_TARGET = defineRecord({
   },
 });
 
+/** İşçilik (`pricing.labour`): what a jewel of a group and carat is sold with over its gold. */
+const LABOUR = defineRecord({
+  id: "labour",
+  module: "pricing",
+  class: "main",
+  channel: "pricing.labour",
+  terms: { one: "labour", many: "labour.plural" },
+  fields: {
+    group: {
+      kind: "ref",
+      label: "Ürün grubu",
+      record: "product_group",
+      display: "name",
+      table: "product_group",
+      help: "Boş bırakılırsa işçiliği olmayan bütün gruplar için geçerlidir.",
+    },
+    carat: {
+      kind: "choice",
+      label: "Ayar",
+      required: true,
+      default: "22",
+      options: CARATS.map(({ label, value }) => ({ label, value })),
+    },
+    sell: {
+      kind: "integer",
+      label: "Satış milyemi",
+      required: true,
+      min: 0,
+      max: 10_000,
+      help: "Takının ayar milyeminin üstüne eklenir.",
+    },
+    least: {
+      kind: "integer",
+      label: "En düşük milyem",
+      min: 0,
+      max: 10_000,
+      default: 0,
+      help: "Bunun altına satarken neden sorulur.",
+    },
+    group_name: { kind: "text", label: "Grup", readOnly: true },
+  },
+  title: "group_name",
+  list: {
+    columns: [
+      { field: "group_name" },
+      { field: "carat", sortable: false },
+      { field: "sell", sortable: false },
+      { field: "least", sortable: false },
+    ],
+    defaultSort: { field: "group_name", direction: "asc" },
+  },
+});
+
 /** What the shop writes a price for every day: gold by its gram, the coins and the currencies. */
 const DAILY_PRICES = Object.freeze([
   { key: "gold.24", label: "Has altın (gram)" },
@@ -155,6 +210,7 @@ const DAILY_PRICES = Object.freeze([
 
 export {
   DAILY_PRICES,
+  LABOUR,
   MANUAL_PRICE_OPTIONS,
   MARGIN_ROUNDINGS,
   MARGIN_TARGET,

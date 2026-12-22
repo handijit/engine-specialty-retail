@@ -1,4 +1,5 @@
 import { ID_RULE, ID_RULE_PRESET } from "@handijitcom/engine-specialty-retail";
+import { foldTurkish } from "@handijitcom/tr";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   fieldOf,
@@ -39,12 +40,15 @@ const idcheckModule = (
     };
   };
   const service: RecordService = {
-    list: ({ limit, offset, sort }) => {
+    list: ({ limit, offset, search, sort }) => {
       const rows = rules
         .list({
           orderBy: `valid_from ${sort.direction === "asc" ? "ASC" : "DESC"}, id`,
         })
-        .map(view);
+        .map(view)
+        .filter(({ source_note: note }) =>
+          foldTurkish(note).includes(foldTurkish(search))
+        );
       return { rows: rows.slice(offset, offset + limit), total: rows.length };
     },
     get: (id) => {

@@ -1,0 +1,295 @@
+import { describe, expect, it } from "vitest";
+
+import { openJeweller } from "../support/jeweller";
+import type { Row } from "../support/shop";
+import { cash, openCounter, tl } from "../support/till";
+import type { CartView, Done } from "../support/till";
+
+type Counter = ReturnType<typeof openCounter>;
+type Draft = { id: string; version: number };
+type Invoice = {
+  document: {
+    number: string | null;
+    type: string;
+    totals: { payable: number; vatTotal: number };
+    lines: { specialVatBase: number | null; exemptionCode: string | null }[];
+  };
+  sale: { number: string };
+  related: { number: string }[];
+};
+
+const person = (shop: Counter, values: object = {}): Row =>
+  shop.save("party.contact", {
+    name: "Ayşe Kara",
+    kind: "customer",
+    ...values,
+  });
+const issue = (shop: Counter, { id, version }: Draft) =>
+  shop.call<{ id: string; number: string }>("billing.invoice.issue", {
+    invoice: id,
+    version,
+  });
+const draftOf = (shop: Counter, sale: Pick<Done, "id">, op = "draft") =>
+  shop.call<Draft>(`billing.invoice.${op}`, { sale: sale.id });
+const invoiceOf = (shop: Counter, { id }: Pick<Draft, "id">) =>
+  shop.call<Invoice>("billing.invoice.detail", { invoice: id });
+const vatOf = (shop: Counter, sale: Pick<Done, "id">) =>
+  shop.call<{ cart: CartView }>("pos.sale.detail", { sale: sale.id }).cart
+    .totals.vat;
+
+describe("a debt collected", () => {
+  it("closes the oldest first, gives a receipt and goes back", () => {
+    const shop = openCounter();
+    const ayse = person(shop);
+    const tea = shop.stocked({ name: "Çay" });
+    shop.sell(tea, 1, [cash(100)]);
+    const owe = [{ method: "account", amount: tl(100) }];
+    shop.sell(tea, 1, owe, { customer: ayse.id });
+    shop.sell(tea, 1, owe, { customer: ayse.id });
+    const paid = shop.call<{ id: string; number: string }>("billing.collect", {
+      contact: ayse.id,
+      amount: tl(120),
+      method: "card",
+    });
+    expect(shop.debt(ayse)).toBe(tl(80));
+    expect(
+      shop.rows("pos.sale").map(({ open_debt }) => open_debt).toSorted()
+    ).toEqual([0, 0, tl(80)]);
+    expect(
+      shop.call<{ html: string }>("outputs.render", {
+        output: "receipt",
+        record: paid.id,
+      }).html
+    ).toContain(paid.number);
+    shop.call("billing.collect.reverse", {
+      movement: paid.id,
+      reason: "Yanlış kişi",
+    });
+    expect(shop.debt(ayse)).toBe(tl(200));
+    const [move] = shop.call<{ rows: { id: string }[] }>("treasury.movements", {
+      limit: 1,
+    }).rows;
+    const spent = shop.call<string>("treasury.expense", {
+      account: shop
+        .rows("treasury.account")
+        .find(({ name }) => name === "Kasa")?.id,
+      amount: tl(5),
+      description: "Kırtasiye",
+    });
+    expect(move).toBeDefined();
+    expect(
+      shop.refused("billing.collect.reverse", { movement: spent, reason: "x" })
+        .code
+    ).toBe("WRONG_STATUS");
+    expect(
+      shop.refused("billing.collect", {
+        contact: ayse.id,
+        amount: 100,
+        method: "usd",
+      })
+    ).toMatchObject({ details: { reason: "rateMissing" } });
+  });
+
+  it("prints and exports the person's statement", () => {
+    const shop = openCounter();
+    const ayse = person(shop);
+    const asked = { output: "account-statement", record: ayse.id };
+    expect(
+      shop.refused("outputs.render", { ...asked, params: { currency: "USD" } })
+        .code
+    ).toBe("NOT_FOUND");
+    const tea = shop.stocked({ name: "Çay" });
+    const sale = shop.sell(tea, 1, [{ method: "account", amount: tl(100) }], {
+      customer: ayse.id,
+    });
+    const { html } = shop.call<{ html: string }>("outputs.render", {
+      ...asked,
+      params: { currency: "TRY", from: "2026-12-01", to: "2026-12-31" },
+    });
+    expect(html).toContain(`Satış ${sale.number}`);
+    expect(
+      shop.call<{ tables: object[] }>("outputs.excel", asked).tables
+    ).toHaveLength(1);
+  });
+});
+
+describe("an invoice", () => {
+  it("is the sale's to the kuruş, and posts no second debt", () => {
+    const shop = openCounter();
+    const tea = shop.stocked({ name: "Çay", sale_price: 333_300 });
+    const sale = shop.sell(tea, 3, [cash(99.99)]);
+    expect(
+      shop.refused("billing.invoice.draft", { sale: sale.id }).message
+    ).toContain("kimse seçilmemiş");
+    const ayse = person(shop);
+    const known = shop.sell(tea, 3, [cash(99.99)], { customer: ayse.id });
+    const draft = draftOf(shop, known);
+    expect(
+      shop.refused("billing.invoice.draft", { sale: known.id }).code
+    ).toBe("CONFLICT");
+    const { number } = issue(shop, draft);
+    expect(number).toMatch(/^SFT/);
+    const { document, sale: from } = invoiceOf(shop, draft);
+    expect(from.number).toBe(known.number);
+    expect(document.totals).toMatchObject({
+      payable: known.total,
+      vatTotal: vatOf(shop, known),
+    });
+    expect(shop.debt(ayse)).toBe(0);
+    expect(shop.call("billing.invoice.of", { sale: known.id })).toMatchObject({
+      number,
+      isDraft: false,
+    });
+    expect(shop.call("billing.invoice.of", { sale: sale.id })).toBeNull();
+    expect(shop.call("billing.invoice.of", { sale: "yok" })).toBeNull();
+    expect(
+      shop.rows("billing.invoice", { filters: { "no-e-document": true } })
+    ).toMatchObject([{ number, sale: known.id, contact: ayse.id }]);
+    const row = shop
+      .rows("pos.sale")
+      .find(({ id }) => id === known.id) as Row;
+    expect(
+      shop.refused("pos.cart.void", {
+        cart: known.id,
+        version: row.version,
+        reason: "x",
+      }).message
+    ).toContain("faturası var");
+    expect(
+      shop.call<{ html: string }>("outputs.render", {
+        output: "invoice",
+        record: draft.id,
+      }).html
+    ).toContain(number);
+  });
+
+  it("of a partial return says the slip's VAT, to the kuruş, every time", () => {
+    const shop = openCounter();
+    const ayse = person(shop);
+    const [tea, cheese] = [
+      shop.stocked({ name: "Çay", sale_price: 333_300, vat_rate: 2_000 }),
+      shop.stocked({ name: "Peynir", sale_price: 4_567_800, unit: "kg" }),
+    ];
+    shop.add(tea, 3);
+    shop.add(cheese, 0.777);
+    const { id, version, total } = shop.head({ customer: ayse.id });
+    const cut = shop.call<CartView>("pos.cart.discount", {
+      cart: id,
+      version,
+      discount: { amount: 777 },
+    });
+    expect(cut.total).toBe(total - 777);
+    const sale = shop.complete([{ method: "cash", amount: cut.total }]);
+    expect(
+      shop.refused("billing.invoice.return", { sale: sale.id }).code
+    ).toBe("NOT_FOUND");
+    const invoice = draftOf(shop, sale);
+    issue(shop, invoice);
+    for (const back of [
+      [1, 0.123],
+      [1, 0.3],
+      [1, 0.354],
+    ]) {
+      const given = shop.giveBack(sale, back);
+      const draft = draftOf(shop, given, "return");
+      const { number } = issue(shop, draft);
+      const { document, related } = invoiceOf(shop, draft);
+      expect(document).toMatchObject({
+        type: "sales_return",
+        number,
+        totals: { payable: given.total, vatTotal: vatOf(shop, given) },
+      });
+      expect(related).toHaveLength(1);
+      expect(
+        shop.call<{ html: string }>("outputs.render", {
+          output: "invoice",
+          record: draft.id,
+        }).html
+      ).toContain(number);
+    }
+    expect(invoiceOf(shop, invoice).related).toHaveLength(3);
+  });
+
+  it("of a sale partly given back says what is left; one given back whole has none", () => {
+    const shop = openCounter();
+    const ayse = person(shop);
+    const tea = shop.stocked({ name: "Çay", sale_price: 333_300 });
+    const sale = shop.sell(tea, 3, [cash(99.99)], { customer: ayse.id });
+    const back = shop.giveBack(sale, [1]);
+    const stale = draftOf(shop, sale);
+    expect(invoiceOf(shop, stale).document.totals.payable).toBe(
+      sale.total - back.total
+    );
+    shop.giveBack(sale, [1]);
+    expect(
+      shop.refused("billing.invoice.issue", {
+        invoice: stale.id,
+        version: stale.version,
+      }).message
+    ).toContain("yeniden hazırlayın");
+    shop.call("billing.invoice:remove", {
+      id: stale.id,
+      version: stale.version,
+    });
+    issue(shop, draftOf(shop, sale));
+    expect(
+      shop.refused("billing.invoice.return", { sale: back.id }).message
+    ).toContain("faturadan önce");
+    const other = shop.sell(tea, 1, [cash(33.33)], { customer: ayse.id });
+    const whole = shop.giveBack(other, [1]);
+    expect(shop.refused("billing.invoice.draft", { sale: other.id }).code).toBe(
+      "WRONG_STATUS"
+    );
+    expect(
+      shop.refused("billing.invoice.return", { sale: whole.id }).message
+    ).toContain("kesilmiş faturası yok");
+  });
+
+  it("of a jewel has the special VAT base and GİB's code, its return too", () => {
+    const shop = openJeweller();
+    const ayse = person(shop);
+    const bangle = shop.gold("jewel");
+    shop.add(bangle, 1, { unit: shop.piece(bangle, 10).id });
+    shop.head({ customer: ayse.id });
+    const sale = shop.complete([cash(58_560)]);
+    const draft = draftOf(shop, sale);
+    issue(shop, draft);
+    const special = {
+      totals: { payable: tl(58_560), vatTotal: tl(676.33) },
+      lines: [{ specialVatBase: tl(3_381.67), exemptionCode: "805" }],
+    };
+    expect(invoiceOf(shop, draft).document).toMatchObject(special);
+    const back = draftOf(shop, shop.giveBack(sale, [1]), "return");
+    issue(shop, back);
+    expect(invoiceOf(shop, back).document).toMatchObject(special);
+  });
+
+  it("goes to a registered user from the e-Fatura series, with GİB's file", () => {
+    const shop = openCounter();
+    const firm = person(shop, {
+      name: "Yıldız Ltd. Şti.",
+      tax_number: "1234567890",
+      e_invoice: true,
+      city: "Kocaeli",
+      district: "İzmit",
+    });
+    const tea = shop.stocked({ name: "Çay" });
+    const sale = shop.sell(tea, 1, [cash(100)], { customer: firm.id });
+    const draft = draftOf(shop, sale);
+    expect(issue(shop, draft).number).toMatch(/^EFT/);
+    const asked = { invoice: draft.id };
+    const { issues } = shop.call<{ issues: object[] }>(
+      "billing.invoice.eInvoice.check",
+      asked
+    );
+    expect(issues.length).toBeGreaterThan(0);
+    expect(shop.refused("billing.invoice.eInvoice", asked).code).toBeDefined();
+    expect(shop.call("billing.invoice.eArchive.portal", asked)).toBeDefined();
+    const record = { ...asked, number: "EFT2026000000001", uuid: "" };
+    shop.call("billing.invoice.eDocument", record);
+    shop.call("billing.invoice.eDocument", { ...record, number: "" });
+    expect(shop.refused("billing.invoice.detail", { invoice: "yok" }).code).toBe(
+      "NOT_FOUND"
+    );
+  });
+});

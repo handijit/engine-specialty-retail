@@ -1,0 +1,251 @@
+import { describe, expect, it } from "vitest";
+
+import { openJeweller } from "../support/jeweller";
+import { ONE } from "../support/shop";
+import type { Row } from "../support/shop";
+import { cash, request, tl } from "../support/till";
+import type { CartView, Done } from "../support/till";
+
+const slipOf = (
+  shop: ReturnType<typeof openJeweller>,
+  output: string,
+  { id }: Pick<Done, "id">
+): string =>
+  shop.call<{ html: string }>("outputs.render", { output, record: id }).html;
+
+describe("a jewel", () => {
+  it("is priced by its gold and labour, its VAT on what is over the bullion", () => {
+    const shop = openJeweller();
+    const bangle = shop.gold("jewel");
+    const piece = shop.piece(bangle, 10);
+    // 10 g x (916 + 60) milyem x 6.000; the bullion 9,16 g x 5.950.
+    const { lines, total, totals } = shop.add(bangle, 1, { unit: piece.id });
+    expect(total).toBe(tl(58_560));
+    expect(lines).toMatchObject([
+      {
+        specialVatBase: tl(3_381.67),
+        detail: "22 ayar · 10 g · has 9,16 g · işçilik 60 milyem",
+      },
+    ]);
+    expect(totals.vat).toBe(tl(676.33));
+    const sale = shop.complete([cash(58_560)]);
+    expect(slipOf(shop, "sale-slip", sale)).toContain("has 9,16 g");
+    // The piece is gone: it cannot be sold twice.
+    expect(
+      shop.refused("pos.cart.add", {
+        cart: shop.cart().id,
+        product: bangle.id,
+        unit: piece.id,
+      }).code
+    ).toBe("ALREADY_SOLD");
+    const back = shop.giveBack(sale, [1]);
+    expect(back.total).toBe(tl(58_560));
+    expect(shop.add(bangle, 1, { unit: piece.id }).total).toBe(tl(58_560));
+  });
+
+  it("sold under its gold asks for the VAT base, under its least labour for a reason", () => {
+    const shop = openJeweller();
+    const bangle = shop.gold("jewel");
+    const piece = shop.piece(bangle, 10);
+    const { lines } = shop.add(bangle, 1, { unit: piece.id });
+    const line = lines[0]!;
+    const change = (values: object) => ({
+      line: line.id,
+      version: shop.cart().lines[0]!.version,
+      ...values,
+    });
+    const cheap = { unitPrice: 50_000 * ONE };
+    expect(
+      shop.refused("pos.cart.updateLine", change(cheap)).message
+    ).toContain("en düşük milyemin altında");
+    const cart = shop.call<CartView>(
+      "pos.cart.updateLine",
+      change({ ...cheap, reason: "Eski müşteri" })
+    );
+    expect(cart.vatBaseLines).toEqual([line.id]);
+    expect(shop.refusedComplete([cash(50_000)])).toMatchObject({
+      code: "INVALID",
+      fields: [{ field: "vatBase" }],
+      details: { reason: "vatBaseMissing", line: line.id },
+    });
+    const written = shop.call<CartView>(
+      "pos.cart.updateLine",
+      change({ vatBase: tl(500) })
+    );
+    expect(written.vatBaseLines).toEqual([]);
+    expect(written.totals.vat).toBe(tl(100));
+    expect(shop.complete([cash(50_000)]).total).toBe(tl(50_000));
+  });
+
+  it("shares a discount of the whole sale over its lines", () => {
+    const shop = openJeweller();
+    const bangle = shop.gold("jewel");
+    shop.add(bangle, 1, { unit: shop.piece(bangle, 10).id });
+    const { id, version } = shop.add(shop.gold("coin"), 2);
+    const cart = shop.call<CartView>("pos.cart.discount", {
+      cart: id,
+      version,
+      discount: { amount: tl(1_000), reason: "Pazarlık" },
+    });
+    expect(cart.total).toBe(tl(58_560 + 20_800 - 1_000));
+    expect(cart.lines.every(({ total }) => total < tl(58_560))).toBe(true);
+    const cleared = shop.call<CartView>("pos.cart.discount", {
+      cart: id,
+      version: cart.version,
+      discount: null,
+    });
+    expect(cleared.total).toBe(tl(79_360));
+  });
+});
+
+describe("gold as money", () => {
+  it("pays a sale: scrap goes to its own store, coins to the shop", () => {
+    const shop = openJeweller();
+    const bangle = shop.gold("jewel");
+    const [scrap, quarter] = [shop.gold("scrap"), shop.gold("coin")];
+    shop.add(bangle, 1, { unit: shop.piece(bangle, 10).id });
+    const goods = { product: scrap.id, gross: 5 * ONE, loss: 100 };
+    // 5 g less 1 %: 4,95 g x 916 = 4,534 g of fine gold at 5.900.
+    expect(shop.call("pos.goods.value", goods)).toMatchObject({
+      net: 49_500,
+      fine: 45_340,
+      value: tl(26_750.6),
+      unit: "g",
+    });
+    const sale = shop.complete([
+      { method: "scrap", amount: tl(26_750.6), goods },
+      {
+        method: "coin",
+        amount: tl(20_000),
+        goods: { product: quarter.id, gross: 2 * ONE },
+      },
+      cash(58_560 - 26_750.6 - 20_000),
+    ]);
+    expect(
+      shop.read(
+        `SELECT w.code AS store, b.quantity AS quantity FROM stock_balance b
+          JOIN stock_warehouse w ON w.id = b.warehouse_id WHERE b.quantity > 0 ORDER BY w.code`
+      )
+    ).toEqual([
+      { store: "HURDA", quantity: 5 * ONE },
+      { store: "MAĞAZA", quantity: 2 * ONE },
+    ]);
+    expect(slipOf(shop, "sale-slip", sale)).toContain("Hurda 22 5 g");
+    const [row] = shop.rows("pos.sale");
+    shop.call("pos.cart.void", {
+      cart: sale.id,
+      version: row?.version,
+      reason: "Vazgeçti",
+    });
+    expect([shop.onHand(scrap.id), shop.onHand(quarter.id)]).toEqual([0, 0]);
+  });
+
+  it("is not taken for more than it weighs without a reason, nor unweighed", () => {
+    const shop = openJeweller();
+    const scrap = shop.gold("scrap");
+    shop.add(shop.gold("coin"), 1);
+    const goods = { product: scrap.id, gross: ONE };
+    const paid = (extra: object) => [
+      { method: "scrap", amount: tl(10_400), ...extra },
+    ];
+    expect(shop.refusedComplete(paid({ goods })).message).toContain(
+      "tartılan değerinden fazlası"
+    );
+    expect(shop.refusedComplete(paid({ reason: "Bilinen usta" })).code).toBe(
+      "INVALID"
+    );
+    shop.complete(paid({ goods, reason: "Bilinen usta" }));
+    expect(shop.onHand(scrap.id)).toBe(ONE);
+  });
+
+  it("is bought over the counter: weighed, paid, in stock and signed for", () => {
+    const shop = openJeweller();
+    const scrap = shop.gold("scrap");
+    const ali = shop.save("party.contact", { name: "Ali Er", kind: "customer" });
+    shop.funds(60_000);
+    const asked = {
+      requestId: request(),
+      contact: ali.id,
+      items: [{ product: scrap.id, gross: 10 * ONE }],
+      payments: [cash(54_044)],
+    };
+    const bought = shop.call<Done>("pos.buyback", asked);
+    expect(shop.call<Done>("pos.buyback", asked).id).toBe(bought.id);
+    expect(shop.onHand(scrap.id)).toBe(10 * ONE);
+    expect(shop.held("Kasa")).toBe(tl(60_000 - 54_044));
+    expect(slipOf(shop, "buyback-slip", bought)).toContain("Satan: Ali Er");
+    expect(slipOf(shop, "buyback-slip", bought)).toContain(
+      "gider pusulası yerine geçmez"
+    );
+
+    // Taken off what the person owes instead of paid.
+    shop.add(shop.gold("coin"), 1);
+    shop.head({ customer: ali.id });
+    shop.complete([{ method: "account", amount: tl(10_400) }]);
+    shop.call("pos.buyback", {
+      ...asked,
+      requestId: request(),
+      items: [{ product: scrap.id, gross: ONE, amount: tl(5_000) }],
+      payments: [{ method: "account", amount: tl(5_000) }],
+    });
+    expect(shop.debt(ali)).toBe(tl(5_400));
+    const [last] = shop.rows("pos.sale", { filters: { status: ["purchase"] } });
+    shop.call("pos.cart.void", {
+      cart: last?.id,
+      version: last?.version,
+      reason: "Vazgeçti",
+    });
+    expect(shop.debt(ali)).toBe(tl(10_400));
+  });
+
+  it("keeps the identity of a large one", () => {
+    const shop = openJeweller();
+    const scrap = shop.gold("scrap");
+    shop.funds(60_000);
+    const [rule] = shop.rows("idcheck.rule");
+    shop.save("idcheck.rule", { threshold: tl(50_000) }, rule as Row);
+    expect(
+      shop.call("idcheck.required", {
+        operation: "purchase",
+        amount: tl(54_044),
+      })
+    ).toMatchObject({ required: true, image: true });
+    const asked = (identity?: object) => ({
+      requestId: request(),
+      items: [{ product: scrap.id, gross: 10 * ONE }],
+      payments: [cash(54_044)],
+      identity,
+    });
+    expect(shop.refused("pos.buyback", asked()).fields).toMatchObject([
+      { field: "identity" },
+    ]);
+    const person = { fullName: "Ali Er" };
+    expect(shop.refused("pos.buyback", asked(person)).fields).toMatchObject([
+      { field: "identity.nationalId" },
+    ]);
+    const known = { ...person, nationalId: "10000000146" };
+    expect(shop.refused("pos.buyback", asked(known)).fields).toMatchObject([
+      { field: "identity.attachment" },
+    ]);
+    const own = shop.rows("idcheck.rule")[0] as Row;
+    shop.save("idcheck.rule", { image: false }, own);
+    const bought = shop.call<Done>("pos.buyback", asked(known));
+    expect(
+      shop.call("pos.sale.detail", { sale: bought.id })
+    ).toMatchObject({ identity: { fullName: "Ali Er" } });
+    expect(slipOf(shop, "buyback-slip", bought)).toContain("10000000146");
+  });
+
+  it("takes money of another currency at the day's rate", () => {
+    const shop = openJeweller();
+    shop.add(shop.gold("coin", { name: "Gram", price_key: "coin.gram" }), 1);
+    // 100 dolar x 40 = 4.000 lira.
+    shop.complete([{ method: "usd", amount: 10_000 }, cash(2_100)]);
+    expect(shop.held("Dolar kasası")).toBe(10_000);
+    expect(shop.held("Kasa")).toBe(tl(2_100));
+    shop.add(shop.gold("coin", { name: "Gram 2", price_key: "coin.gram" }), 1);
+    expect(shop.refusedComplete([{ method: "eur", amount: 100 }])).toMatchObject(
+      { details: { reason: "rateMissing" } }
+    );
+  });
+});
