@@ -24,6 +24,7 @@ it("gives startProgram the page's channels, the guarded writes and the outputs' 
   for (const [output, name] of Object.entries(OUTPUT_NAMES))
     expect(titleOf?.(output)).toBe(name);
   expect(titleOf?.("unknown")).toBeUndefined();
+  expect(options.extension?.contract.invoke).toHaveProperty("hardware:print");
 });
 
 it("exposes one bridge, window.desktop", () => {

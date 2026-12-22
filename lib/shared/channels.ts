@@ -91,6 +91,7 @@ const RETAIL_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "labels.print": "write",
     "labels.clear": "write",
     "labels.scale.export": "read",
+    "dashboard.today": "read",
     "dashboard.report.list": "read",
     "dashboard.report.get": "read",
     "dashboard.report.page": "read",

@@ -69,6 +69,29 @@ type Place = {
 type Counted = Place & { readonly quantity: number; readonly at: string };
 type Held = Place & { readonly quantity: number };
 
+/** The stock movements of an approved count carry it as their source. */
+const COUNT_SOURCE = "retail.count";
+
+const totalsOf = (
+  lines: readonly CountLine[],
+  missing: readonly CountLine[]
+): CountResult["totals"] => {
+  const sum = (rows: readonly CountLine[], sign: 1 | -1): number =>
+    rows
+      .filter(({ value }) => value * sign > 0)
+      .reduce((total, { value }) => total + value, 0);
+  return {
+    surplus: sum(lines, 1),
+    shortage: sum(lines, -1),
+    missing: sum(missing, -1),
+    largest: Math.max(0, ...lines.map(({ value }) => Math.abs(value))),
+  };
+};
+const byName = (a: CountLine, b: CountLine): number =>
+  a.name.localeCompare(b.name, "tr");
+const byValue = (a: CountLine, b: CountLine): number =>
+  Math.abs(b.value) - Math.abs(a.value) || byName(a, b);
+
 const keyOf = ({ lot, serial, variant }: Place): string =>
   [variant, lot ?? "", serial ?? ""].join("|");
 
@@ -175,7 +198,67 @@ const createCounts = (world: RetailWorld): Counts => {
     ).moved;
   };
 
+  /** What an approved count changed: its movements say it, whatever happened since. */
+  const approvedResult = (session: SessionRow): CountResult => {
+    const lines = read
+      .all<{
+        variant: string;
+        lot: string | null;
+        lotNo: string | null;
+        serial: string | null;
+        serialNo: string | null;
+        difference: number;
+        value: number;
+        counted: number;
+      }>(
+        `SELECT m.variant_id AS variant, MIN(m.lot_id) AS lot,
+            CASE WHEN COUNT(DISTINCT m.lot_id) = 1 THEN MIN(l.lot_no) END AS lotNo,
+            m.serial_id AS serial, n.serial_no AS serialNo,
+            SUM(m.direction * m.quantity) AS difference,
+            CAST(ROUND(SUM(m.direction * CAST(m.quantity AS REAL) * m.unit_cost) / 1000000) AS INTEGER) AS value,
+            COALESCE((SELECT SUM(e.qty) FROM retail_count_entry e WHERE e.session_id = ?1
+              AND e.variant_id = m.variant_id AND e.serial_id IS m.serial_id), 0) AS counted
+          FROM stock_movement m LEFT JOIN stock_lot l ON l.id = m.lot_id
+          LEFT JOIN stock_serial n ON n.id = m.serial_id
+          WHERE m.source_type = '${COUNT_SOURCE}' AND m.source_id = ?1
+          GROUP BY m.variant_id, m.serial_id`,
+        session.id
+      )
+      .map(
+        ({
+          counted,
+          difference,
+          lot,
+          lotNo,
+          serial,
+          serialNo,
+          value,
+          variant,
+        }) => {
+          const head = world.headOf(variant);
+          return {
+            variantId: variant,
+            product: head.productId,
+            code: head.code,
+            name: head.name,
+            unit: head.unit,
+            lotId: lot,
+            lotNo,
+            serialId: serial,
+            serialNo,
+            expected: counted - difference,
+            counted,
+            difference,
+            value,
+          };
+        }
+      )
+      .sort(byValue);
+    return { lines, missing: [], totals: totalsOf(lines, []) };
+  };
+
   const resultOf = (session: SessionRow): CountResult => {
+    if (session.status === "approved") return approvedResult(session);
     const heads = new Map<string, VariantHead>();
     const headOf = (variant: string): VariantHead => {
       const kept = heads.get(variant) ?? world.headOf(variant);
@@ -252,23 +335,10 @@ const createCounts = (world: RetailWorld): Counts => {
     const missing = [...there.values()].map((row) =>
       line(row, row.quantity, 0)
     );
-    const byName = (a: CountLine, b: CountLine): number =>
-      a.name.localeCompare(b.name, "tr");
-    const sum = (rows: readonly CountLine[], sign: 1 | -1): number =>
-      rows
-        .filter(({ value }) => value * sign > 0)
-        .reduce((total, { value }) => total + value, 0);
     return {
-      lines: lines.sort(
-        (a, b) => Math.abs(b.value) - Math.abs(a.value) || byName(a, b)
-      ),
+      lines: lines.sort(byValue),
       missing: missing.sort(byName),
-      totals: {
-        surplus: sum(lines, 1),
-        shortage: sum(lines, -1),
-        missing: sum(missing, -1),
-        largest: Math.max(0, ...lines.map(({ value }) => Math.abs(value))),
-      },
+      totals: totalsOf(lines, missing),
     };
   };
 
@@ -288,4 +358,4 @@ const createCounts = (world: RetailWorld): Counts => {
 };
 
 export type { CountLine, CountResult, Counts, SessionRow };
-export { createCounts };
+export { COUNT_SOURCE, createCounts };

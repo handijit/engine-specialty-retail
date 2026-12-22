@@ -20,6 +20,17 @@ const messageText = z
 const RULES: Readonly<Record<string, z.ZodType>> = {
   [SETTING.countLimit]: z.number().int().min(0),
   [SETTING.expiryDays]: z.number().int().min(1).max(3_650),
+  [SETTING.scanner]: z.object({
+    minLength: z.number().int().min(2).max(32),
+    maxInterKeyMs: z.number().int().min(10).max(150),
+    suffix: z.enum(["enter", "tab", "any"]),
+    repairLayout: z.boolean(),
+  }),
+  [SETTING.labelPrinter]: z.string().max(300),
+  [SETTING.drawer]: z.object({
+    host: z.string().trim().max(255),
+    port: z.number().int().min(1).max(65_535),
+  }),
   ...Object.fromEntries(
     Object.entries(LABEL_SIZES).map(([key, sizes]) => [key, z.enum(sizes)])
   ),

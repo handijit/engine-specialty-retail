@@ -6,12 +6,14 @@ import {
   RETAIL_CHANNELS,
 } from "@handijitcom/engine-specialty-retail";
 
+import { hardwareExtension } from "./hardware";
+
 type RetailProgramOptions = ReturnType<typeof engineProgramOptions> &
-  Required<Pick<ProgramOptions, "outputs">>;
+  Required<Pick<ProgramOptions, "extension" | "outputs">>;
 
 /**
  * The engine's part of app-kit's `startProgram`: the page's channels, those the licence guard
- * refuses in read-only mode, and the outputs' names.
+ * refuses in read-only mode, the outputs' names and the devices' own channels.
  */
 const retailProgramOptions = (
   program: RetailProgramDefinition
@@ -20,6 +22,7 @@ const retailProgramOptions = (
     channels: RETAIL_CHANNELS,
     modules: program.modules,
   }),
+  extension: hardwareExtension,
   outputs: () => ({ titleOf: (output: string) => OUTPUT_NAMES[output] }),
 });
 

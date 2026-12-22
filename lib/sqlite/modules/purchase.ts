@@ -1,4 +1,4 @@
-import { RECEIVING } from "@handijitcom/engine-specialty-retail";
+import { OUTPUT, RECEIVING } from "@handijitcom/engine-specialty-retail";
 import { readReceivedInvoice } from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
@@ -23,6 +23,8 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import { sheetOutput } from "../documents";
+import { said } from "../goods";
 import { IN, refuse } from "../kit";
 import type { Labels } from "../labels";
 import { netCost } from "../prices";
@@ -145,6 +147,10 @@ const purchaseModule = (
   // --- Ortak ------------------------------------------------------------------------------
   const documentOf = (row: ReceivingRow): CommercialDocument =>
     documents.get(row.document_id) as CommercialDocument;
+  const numberOf = (row: ReceivingRow): string => {
+    const { externalRef, number } = documentOf(row);
+    return externalRef ?? number ?? "TASLAK";
+  };
   const opened = (id: string): ReceivingRow => {
     const row = receivings.require(id);
     if (row.status !== "scanning" && row.status !== "checked")
@@ -684,6 +690,76 @@ const purchaseModule = (
       listen({ receivingId: row.id, documentId: document.id, boxes });
     return { ...service.get(row.id), number: document.number };
   };
+
+  world.outputs.register(
+    sheetOutput(
+      {
+        key: "purchase.receiving",
+        output: OUTPUT.receivingSlip,
+        heading: "GELEN ÜRÜNLER",
+        boxes: [
+          { label: "Tedarikçi", value: "facts.supplier" },
+          { label: "Belge tarihi", value: "facts.date | day" },
+          { label: "Mal kabul", value: "facts.postedAt | datetime" },
+        ],
+        cells: [
+          { label: "Kod", value: "line.code" },
+          { label: "Ürün", value: "line.name" },
+          { label: "Belgede", value: "line.expected", isNumber: true },
+          { label: "Gelen", value: "line.received", isNumber: true },
+          { label: "Tutar", value: "line.amount | money", isNumber: true },
+        ],
+        totals: [
+          { label: "Ara toplam", value: "facts.subtotal | money" },
+          { label: "KDV", value: "facts.vat | money" },
+          { label: "TOPLAM", value: "facts.payable | money" },
+        ],
+        signatures: ["TESLİM EDEN", "TESLİM ALAN"],
+      },
+      {
+        frozen: (id) => receivings.require(id).status === "posted",
+        live: (id) => {
+          const row = receivings.require(id);
+          return row.status === "cancelled"
+            ? { document: { subtitle: `${numberOf(row)} · İPTAL` } }
+            : {};
+        },
+        read: (id) => {
+          const row = receivings.require(id);
+          const document = documentOf(row);
+          const { extras, lines, totals } = compare(row);
+          return {
+            no: numberOf(row),
+            facts: {
+              supplier: (
+                service.get(id) as unknown as { supplier_name: string }
+              ).supplier_name,
+              date: document.date,
+              postedAt: row.posted_at,
+              ...totals,
+              note: null,
+            },
+            lines: [
+              ...lines.map((line) => ({
+                code: line.code ?? line.supplierCode ?? "",
+                name: line.name,
+                expected: said(line.expected, line.unit ?? ""),
+                received: said(line.received, line.unit ?? ""),
+                amount: line.amount,
+              })),
+              ...extras.map(({ code, name, received, unit }) => ({
+                code,
+                name: `${name} (belgede yok)`,
+                expected: said(0, unit),
+                received: said(received, unit),
+                amount: 0,
+              })),
+            ],
+          };
+        },
+      }
+    )
+  );
 
   registry.sources.push({
     module: "purchase",

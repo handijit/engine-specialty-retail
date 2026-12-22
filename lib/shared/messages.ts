@@ -1,4 +1,5 @@
 import type { JsonValue } from "@handijitcom/data";
+import { SCANNER_DEFAULTS } from "@handijitcom/devices";
 
 /** A ready text of Ayarlar › Mesaj metinleri, in app-kit's `MessageTextDefinition` shape. */
 type MessageText = {
@@ -24,6 +25,12 @@ const SETTING = Object.freeze({
   shelfLabel: "labels.size.shelf",
   discountLabel: "labels.size.discount",
   unitLabel: "labels.size.unit",
+  /** How a scanner is told from a person typing (`ScannerSettings`). */
+  scanner: "hardware.scanner",
+  /** The label printer's system name; empty: the preview and the system's print dialog. */
+  labelPrinter: "hardware.labelPrinter",
+  /** The receipt printer whose port opens the cash drawer (`DrawerSettings`). */
+  drawer: "hardware.drawer",
 } as const);
 
 /** The label sizes a roll comes in (`width x height`, millimetres), by the setting. */
@@ -40,6 +47,9 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   [SETTING.shelfLabel]: "60x40",
   [SETTING.discountLabel]: "60x40",
   [SETTING.unitLabel]: "72x10",
+  [SETTING.scanner]: { ...SCANNER_DEFAULTS },
+  [SETTING.labelPrinter]: "",
+  [SETTING.drawer]: { host: "", port: 9_100 },
 });
 
 export type { MessageText };

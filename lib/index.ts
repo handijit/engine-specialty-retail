@@ -3,6 +3,12 @@ export {
   RETAIL_OPERATIONS,
   RETAIL_OUTPUT_CHANNELS,
 } from "./shared/channels";
+export { HARDWARE_CHANNELS } from "./shared/hardware";
+export type {
+  DeviceSettings,
+  DrawerSettings,
+  Printer,
+} from "./shared/hardware";
 export {
   MESSAGE_TEXTS,
   LABEL_SIZES,
@@ -11,7 +17,7 @@ export {
 } from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { RetailModule } from "./shared/modules";
-export { OUTPUT_NAMES } from "./shared/outputs";
+export { OUTPUT, OUTPUT_NAMES } from "./shared/outputs";
 export { defineRetailProgram, MENU_ITEMS } from "./shared/program";
 export type {
   MenuItemId,

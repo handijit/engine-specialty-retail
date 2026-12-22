@@ -1,4 +1,8 @@
-import { RETURN_LIST, SETTING } from "@handijitcom/engine-specialty-retail";
+import {
+  OUTPUT,
+  RETURN_LIST,
+  SETTING,
+} from "@handijitcom/engine-specialty-retail";
 import { uniqueKey } from "@handijitcom/data";
 import { changedPrice } from "@handijitcom/domain-pricing";
 import { lineAmount } from "@handijitcom/decimal";
@@ -17,6 +21,8 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import { sheetOutput } from "../documents";
+import { said } from "../goods";
 import type { GoodsMoves, Leaving } from "../goods";
 import { IN, inGroups, refuse } from "../kit";
 import type { Labels } from "../labels";
@@ -238,6 +244,61 @@ const expiryModule = (
         amount: lineAmount(line.qty as Qty4, cost) as number,
       };
     });
+  world.outputs.register(
+    sheetOutput(
+      {
+        key: "expiry.return-list",
+        output: OUTPUT.returnList,
+        heading: "İADE EDİLECEK ÜRÜNLER",
+        boxes: [
+          { label: "Tedarikçi", value: "facts.supplier" },
+          { label: "Liste tarihi", value: "facts.date | datetime" },
+          { label: "Kalem", value: "facts.count" },
+        ],
+        cells: [
+          { label: "Kod", value: "line.code" },
+          { label: "Ürün", value: "line.name" },
+          { label: "Lot", value: "line.lotNo" },
+          { label: "Son tarih", value: "line.expiresOn | day" },
+          { label: "Miktar", value: "line.quantity", isNumber: true },
+          { label: "Tutar", value: "line.amount | money", isNumber: true },
+        ],
+        totals: [{ label: "TOPLAM (KDV HARİÇ)", value: "facts.total | money" }],
+        signatures: ["TESLİM EDEN", "TESLİM ALAN"],
+      },
+      {
+        // A list made final can be opened again; the one that went back cannot.
+        frozen: (id) => lists.require(id).status === "converted",
+        read: (id) => {
+          const row = service.get(id) as unknown as {
+            no: string;
+            supplier_name: string;
+            created_at: string;
+            note: string | null;
+          };
+          const rows = shownLines(id);
+          return {
+            no: row.no,
+            facts: {
+              supplier: row.supplier_name,
+              date: row.created_at,
+              count: String(rows.length),
+              total: rows.reduce((sum, { amount }) => sum + amount, 0),
+              note: row.note,
+            },
+            lines: rows.map((line) => ({
+              code: line.serialNo ?? line.code,
+              name: line.name,
+              lotNo: line.lotNo ?? "",
+              expiresOn: line.expiresOn,
+              quantity: said(line.quantity, line.unit),
+              amount: line.amount,
+            })),
+          };
+        },
+      }
+    )
+  );
   const setStatus = (
     id: string,
     version: number,

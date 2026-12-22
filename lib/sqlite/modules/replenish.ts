@@ -1,4 +1,5 @@
 import {
+  OUTPUT,
   PURCHASE_ORDER,
   SHORTAGE,
   SUPPLIER_TERM,
@@ -22,6 +23,8 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import { sheetOutput } from "../documents";
+import { said } from "../goods";
 import { IN, inGroups, marks, refuse } from "../kit";
 import { netCost } from "../prices";
 import type { Purchases } from "../purchase";
@@ -257,6 +260,68 @@ const replenishModule = (
       amount: line.baseAmount,
     }));
   };
+
+  world.outputs.register(
+    sheetOutput(
+      {
+        key: "replenish.order",
+        output: OUTPUT.purchaseOrder,
+        heading: "SİPARİŞ EDİLEN ÜRÜNLER",
+        boxes: [
+          { label: "Tedarikçi", value: "facts.supplier" },
+          { label: "Sipariş tarihi", value: "facts.date | day" },
+          { label: "Teslim tarihi", value: "facts.delivery | day" },
+        ],
+        cells: [
+          { label: "Kod", value: "line.code" },
+          { label: "Ürün", value: "line.name" },
+          { label: "Miktar", value: "line.quantity", isNumber: true },
+          {
+            label: "Birim fiyat",
+            value: 'line.unitPrice | price:"TRY"',
+            isNumber: true,
+          },
+          { label: "Tutar", value: "line.amount | money", isNumber: true },
+        ],
+        totals: [
+          { label: "Ara toplam", value: "facts.subtotal | money" },
+          { label: "KDV", value: "facts.vat | money" },
+          { label: "TOPLAM", value: "facts.payable | money" },
+        ],
+      },
+      {
+        frozen: (id) => orderOf(id).status !== "draft",
+        live: (id) => {
+          const { number, status } = orderOf(id);
+          return status === "cancelled"
+            ? { document: { subtitle: `${number ?? "TASLAK"} · İPTAL` } }
+            : {};
+        },
+        read: (id) => {
+          const document = orderOf(id);
+          return {
+            no: document.number ?? "TASLAK",
+            facts: {
+              supplier: document.party?.name ?? "",
+              date: document.date,
+              delivery: document.deliveryDate,
+              subtotal: document.totals.subtotal,
+              vat: document.totals.vatTotal,
+              payable: document.totals.payable,
+              note: document.note,
+            },
+            lines: orderLines(id).map((line) => ({
+              code: line.code ?? "",
+              name: line.name,
+              quantity: said(line.quantity, line.unit),
+              unitPrice: line.unitPrice,
+              amount: line.amount,
+            })),
+          };
+        },
+      }
+    )
+  );
 
   // --- Öneri ------------------------------------------------------------------------------
   /** What is on the way: ordered and not received yet, by product. */

@@ -1,4 +1,8 @@
-import { COUNT_SESSION, SETTING } from "@handijitcom/engine-specialty-retail";
+import {
+  COUNT_SESSION,
+  OUTPUT,
+  SETTING,
+} from "@handijitcom/engine-specialty-retail";
 import type { MovementInput, WarehouseId } from "@handijitcom/domain-stock";
 import type { Qty4 } from "@handijitcom/decimal";
 import type { RecordService } from "@handijitcom/engine-kit";
@@ -12,8 +16,10 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { createCounts } from "../count";
+import { COUNT_SOURCE, createCounts } from "../count";
 import type { CountLine, SessionRow } from "../count";
+import { sheetOutput } from "../documents";
+import { said as quantityText } from "../goods";
 import type { GoodsMoves } from "../goods";
 import { IN, marks, refuse } from "../kit";
 import type { Prices } from "../prices";
@@ -22,7 +28,6 @@ import { hit } from "../world";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
 const ONE = 10_000;
-const COUNT_SOURCE = "retail.count";
 
 /** What a count's row in the file or at the scanner says. */
 type Reading = {
@@ -241,6 +246,67 @@ const countModule = (
     };
     stock.post(source, [input]);
   };
+
+  world.outputs.register(
+    sheetOutput(
+      {
+        key: "count.difference",
+        output: OUTPUT.countDifference,
+        heading: "FARKLAR",
+        boxes: [
+          { label: "Kapsam", value: "facts.scope" },
+          { label: "Başlangıç", value: "facts.openedAt | datetime" },
+          { label: "Onay", value: "facts.approvedAt | datetime" },
+        ],
+        cells: [
+          { label: "Kod", value: "line.code" },
+          { label: "Ürün", value: "line.name" },
+          { label: "Kayıtlı", value: "line.expected", isNumber: true },
+          { label: "Sayılan", value: "line.counted", isNumber: true },
+          { label: "Fark", value: "line.difference", isNumber: true },
+          { label: "Değeri", value: "line.value | money", isNumber: true },
+        ],
+        totals: [
+          { label: "Fazla", value: "facts.surplus | money" },
+          { label: "Eksik", value: "facts.shortage | money" },
+          { label: "NET FARK", value: "facts.net | money" },
+        ],
+        signatures: ["SAYAN", "ONAYLAYAN"],
+      },
+      {
+        frozen: (id) => sessions.require(id).status === "approved",
+        read: (id) => {
+          const session = sessions.require(id);
+          const { lines, totals } = counts.resultOf(session);
+          return {
+            no: session.no,
+            facts: {
+              scope: scopeNameOf(session),
+              openedAt: session.created_at,
+              approvedAt: session.approved_at,
+              surplus: totals.surplus,
+              shortage: totals.shortage,
+              net: totals.surplus + totals.shortage,
+              note: session.reason === "" ? null : `Gerekçe: ${session.reason}`,
+            },
+            lines: lines
+              .filter(({ difference }) => difference !== 0)
+              .map((line) => ({
+                code: line.serialNo ?? line.code,
+                name:
+                  line.lotNo === null
+                    ? line.name
+                    : `${line.name} · ${line.lotNo}`,
+                expected: quantityText(line.expected, line.unit),
+                counted: quantityText(line.counted, line.unit),
+                difference: quantityText(line.difference, line.unit),
+                value: line.value,
+              })),
+          };
+        },
+      }
+    )
+  );
 
   registry.sources.push({
     module: "count",
