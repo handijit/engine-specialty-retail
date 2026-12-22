@@ -85,6 +85,7 @@ const coreModule = ({
   operations,
   outputs,
   program,
+  registry,
   settings,
   undo,
 }: RetailWorld): OperationTable => ({
@@ -106,9 +107,10 @@ const coreModule = ({
       write: true,
       run: () => {
         const step = undo.undo();
-        return step === null
-          ? refuse("NOT_FOUND", "Geri alınacak bir işlem yok.")
-          : { label: step.label };
+        if (step === null)
+          return refuse("NOT_FOUND", "Geri alınacak bir işlem yok.");
+        for (const listen of registry.undoListeners) listen();
+        return { label: step.label };
       },
     }),
     "core.limit.check": operation({

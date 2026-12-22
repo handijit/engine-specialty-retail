@@ -201,18 +201,59 @@ describe("a bulk change", () => {
       isEmpty: false,
     });
     expect(saleOf(shop, milk)).toBe(40 * ONE);
-    shop.call("pricing.bulkChange", input);
+    const run = shop.call<{ id: string }>("pricing.bulkChange", input);
+    expect(run).toMatchObject({ done: 2, total: 2, isFinished: true });
     expect(saleOf(shop, milk)).toBe(44 * ONE);
     expect(saleOf(shop, bread)).toBe(12.5 * ONE);
     expect(saleOf(shop, soap)).toBe(100 * ONE);
-    expect(shop.call("core.undo.peek")).toEqual({
-      label: "Toplu fiyat değişikliği",
+    const undone = { id: run.id };
+    expect(shop.call("pricing.bulkChange.undo", undone)).toMatchObject({
+      isUndo: true,
+      isFinished: true,
     });
-    shop.call("core.undo");
+    expect(shop.refused("pricing.bulkChange.undo", undone).code).toBe(
+      "NOT_FOUND"
+    );
     expect(saleOf(shop, milk)).toBe(40 * ONE);
     expect(saleOf(shop, bread)).toBe(11.25 * ONE);
     expect(shop.call("pricing.history", { product: milk.id })).toHaveLength(3);
   });
+
+  it(
+    "goes slice by slice, keeps a price changed by hand and is taken back the same way",
+    { timeout: 30_000 },
+    () => {
+      const shop = openShop();
+      const goods = Array.from({ length: 251 }, () =>
+        shop.product({ brand: "Pınar", sale_price: 5 * ONE })
+      );
+      const input = { brand: "pınar", change: { kind: "amount", amount: 200 } };
+      const run = shop.call<{ id: string }>("pricing.bulkChange", input);
+      expect(run).toMatchObject({ done: 250, total: 251, isFinished: false });
+      expect(shop.call("pricing.bulkChange.current")).toEqual(run);
+      const undo = { id: run.id };
+      expect(shop.refused("pricing.bulkChange", input).code).toBe("CONFLICT");
+      expect(shop.refused("pricing.bulkChange.undo", undo).code).toBe(
+        "CONFLICT"
+      );
+      // The last one waits for its turn; its price is written by hand meanwhile.
+      const last = goods.find((row) => saleOf(shop, row) === 5 * ONE) as Row;
+      shop.call("pricing.setPrices", {
+        rows: [{ product: last.id, price: 9 * ONE }],
+      });
+      shop.call("pricing.bulkChange.continue");
+      expect(shop.call("pricing.bulkChange.current")).toBeNull();
+      expect(shop.refused("pricing.bulkChange.continue").code).toBe(
+        "NOT_FOUND"
+      );
+      expect(saleOf(shop, last)).toBe(9 * ONE);
+      shop.call("pricing.bulkChange.undo", undo);
+      shop.call("pricing.bulkChange.continue");
+      const prices = goods.map((row) => saleOf(shop, row));
+      expect(prices.filter((price) => price === 5 * ONE)).toHaveLength(250);
+      expect(saleOf(shop, last)).toBe(9 * ONE);
+    }
+  );
 
   it("picks by brand or by hand and refuses what it cannot do", () => {
     const shop = openShop();

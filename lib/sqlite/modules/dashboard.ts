@@ -43,13 +43,15 @@ const dashboardModule = ({
 
   const count = (sql: string, ...params: (string | number)[]): number =>
     (read.one<{ n: number }>(sql, ...params) as { n: number }).n;
-  /** The batches in stock that expire by a day; those past it are a part of them. */
-  const expiring = (until: string): number =>
-    count(
-      `SELECT COUNT(*) AS n FROM ${LOTS_IN_STOCK_SQL} q JOIN stock_lot t ON t.id = q.lot
+  /** The batches in stock that expire by a day, and those past it already among them. */
+  const batches = (until: string, yesterday: string) =>
+    read.one(
+      `SELECT COUNT(*) AS expiring, COALESCE(SUM(t.expires_on <= ?), 0) AS expired
+        FROM ${LOTS_IN_STOCK_SQL} q JOIN stock_lot t ON t.id = q.lot
         WHERE t.deleted_at IS NULL AND t.expires_on <= ?`,
+      yesterday,
       until
-    );
+    ) as { readonly expiring: number; readonly expired: number };
 
   /** The day's money and gold sold, the day still open and what the counter waits for. */
   const counter = (today: string) => {
@@ -181,8 +183,7 @@ const dashboardModule = ({
           labels: count(
             "SELECT COUNT(*) AS n FROM retail_label_queue WHERE printed_at IS NULL AND deleted_at IS NULL"
           ),
-          expiring: expiring(until),
-          expired: expiring(yesterday),
+          ...batches(until, yesterday),
           expiryDays: days,
           shortages: count(
             "SELECT COUNT(*) AS n FROM retail_shortage_note WHERE status = 'open' AND deleted_at IS NULL"

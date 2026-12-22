@@ -212,17 +212,35 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
         }),
       3
     );
+    // Written a slice at a time: no call may keep the others waiting for long.
+    type Run = { readonly id: string; readonly isFinished: boolean };
+    let run = { id: "", isFinished: false };
+    const step = (first: string, input: object) => (turn: number) => {
+      run =
+        turn === 0
+          ? shop.call<Run>(first, input)
+          : run.isFinished
+            ? run
+            : shop.call<Run>("pricing.bulkChange.continue");
+    };
+    const slices = Math.ceil(COUNT / 4 / 250) + 1;
     time(
-      "bulk change of a quarter",
-      5_000,
-      () =>
-        shop.call("pricing.bulkChange", {
-          groups: groups.slice(0, 10),
-          change: { kind: "percent", percent: 1_000 },
-        }),
-      1
+      "a slice of a bulk change",
+      1_000,
+      step("pricing.bulkChange", {
+        groups: groups.slice(0, 10),
+        change: { kind: "percent", percent: 1_000 },
+      }),
+      slices
     );
-    time("bulk change undone", 5_000, () => shop.call("core.undo"), 1);
+    expect(run.isFinished).toBe(true);
+    time(
+      "a slice of its undo",
+      1_000,
+      step("pricing.bulkChange.undo", { id: run.id }),
+      slices
+    );
+    expect(run.isFinished).toBe(true);
     process.stdout.write(`${JSON.stringify(taken, null, 2)}\n`);
     expect(over).toEqual([]);
   });

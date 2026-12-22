@@ -224,6 +224,19 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
     },
     index: [["session_id", "variant_id"], ["reverses_id"]],
   },
+  /**
+   * A bulk price change, written a slice at a time (`plan_json`: variant, price before, price
+   * after). One that a closed program left half done is finished at the next start.
+   */
+  price_run: {
+    columns: {
+      plan_json: list,
+      done: whole("$ >= 0"),
+      is_undo: flag(),
+      finished_at: optionalInstant,
+    },
+    index: [["finished_at"]],
+  },
   // labels
   label_queue: {
     columns: {

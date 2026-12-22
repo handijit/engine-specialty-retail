@@ -67,6 +67,7 @@ const labelsModule = (
     }
   });
   registry.priceListeners.push(labels.priceChanged);
+  registry.undoListeners.push(labels.mergeWaiting);
 
   const FROM = `retail_label_queue q LEFT JOIN product_variant v ON v.id = q.variant_id
     LEFT JOIN product_product p ON p.id = v.product_id LEFT JOIN retail_unit u ON u.id = q.unit_id`;

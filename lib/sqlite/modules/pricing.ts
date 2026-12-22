@@ -26,6 +26,15 @@ import { IN, inGroups, marks, refuse } from "../kit";
 import type { Prices } from "../prices";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
+/** A product's price in a bulk change: its variant, the price before and the price after. */
+type PlannedPrice = readonly [string, number, number];
+type RunRow = StoredRow & {
+  readonly plan_json: string;
+  readonly done: number;
+  readonly is_undo: number;
+  readonly finished_at: string | null;
+};
+
 type Ending = "none" | "x0" | "x50" | "x90" | "x99";
 type ScopeRow = StoredRow & {
   readonly rule_id: string;
@@ -91,6 +100,8 @@ const changeInput = z.discriminatedUnion("kind", [
 
 /** How many changed rows an answer lists; the count is always whole. */
 const SHOWN = 200;
+/** How many prices of a bulk change one call writes: the program answers others in between. */
+const SLICE = 250;
 
 /** `pricing`: the rules, the day's prices, the suggestion, the bulk change and the history. */
 const pricingModule = (
@@ -337,6 +348,34 @@ const pricingModule = (
       .headsWhere(where.join(" AND "), params)
       .filter((head) => key === "" || uniqueKey(head.brand) === key);
   };
+  const runs = world.store<RunRow>("price_run");
+  const openRun = (): RunRow | undefined =>
+    runs.list({ where: "finished_at IS NULL", params: [] })[0];
+  const runOf = ({ done, finished_at, id, is_undo, plan_json }: RunRow) => ({
+    id,
+    done,
+    total: (JSON.parse(plan_json) as PlannedPrice[]).length,
+    isUndo: is_undo === 1,
+    isFinished: finished_at !== null,
+  });
+  /** Writes the run's next prices. A price changed by hand meanwhile is the user's: it stays. */
+  const nextSlice = (run: RunRow) => {
+    const plan = JSON.parse(run.plan_json) as PlannedPrice[];
+    const slice = plan.slice(run.done, run.done + SLICE);
+    const heads = world.headsOf(slice.map(([variant]) => variant));
+    for (const [variant, before, after] of slice) {
+      const [from, to] = run.is_undo === 1 ? [after, before] : [before, after];
+      const head = heads.get(variant);
+      if (head?.salePrice === from) setPrice(head, to);
+    }
+    const done = run.done + slice.length;
+    return runOf(
+      runs.update(run.id, run.version, {
+        done,
+        finished_at: done === plan.length ? clock.now() : null,
+      })
+    );
+  };
   const setPrice = ({ variantId }: VariantHead, price: number): void => {
     product.variants.setSalePrice(variantId, price as Price4);
   };
@@ -544,17 +583,67 @@ const pricingModule = (
           change: changeInput,
           step: z.number().int().min(1).max(100_000).default(1),
         }),
-        undo: "Toplu fiyat değişikliği",
+        write: true,
         run: ({ change, step, ...filter }) => {
-          const { changed, ...answer } = bulk(filter, change, step);
+          if (openRun() !== undefined)
+            refuse(
+              "CONFLICT",
+              "Süren fiyat değişikliği bitmeden yenisi başlatılamaz."
+            );
+          const { changed } = bulk(filter, change, step);
           if (changed.length === 0)
             refuse("INVALID", "Seçime uyan, fiyatı olan ürün yok.");
-          // In the order the products were written: neighbours lie on the same pages of the file.
-          for (const { after, head } of changed.toSorted((a, b) =>
-            a.head.variantId.localeCompare(b.head.variantId)
-          ))
-            setPrice(head, after);
-          return answer;
+          return nextSlice(
+            runs.insert({
+              // In the order the products were written: neighbours lie on the same pages.
+              plan_json: changed
+                .map(({ after, head }) => [
+                  head.variantId,
+                  head.salePrice,
+                  after,
+                ])
+                .sort(([a], [b]) => (a as string).localeCompare(b as string)),
+              done: 0,
+            })
+          );
+        },
+      }),
+      "pricing.bulkChange.current": operation({
+        input: IN.noInput,
+        run: () => {
+          const run = openRun();
+          return run === undefined ? null : runOf(run);
+        },
+      }),
+      "pricing.bulkChange.continue": operation({
+        input: IN.noInput,
+        write: true,
+        run: () => {
+          const run = openRun();
+          return run === undefined
+            ? refuse("NOT_FOUND", "Süren bir fiyat değişikliği yok.")
+            : nextSlice(run);
+        },
+      }),
+      "pricing.bulkChange.undo": operation({
+        input: z.object({ id: IN.id }),
+        write: true,
+        run: ({ id }) => {
+          const run = runs.get(id);
+          if (run === undefined || run.is_undo === 1)
+            return refuse("NOT_FOUND", "Geri alınacak bir işlem yok.");
+          if (openRun() !== undefined)
+            refuse(
+              "CONFLICT",
+              "Süren fiyat değişikliği bitmeden geri alınamaz."
+            );
+          return nextSlice(
+            runs.update(run.id, run.version, {
+              done: 0,
+              is_undo: 1,
+              finished_at: null,
+            })
+          );
         },
       }),
       "pricing.officialList.import": operation({

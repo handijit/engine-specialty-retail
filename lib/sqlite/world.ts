@@ -151,6 +151,8 @@ type Registry = {
   readonly productListeners: ((event: ProductEvent) => void)[];
   /** Told of a price the day's table changed for the whole product (an official list). */
   readonly priceListeners: ((change: PriceChanged) => void)[];
+  /** Told after "Geri al" took a step back: later writes that cannot be undone may stand on it. */
+  readonly undoListeners: (() => void)[];
   /** Told of the stock's movements when they are written, their undoing among them. */
   readonly movementListeners: ((movements: readonly MovementId[]) => void)[];
   /** What Ctrl+K finds. */
@@ -205,6 +207,10 @@ type RetailWorld = EngineWorld & {
     where: string,
     params: readonly string[]
   ) => readonly (VariantHead & { readonly brand: string })[];
+  /** The heads of products already picked, read at once. */
+  readonly headsOf: (
+    variants: readonly string[]
+  ) => ReadonlyMap<string, VariantHead>;
   /** A person's account in a currency (default lira), opened when they have none yet. */
   readonly accountOf: (contact: string, currency?: string) => string;
   /** The person an account belongs to, as they are now. */
@@ -316,6 +322,7 @@ const createWorld = (
   const registry: Registry = {
     productListeners: [],
     priceListeners: [],
+    undoListeners: [],
     movementListeners: [],
     dayBlockers: [],
     saleRules: [],
@@ -473,6 +480,8 @@ const createWorld = (
       `${HEAD_SQL} AND p.id = ? ORDER BY v.created_at, v.id LIMIT 1`,
       id
     ) ?? missing();
+  const headsWhere: RetailWorld["headsWhere"] = (where, params) =>
+    read.all(`${HEAD_SQL} AND ${where} ORDER BY p.name_sort, p.id`, ...params);
   return {
     ...engine,
     program,
@@ -554,10 +563,12 @@ const createWorld = (
     },
     headOf: (id) =>
       read.one<VariantHead>(`${HEAD_SQL} AND v.id = ?`, id) ?? missing(),
-    headsWhere: (where, params) =>
-      read.all(
-        `${HEAD_SQL} AND ${where} ORDER BY p.name_sort, p.id`,
-        ...params
+    headsWhere,
+    headsOf: (variants) =>
+      new Map(
+        headsWhere("v.id IN (SELECT value FROM json_each(?))", [
+          JSON.stringify(variants),
+        ]).map((head) => [head.variantId, head])
       ),
     accountOf: (contact, currency = "TRY") =>
       contacts.get(contact) === null

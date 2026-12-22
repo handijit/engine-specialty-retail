@@ -288,7 +288,8 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
       <p>
         {menu("products")} sayfasında Diğer işlemler &gt; Toplu fiyat değiştir
         ile grubu ve oranı seçin. Fiyatı değişen ürünlerin etiketi sıraya girer.
-        Yanlış olduysa çıkan mesajdaki Geri al ile dönersiniz.
+        Ürün çoksa ne kadarının bittiği görünür; bu sırada başka ekranda
+        çalışabilirsiniz. Yanlış olduysa çıkan mesajdaki Geri al ile dönersiniz.
       </p>
     ),
     keywords: ["zam", "yüzde", "geri al", "fiyat"],

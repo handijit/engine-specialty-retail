@@ -55,13 +55,47 @@ describe("the label queue", () => {
     const shop = openShop();
     const milk = shop.product();
     shop.call("labels.clear");
-    shop.call("pricing.bulkChange", {
+    const { id } = shop.call<{ id: string }>("pricing.bulkChange", {
       products: [milk.id],
       change: { kind: "percent", percent: 1_000 },
     });
     expect(waiting(shop)).toHaveLength(1);
-    shop.call("core.undo");
+    shop.call("pricing.bulkChange.undo", { id });
     expect(waiting(shop)).toEqual([]);
+  });
+
+  it("keeps one label when a print is taken back after the prices moved again", () => {
+    const shop = openShop();
+    const raise = (product: Row, percent: number) =>
+      shop.call("pricing.bulkChange", {
+        products: [product.id],
+        change: { kind: "percent", percent },
+        step: 100,
+      });
+    const milk = shop.product({ sale_price: 100 * ONE });
+    const tea = shop.product({ sale_price: 100 * ONE });
+    const soap = shop.product({ sale_price: 100 * ONE });
+    shop.call("labels.clear");
+    for (const product of [milk, tea]) raise(product, 1_000);
+    shop.call("labels.enqueue", { products: [soap.id] });
+    shop.call("labels.print", {});
+    raise(milk, 1_000);
+    raise(tea, -909);
+    expect(waiting(shop)).toHaveLength(2);
+    shop.call("core.undo");
+    // The shelf still says 100 TL for both: the tea's price came back to it.
+    const names = waiting(shop).map(({ new_price, old_price, reason }) => ({
+      new_price,
+      old_price,
+      reason,
+    }));
+    expect(names).toHaveLength(2);
+    expect(names).toContainEqual({
+      reason: "price_change",
+      old_price: 100 * ONE,
+      new_price: 121 * ONE,
+    });
+    expect(names).toContainEqual(expect.objectContaining({ reason: "manual" }));
   });
 
   it("follows the official list of a product", () => {

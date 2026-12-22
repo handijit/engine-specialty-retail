@@ -17,6 +17,7 @@ import {
   formatNumber,
   formatPercent,
   Input,
+  Progress,
   ScaledInput,
   SegmentedControl,
   Select,
@@ -25,6 +26,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { useBulkPriceRun } from "../bulk-price-run";
 import { GroupField, Outcome } from "../groups-field";
 import { price, PriceField, useRun } from "../kit";
 import type { Route } from "../routes";
@@ -104,10 +106,51 @@ const ChangeTable = ({
   );
 };
 
+/** How far the change under way is; the page may be left meanwhile. */
+const RunCard: FC = () => {
+  const { isStopped, resume, run } = useBulkPriceRun();
+  const { done, isUndo, total } = run as NonNullable<typeof run>;
+  const count = `${formatNumber(done)} / ${formatNumber(total)} ürün`;
+  return (
+    <ContentCard
+      title={isUndo ? "Fiyatlar geri alınıyor" : "Fiyatlar değişiyor"}
+    >
+      <FormGrid>
+        <FormGridItem span={12}>
+          <Progress
+            label="Değişen ürünler"
+            value={done}
+            max={total}
+            valueText={count}
+          />
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <Outcome>
+            {isStopped
+              ? `${count} bitti, sonra durdu. Kalanı için Devam et'e basın.`
+              : `${count} bitti. Bu sırada başka ekranda çalışabilirsiniz.`}
+          </Outcome>
+        </FormGridItem>
+        {isStopped ? (
+          <FormGridItem span={12}>
+            <WriteButton
+              type="button"
+              variant={UIVariant.PRIMARY}
+              onClick={resume}
+            >
+              Devam et
+            </WriteButton>
+          </FormGridItem>
+        ) : null}
+      </FormGrid>
+    </ContentCard>
+  );
+};
+
 /** Oranla ya da tutarla: a percent or an amount for a group, a brand; seen before it is done. */
 const ByRate: FC = () => {
   const { call } = useEngine();
-  const { isBusy, run } = useRun();
+  const { round, run, start } = useBulkPriceRun();
   const [group, setGroup] = useState<string | null>(null);
   const [brand, setBrand] = useState("");
   const [direction, setDirection] = useState<"up" | "down">("up");
@@ -115,7 +158,6 @@ const ByRate: FC = () => {
   const [percent, setPercent] = useState<number | null>(null);
   const [amount, setAmount] = useState<number | null>(null);
   const [step, setStep] = useState<(typeof STEPS)[number]["value"]>("5");
-  const [round, setRound] = useState(0);
   const settledBrand = useSettled(brand.trim());
   const size = kind === "percent" ? percent : amount;
   const sign = direction === "up" ? 1 : -1;
@@ -138,8 +180,8 @@ const ByRate: FC = () => {
         : call<Preview>("pricing.bulkChange.preview", input),
     [JSON.stringify(input), round]
   );
-  const reload = (): void => setRound((value) => value + 1);
   const { data } = preview;
+  if (run !== null) return <RunCard />;
   return (
     <>
       <ContentCard title="Ne değişecek">
@@ -230,15 +272,9 @@ const ByRate: FC = () => {
           <WriteButton
             type="button"
             variant={UIVariant.PRIMARY}
-            isLoading={isBusy}
             disabled={data === null || data.total === 0}
             disabledReason="Önce grubu ya da markayı ve oranı yazın."
-            onClick={() => {
-              void run("pricing.bulkChange", input, {
-                done: `${formatNumber((data as Preview).total)} ürünün fiyatı değişti.`,
-                onUndone: reload,
-              }).then(reload);
-            }}
+            onClick={() => start(input)}
           >
             Fiyatları değiştir
           </WriteButton>

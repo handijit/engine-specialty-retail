@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
 import { menu, openRow, settings } from "./drive";
 
 /** qa hands its structural page; the program's page is Playwright's. */
-const asPage = (page: QaPage): Page => page as unknown as Page;
+export const asPage = (page: QaPage): Page => page as unknown as Page;
 
 const section = (name: string) => ({
   name: `Ayarlar: ${name}`,

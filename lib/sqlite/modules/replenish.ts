@@ -29,7 +29,7 @@ import { IN, inGroups, marks, refuse } from "../kit";
 import { netCost } from "../prices";
 import type { Purchases } from "../purchase";
 import { hit } from "../world";
-import type { RetailWorld, StoredRow } from "../world";
+import type { RetailWorld, StoredRow, VariantHead } from "../world";
 import { csvOf } from "./labels";
 
 const ONE = 10_000;
@@ -379,20 +379,21 @@ const replenishModule = (
           v.purchase_price AS purchase, p.vat_rate AS vat,
           COALESCE((SELECT s.quantity FROM stock_summary s WHERE s.variant_id = v.id AND s.warehouse_id = ?), 0) AS onHand,
           y.min_qty AS critical, y.max_qty AS most, y.order_multiple AS multiple,
-          COALESCE((SELECT SUM(d.issued) FROM stock_daily d WHERE d.variant_id = v.id
-            AND d.warehouse_id = ? AND d.date > ?), 0) AS sold,
+          COALESCE(d.issued, 0) AS sold,
           (SELECT SUM(n.qty) FROM retail_shortage_note n WHERE n.variant_id = v.id
             AND n.status = 'open' AND n.deleted_at IS NULL) AS noted,
           (SELECT a.contact_id FROM party_account a WHERE a.id = y.supplier_id) AS supplier
         FROM product_variant v JOIN product_product p ON p.id = v.product_id
         JOIN product_unit u ON u.id = p.base_unit_id
+        LEFT JOIN (SELECT variant_id, SUM(issued) AS issued FROM stock_daily
+          WHERE date > ? AND warehouse_id = ? GROUP BY variant_id) d ON d.variant_id = v.id
         LEFT JOIN stock_item_policy y ON y.variant_id = v.id AND y.warehouse_id = ? AND y.deleted_at IS NULL
         WHERE p.deleted_at IS NULL AND v.deleted_at IS NULL AND p.status = 'active'
           ${groups.length === 0 ? "" : `AND ${inGroups(groups)}`}
         ORDER BY p.name_sort, p.id`,
       world.shop(),
-      world.shop(),
       since,
+      world.shop(),
       world.shop(),
       ...groups
     );
@@ -485,6 +486,7 @@ const replenishModule = (
       return [{ ...row, waiting, quantity: Math.ceil(need / step) * step }];
     });
     const variants = needed.map(({ variant }) => variant);
+    const heads = world.headsOf(variants);
     const offers = offersOf(variants);
     const lasts = lastSuppliers(variants.slice(0, 5_000));
     const names = new Map(
@@ -511,7 +513,9 @@ const replenishModule = (
         supplierName:
           supplier === null ? null : (names.get(supplier) as string),
         dueDays: offer?.dueDays ?? null,
-        unitPrice: offer?.price ?? purchases.costOf(world.headOf(row.variant)),
+        unitPrice:
+          offer?.price ??
+          purchases.costOf(heads.get(row.variant) as VariantHead),
       };
     });
   };

@@ -110,8 +110,11 @@ const expiryModule = (
       ? { basis: null, unitPrice: 0 }
       : prices.quote({ variantId: variant, quantity: ONE, lotId: lot });
   };
-  const shown = (lot: LotRow) => {
-    const head = world.headOf(lot.variant);
+  const shown = (
+    lot: LotRow,
+    head: VariantHead = world.headOf(lot.variant),
+    isReduced = true
+  ) => {
     return {
       lot: lot.lot,
       lotNo: lot.lotNo,
@@ -123,7 +126,7 @@ const expiryModule = (
       unit: head.unit,
       quantity: lot.quantity,
       price: prices.listPrice(head).price,
-      discounted: cutOf(lot),
+      discounted: isReduced ? cutOf(lot) : null,
       cost: lineAmount(
         lot.quantity as Qty4,
         stock.averageCost(head.variantId)
@@ -362,7 +365,21 @@ const expiryModule = (
             until,
             ...groups
           );
-          return { days: ahead, rows: rows.map(shown) };
+          const heads = world.headsOf(rows.map(({ variant }) => variant));
+          const reduced = new Set(
+            read
+              .all<{ lot: string }>(
+                `SELECT DISTINCT lot_id AS lot FROM retail_daily_price
+                  WHERE lot_id IS NOT NULL AND deleted_at IS NULL`
+              )
+              .map(({ lot }) => lot)
+          );
+          return {
+            days: ahead,
+            rows: rows.map((row) =>
+              shown(row, heads.get(row.variant), reduced.has(row.lot))
+            ),
+          };
         },
       }),
       "expiry.discount": operation({

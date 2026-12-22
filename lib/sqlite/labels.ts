@@ -68,6 +68,11 @@ type Labels = {
   readonly drawUsage: (
     usages: readonly { readonly type: UsageLine; readonly line: string }[]
   ) => readonly LabelSheet[];
+  /**
+   * One label waits for one thing: a print or a discard taken back puts its label beside the one
+   * asked for since. The later one stays, with the price that is still on the shelf.
+   */
+  readonly mergeWaiting: () => void;
   readonly markPrinted: (rows: readonly LabelRow[]) => void;
 };
 
@@ -176,6 +181,25 @@ const createLabels = (
       },
       kept
     );
+  };
+
+  const mergeWaiting = (): void => {
+    const twins = read.all<{ first: string; last: string }>(
+      `SELECT a.id AS first, b.id AS last FROM retail_label_queue a
+        JOIN retail_label_queue b ON b.variant_id = a.variant_id AND b.kind = a.kind
+          AND b.unit_id IS a.unit_id AND b.lot_id IS a.lot_id
+          AND (b.created_at, b.id) > (a.created_at, a.id)
+        WHERE a.printed_at IS NULL AND a.deleted_at IS NULL
+          AND b.printed_at IS NULL AND b.deleted_at IS NULL`
+    );
+    for (const twin of twins) {
+      const first = queue.require(twin.first);
+      const last = queue.require(twin.last);
+      queue.remove(first.id, first.version);
+      if (last.reason === "price_change" && last.new_price === first.old_price)
+        queue.remove(last.id, last.version);
+      else queue.update(last.id, last.version, { old_price: first.old_price });
+    }
   };
 
   const forget: Labels["forget"] = (column, id) => {
@@ -332,7 +356,16 @@ const createLabels = (
     for (const { id, version } of rows)
       queue.update(id, version, { printed_at: at });
   };
-  return { draw, drawUsage, enqueue, forget, markPrinted, priceChanged, queue };
+  return {
+    draw,
+    drawUsage,
+    enqueue,
+    forget,
+    markPrinted,
+    mergeWaiting,
+    priceChanged,
+    queue,
+  };
 };
 
 export type { LabelRow, Labels, LabelSheet };

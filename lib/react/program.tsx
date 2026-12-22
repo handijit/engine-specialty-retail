@@ -56,6 +56,7 @@ import { TodayPage } from "./pages/TodayPage";
 import { UnitPage, UnitsPage } from "./pages/UnitPages";
 import { ProgramContext } from "./program-context";
 import type { Route } from "./routes";
+import { BulkPriceRunProvider } from "./bulk-price-run";
 import { GlobalScan, ScannerProvider } from "./scan";
 import { toursOf } from "./tours";
 
@@ -326,7 +327,7 @@ const RetailProgram: FC<RetailProgramProps> = ({
             <DevicesProvider bridge={bridge}>
               <ScannerProvider>
                 <GlobalScan />
-                {screenOf(route)}
+                <BulkPriceRunProvider>{screenOf(route)}</BulkPriceRunProvider>
               </ScannerProvider>
             </DevicesProvider>
           </ProgramContext.Provider>
