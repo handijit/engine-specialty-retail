@@ -3,15 +3,32 @@ import { describe, expect, it } from "vitest";
 
 import { SAMPLE } from "../../host/sample";
 import { openShop } from "../support/shop";
+import { openCounter } from "../support/till";
+
+/** What the menu's pages list; the sample has something for each. */
+const LISTS = [
+  "party.contact",
+  "replenish.order",
+  "pos.sale",
+  "promotions.campaign",
+  "repairs.job",
+  "claims.claim",
+  "claims.report",
+  "claims.period",
+  "claims.notice",
+  "cooler.reading",
+  "staff.employee",
+  "stock.unit",
+] as const;
 
 describe("the sample shop", () => {
   it("fills every list and is taken out whole", () => {
-    const shop = openShop({ sector: { sample: SAMPLE } });
+    const shop = openCounter(openShop({ sector: { sample: SAMPLE } }));
     expect(shop.call<{ rows: number }>("sample.load").rows).toBeGreaterThan(20);
     expect(shop.call("dashboard.today")).toMatchObject({
-      products: 17,
+      products: 22,
       critical: 3,
-      labels: 5,
+      labels: 8,
       expired: 1,
       shortages: 1,
       receivings: [{ supplier: "Ova Süt Dağıtım" }],
@@ -25,7 +42,9 @@ describe("the sample shop", () => {
           rows: { date: string }[];
         }>("stock.item.movements", { product: tea?.id })
         .rows.map(({ date }) => date)
-    ).toEqual(["2026-12-17", "2026-11-12"]);
+    ).toEqual(expect.arrayContaining(["2026-12-17", "2026-11-12"]));
+    for (const list of LISTS)
+      expect([list, shop.rows(list).length > 0]).toEqual([list, true]);
     shop.call("sample.clear");
     expect(shop.call("dashboard.today")).toMatchObject({
       products: 0,
@@ -37,10 +56,11 @@ describe("the sample shop", () => {
       counts: [],
       returnLists: [],
     });
-    expect(shop.rows("party.contact")).toEqual([]);
-    expect(shop.rows("replenish.order")).toEqual([]);
+    for (const list of LISTS)
+      expect([list, shop.rows(list)]).toEqual([list, []]);
+    expect(shop.held("Kasa")).toBe(0);
     // The file is as new: the same sample goes in again.
     shop.call("sample.load");
-    expect(shop.rows("catalog.product")).toHaveLength(17);
+    expect(shop.rows("catalog.product")).toHaveLength(22);
   });
 });

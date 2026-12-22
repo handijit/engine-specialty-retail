@@ -168,7 +168,7 @@ const dashboardModule = ({
           ...(on("repairs") ? goldsmith(today) : NO_GOLD),
           ...(on("claims") ? pharmacy(today) : NO_PHARMACY),
           products: count(
-            "SELECT COUNT(*) AS n FROM product_product WHERE deleted_at IS NULL"
+            "SELECT COUNT(*) AS n FROM product_product WHERE deleted_at IS NULL AND kind = 'stock'"
           ),
           critical: count(
             `SELECT COUNT(*) AS n FROM stock_item_policy y JOIN product_variant v ON v.id = y.variant_id

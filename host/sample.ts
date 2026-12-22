@@ -2,6 +2,8 @@
 // engine's operations as a user would.
 import type { SampleScript } from "@handijitcom/engine-kit/sqlite";
 
+import { tillSample } from "./sample-till";
+
 const ONE = 10_000;
 
 type Row = { readonly id: string; readonly version: number };
@@ -248,11 +250,6 @@ export const SAMPLE: SampleScript = (call, { has, on, today }) => {
     Row,
     Row,
   ];
-  save("party.contact", {
-    name: "Ayşe Yılmaz",
-    kind: "customer",
-    phone: "05325550303",
-  });
 
   const made = new Map<string, string>();
   on(shift(today, -40), () => {
@@ -334,6 +331,8 @@ export const SAMPLE: SampleScript = (call, { has, on, today }) => {
         rows: [
           { key: "gold.24", buy: 5_940, sell: 6_010 },
           { key: "gold.22", buy: 5_440, sell: 5_560 },
+          { key: "gold.exchange", buy: 5_930, sell: 5_990 },
+          { key: "coin.quarter", buy: 9_980, sell: 10_260 },
           { key: "currency.usd", buy: 42.6, sell: 42.9 },
         ].map(({ buy, key, sell }) => ({
           key,
@@ -477,4 +476,5 @@ export const SAMPLE: SampleScript = (call, { has, on, today }) => {
     call("labels.enqueue", {
       products: [idOf("Pirinç 1 kg"), idOf("Makarna 500 g")],
     });
+  tillSample(call, { has, on, today }, { groupOf, idOf, shift });
 };
