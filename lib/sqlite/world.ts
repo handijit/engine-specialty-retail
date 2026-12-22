@@ -50,11 +50,12 @@ import type {
   SettingStore,
 } from "@handijitcom/engine-kit/sqlite";
 
-import { moveContact } from "./contact-merge";
+import { createMerge } from "./contact-merge";
 import { createReader, refuse } from "./kit";
 import type { Reader } from "./kit";
 import { RETAIL_TABLE, SETTING_TABLE } from "./schema";
 import type { RetailTableName } from "./schema";
+import { movementDocuments } from "./sources";
 
 /** A stored row as a module reads it. */
 type StoredRow = Readonly<Record<string, unknown>> & {
@@ -212,9 +213,8 @@ const createWorld = (
   };
 
   // The services made below follow a merge through here: what names a card or its account moves.
-  const movers: ((type: string, from: string, to: string) => void)[] = [];
   const moved = (type: string) => (from: string, to: string) => {
-    for (const move of movers) move(type, from, to);
+    merge(type, from, to);
   };
   const party = createPartyStore(data, {
     onAccountMerge: moved("party.account"),
@@ -272,19 +272,7 @@ const createWorld = (
     // Selling it already made the debt: a sale's invoice posts none.
     unpostedTypes: [...SALES_INVOICE_TYPES, "proforma"],
   });
-  movers.push(
-    (type, from, to) => {
-      if (type === "party.account")
-        documents.movePartyAccount(from as never, to as never);
-    },
-    (type, from, to) => {
-      stock.moveSubject(type, from, to);
-      product.moveSubject(type, from, to);
-    },
-    (type, from, to) => {
-      if (type === "party.contact") moveContact(data, from, to);
-    }
-  );
+  const merge = createMerge(data, { party, stock, product, documents });
 
   const shop = (): WarehouseId => {
     const found = read.one<{ id: WarehouseId }>(
@@ -303,6 +291,7 @@ const createWorld = (
   };
   const item = stockItem(data, product, stock, {
     warehouse: shop,
+    documentOf: movementDocuments(read),
     supplierName: (account) =>
       (
         read.one(

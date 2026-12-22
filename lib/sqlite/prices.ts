@@ -43,10 +43,15 @@ type Prices = {
     head: VariantHead,
     day?: string
   ) => { readonly price: number | null; readonly basis: PriceBasis };
+  /** The lowest price of the last ten days without a batch's own: a discount label's old price. */
+  readonly lowestLately: (head: VariantHead, now: number) => number;
   /** The price of a line and where it comes from; a product without one is refused. */
   readonly quote: (asked: QuoteInput) => Quote;
   readonly ruleOf: (head: VariantHead) => RuleRow | undefined;
 };
+
+/** The days a discount label looks back for its old price (`YASAL.md`, price labels). */
+const LOOK_BACK_DAYS = 10;
 
 /** A `Price4` in one kuruş. */
 const PRICE_KURUS = 100;
@@ -141,6 +146,46 @@ const createPrices = ({
     };
   };
 
+  const lowestLately: Prices["lowestLately"] = (head, now) => {
+    const today = Date.parse(clock.today());
+    const days = Array.from({ length: LOOK_BACK_DAYS }, (_, index) =>
+      new Date(today - (index + 1) * 86_400_000).toISOString().slice(0, 10)
+    );
+    const since = days.at(-1) as string;
+    const { source } = listPrice(head).basis;
+    // The card's: what it was before and after every change; the table's: each day's.
+    const list =
+      source === "official"
+        ? days.flatMap((day) => {
+            const { basis, price } = listPrice(head, day);
+            return basis.source === "official" ? [price] : [];
+          })
+        : read
+            .all<{ before: number | null; after: number | null }>(
+              `SELECT json_extract(changes, '$.sale_price[0]') AS before,
+                  json_extract(changes, '$.sale_price[1]') AS after
+                FROM data_journal WHERE table_name = 'product_variant' AND row_id = ? AND at >= ?
+                  AND json_type(changes, '$.sale_price') = 'array'`,
+              head.variantId,
+              since
+            )
+            .flatMap(({ after, before }) => [before, after]);
+    const cut = read.all<{ price: number | null }>(
+      `SELECT sell_price AS price FROM retail_daily_price
+        WHERE kind = 'intraday' AND price_key = ? AND lot_id IS NULL AND priced_on >= ?
+          AND priced_on < ? AND deleted_at IS NULL`,
+      head.variantId,
+      since,
+      clock.today()
+    );
+    return Math.min(
+      now,
+      ...[...list, ...cut.map(({ price }) => price)].filter(
+        (price) => price !== null
+      )
+    );
+  };
+
   const quote = ({
     day = clock.today(),
     lotId = null,
@@ -173,7 +218,7 @@ const createPrices = ({
         : list.basis,
     };
   };
-  return { listPrice, quote, ruleOf };
+  return { listPrice, lowestLately, quote, ruleOf };
 };
 
 /** What a piece costs after the free goods and the discount: 10 bought, 1 free, 5 % off. */

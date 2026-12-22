@@ -89,6 +89,7 @@ const RETAIL_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "replenish.export": "read",
     "labels.enqueue": "write",
     "labels.print": "write",
+    "labels.discard": "write",
     "labels.clear": "write",
     "labels.scale.export": "read",
     "dashboard.today": "read",

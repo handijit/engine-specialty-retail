@@ -17,7 +17,8 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { COUNT_SOURCE, createCounts } from "../count";
+import { createCounts } from "../count";
+import { COUNT_SOURCE } from "../sources";
 import type { CountLine, SessionRow } from "../count";
 import { sheetOutput } from "../documents";
 import { said as quantityText } from "../goods";

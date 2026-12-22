@@ -79,6 +79,37 @@ describe("goods by the count", () => {
     ).toHaveLength(3);
   });
 
+  it("say which paper moved them", () => {
+    const shop = openShop();
+    const milk = shop.product();
+    enter(shop, milk, 10);
+    const supplier = shop.supplier();
+    const receiving = shop.call<Row>("purchase.receiving.start", {
+      source: "manual",
+      supplier: supplier.id,
+      document_no: "ABC1",
+    });
+    shop.call("purchase.receiving.scan", {
+      id: receiving.id,
+      product: milk.id,
+      quantity: 5 * ONE,
+    });
+    shop.call("purchase.receiving.post", {
+      id: receiving.id,
+      version: receiving.version,
+    });
+    const papers = () =>
+      shop
+        .call<{ rows: { document: object | null }[] }>("stock.item.movements", {
+          product: milk.id,
+        })
+        .rows.map(({ document }) => document);
+    expect(papers()).toEqual([
+      expect.objectContaining({ view: "receiving", id: receiving.id }),
+      null,
+    ]);
+  });
+
   it("move between warehouses without a change in the whole", () => {
     const shop = openShop();
     const milk = shop.product();

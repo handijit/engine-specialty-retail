@@ -7,13 +7,12 @@ import type {
 } from "@handijitcom/domain-commercial-document";
 import type { WarehouseId } from "@handijitcom/domain-stock";
 
+import { DOCUMENT_SOURCE } from "./sources";
 import type { GoodsMoves } from "./goods";
 import type { RetailWorld, StoredRow, VariantHead } from "./world";
 
 const ONE = 10_000;
 const VARIANT = "product.variant";
-/** The stock movements of a purchase document carry it as their source. */
-const DOCUMENT_SOURCE = "commercialdocument.document";
 /** A line without VAT needs its reason; the supplier's own invoice does not say it apart. */
 const NO_VAT_REASON = "351";
 
@@ -203,4 +202,4 @@ const createPurchases = (
 };
 
 export type { AskedLine, LineOrigin, Purchases, ReturnLine };
-export { createPurchases, DOCUMENT_SOURCE, withoutVat, withVat };
+export { createPurchases, withoutVat, withVat };

@@ -24,6 +24,23 @@ const ITEM_DEBT_KINDS = Object.freeze([
   { value: "short_given", label: "Borç" },
 ] as const);
 
+/** What moved the stock, in the shop's words. */
+const MOVEMENT_KINDS = Object.freeze([
+  { value: "opening", label: "Elle giriş" },
+  { value: "receipt", label: "Mal kabul" },
+  { value: "issue", label: "Satış" },
+  { value: "purchase_return", label: "Tedarikçiye iade" },
+  { value: "sales_return", label: "Müşteri iadesi" },
+  { value: "transfer_out", label: "Depodan çıkış" },
+  { value: "transfer_in", label: "Depoya giriş" },
+  { value: "shelf_move", label: "Raf değişikliği" },
+  { value: "count_surplus", label: "Sayım fazlası" },
+  { value: "count_shortage", label: "Sayım eksiği" },
+  { value: "scrap", label: "Fire" },
+  { value: "custody_out", label: "Müşteriye borç" },
+  { value: "custody_return", label: "Borç geri geldi" },
+] as const);
+
 const productField = {
   kind: "ref",
   label: "Ürün",
@@ -237,6 +254,7 @@ const ITEM_DEBT = defineRecord({
 });
 
 export {
+  MOVEMENT_KINDS,
   ITEM_DEBT,
   ITEM_DEBT_KINDS,
   LOT,

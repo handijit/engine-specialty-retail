@@ -3,6 +3,7 @@ import { lineAmount } from "@handijitcom/decimal";
 import type { Price4, Qty4 } from "@handijitcom/decimal";
 
 import { inGroups, marks, refuse } from "./kit";
+import { COUNT_SOURCE } from "./sources";
 import type { RetailWorld, StoredRow, VariantHead } from "./world";
 
 type SessionRow = StoredRow & {
@@ -68,9 +69,6 @@ type Place = {
 };
 type Counted = Place & { readonly quantity: number; readonly at: string };
 type Held = Place & { readonly quantity: number };
-
-/** The stock movements of an approved count carry it as their source. */
-const COUNT_SOURCE = "retail.count";
 
 const totalsOf = (
   lines: readonly CountLine[],
@@ -357,4 +355,4 @@ const createCounts = (world: RetailWorld): Counts => {
 };
 
 export type { CountLine, CountResult, Counts, SessionRow };
-export { COUNT_SOURCE, createCounts };
+export { createCounts };

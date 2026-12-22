@@ -26,6 +26,7 @@ import { sheetOutput } from "../documents";
 import { said } from "../goods";
 import type { GoodsMoves, Leaving } from "../goods";
 import { IN, inGroups, refuse } from "../kit";
+import { money } from "../labels";
 import type { Labels } from "../labels";
 import type { Prices } from "../prices";
 import type { Purchases, ReturnLine } from "../purchase";
@@ -355,6 +356,7 @@ const expiryModule = (
           ),
         undo: "Son tarih indirimi",
         run: ({ lots: chosen, percent, price, step }) => {
+          const asked: string[] = [];
           for (const id of chosen) {
             const lot = lotOf(id);
             const head = world.headOf(lot.variant);
@@ -373,10 +375,13 @@ const expiryModule = (
                 { scale: 4, minorDigits: 2 },
                 { step }
               );
-            if (after >= now)
+            const before = prices.lowestLately(head, now);
+            if (after >= before)
               refuse(
                 "INVALID",
-                `${head.name}: indirimli fiyat bugünkü fiyattan düşük olmalı.`,
+                before === now
+                  ? `${head.name}: indirimli fiyat bugünkü fiyattan düşük olmalı.`
+                  : `${head.name}: indirimli fiyat son 10 günün en düşük fiyatından (${money(before)}) düşük olmalı.`,
                 { field: "price" }
               );
             const today = clock.today();
@@ -408,17 +413,23 @@ const expiryModule = (
                 code_key: uniqueKey(code),
               });
             }
-            labels.enqueue({
-              variantId: head.variantId,
-              kind: "discount",
-              reason: "expiry_discount",
-              oldPrice: now,
-              newPrice: after,
-              lotId: id,
-              copies: Math.ceil(lot.quantity / ONE),
-            });
+            asked.push(
+              labels.enqueue({
+                variantId: head.variantId,
+                kind: "discount",
+                reason: "expiry_discount",
+                oldPrice: before,
+                newPrice: after,
+                lotId: id,
+                copies: Math.ceil(lot.quantity / ONE),
+              })
+            );
           }
-          return { rows: chosen.map((id) => shown(lotOf(id))) };
+          return {
+            rows: chosen.map((id) => shown(lotOf(id))),
+            /** The labels that wait for the new prices, to print at once. */
+            labels: asked,
+          };
         },
       }),
       "expiry.discount.end": operation({

@@ -50,7 +50,7 @@ type LabelSheet = {
 type Labels = {
   readonly queue: Store<LabelRow>;
   /** Puts a label in the queue; one that waits already is brought up to date instead. */
-  readonly enqueue: (asked: Asked) => void;
+  readonly enqueue: (asked: Asked) => string;
   /** A changed price asks for a new shelf label; one that came back to the old asks for none. */
   readonly priceChanged: (change: PriceChanged) => void;
   /** Takes the waiting labels of something that is gone out of the queue. */
@@ -106,7 +106,7 @@ const createLabels = (
     );
 
   /** Puts a label in the queue; one that waits already is brought up to date instead. */
-  const enqueue = (asked: Asked): void => {
+  const enqueue = (asked: Asked): string => {
     const {
       copies = 1,
       kind,
@@ -124,16 +124,20 @@ const createLabels = (
       copies: Math.min(Math.max(copies, 1), MAX_COPIES),
     };
     const kept = waiting(asked);
-    if (kept === undefined)
-      queue.insert({
+    // A shelf label remembers the price on the shelf; a discount label is worked out anew.
+    if (kept !== undefined)
+      return queue.update(kept.id, kept.version, {
         ...row,
-        variant_id: variantId,
-        kind,
-        old_price: oldPrice,
-        unit_id: unitId,
-        lot_id: lotId,
-      });
-    else queue.update(kept.id, kept.version, row);
+        ...(kind === "discount" ? { old_price: oldPrice } : {}),
+      }).id;
+    return queue.insert({
+      ...row,
+      variant_id: variantId,
+      kind,
+      old_price: oldPrice,
+      unit_id: unitId,
+      lot_id: lotId,
+    }).id;
   };
 
   /** A changed price asks for a new shelf label; one that came back to the old asks for none. */
@@ -184,7 +188,8 @@ const createLabels = (
       name: head.name,
       price: priceText(price),
       unitPrice:
-        price === null || grams <= 0
+        // The price of a kilo is the price itself: the label does not say it twice.
+        price === null || grams <= 0 || grams === 1_000
           ? ""
           : `1 kg: ${money(mulDiv(price, 1_000, grams))}`,
       origin: card?.origin ? `Üretim yeri: ${card.origin}` : "",

@@ -163,7 +163,7 @@ const labelsModule = (
           /** Default: every label that waits. */
           ids: z.array(IN.id).max(MAX_ROWS).default([]),
         }),
-        write: true,
+        undo: "Etiketler basıldı",
         run: ({ ids }) => {
           const rows =
             ids.length > 0
@@ -176,6 +176,14 @@ const labelsModule = (
             printed: rows.reduce((sum, { copies }) => sum + copies, 0),
             sheets,
           };
+        },
+      }),
+      "labels.discard": operation({
+        input: z.object({ ids: z.array(IN.id).min(1).max(MAX_ROWS) }),
+        undo: "Etiketler sıradan çıkarıldı",
+        run: ({ ids }) => {
+          for (const id of ids) queue.remove(id, queue.require(id).version);
+          return { removed: ids.length };
         },
       }),
       "labels.clear": operation({

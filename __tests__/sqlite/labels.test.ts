@@ -81,6 +81,23 @@ describe("the label queue", () => {
     ]);
   });
 
+  it("lets some labels go and prints again what was not wanted yet", () => {
+    const shop = openShop();
+    const [milk] = [shop.product({ name: "Süt" }), shop.product()];
+    const [first, second] = waiting(shop);
+    shop.call("labels.print", { ids: [first!.id] });
+    expect(waiting(shop)).toMatchObject([{ id: second!.id }]);
+    shop.call("core.undo");
+    expect(waiting(shop)).toHaveLength(2);
+    expect(shop.call("labels.discard", { ids: [second!.id] })).toEqual({
+      removed: 1,
+    });
+    expect(waiting(shop)).toMatchObject([{ id: first!.id }]);
+    expect(milk?.id).toBeDefined();
+    shop.call("core.undo");
+    expect(waiting(shop)).toHaveLength(2);
+  });
+
   it("takes what is picked by hand, its copies and its removal", () => {
     const shop = openShop();
     const milk = shop.product();
@@ -132,8 +149,10 @@ describe("a shelf label", () => {
       key: "labels.size.shelf",
       value: "80x40",
     });
+    shop.product({ name: "Un", sale_price: 33 * ONE, net_weight: 1_000 });
     const { sheets } = shop.call<Sheets>("labels.print", {});
     const html = sheets[0]?.html ?? "";
+    expect(html).not.toContain("1 kg: 33,00 TL");
     expect(sheets[0]?.widthMm).toBe(80);
     expect(milk.id).not.toBe(plain.id);
     for (const said of [

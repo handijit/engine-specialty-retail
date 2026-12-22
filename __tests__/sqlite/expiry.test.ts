@@ -46,6 +46,90 @@ const boxes = (shop: Shop, product: Row, ...serials: string[]) => {
   expect(product.id).toBeDefined();
 };
 
+describe("the old price of a reduced batch", () => {
+  const DAY = 86_400_000;
+  const START = Date.parse("2026-12-01T09:00:00Z");
+  const timed = () => {
+    let day = 0;
+    const shop = openShop({ now: () => START + day * DAY });
+    return { shop, at: (next: number) => (day = next) };
+  };
+  const price = (shop: Shop, product: Row, lira: number) =>
+    shop.save(
+      "catalog.product",
+      { sale_price: lira * ONE },
+      shop.call<Row>("catalog.product:get", product.id)
+    );
+  const reduce = (shop: Shop, lira: number) =>
+    shop.call<{ labels: string[] }>("expiry.discount", {
+      lots: [list(shop).rows[0]!.lot],
+      price: lira * ONE,
+    }).labels;
+  const said = (shop: Shop, ids: readonly string[]) =>
+    ids.map((id) => shop.call<Row>("labels.queue:get", id)["old_price"]);
+
+  it("is the lowest of the last ten days", () => {
+    const { at, shop } = timed();
+    const milk = shop.product({ sale_price: 60 * ONE, tracking: "lot" });
+    enter(shop, milk, "A", "2026-12-30");
+    at(1);
+    price(shop, milk, 80);
+    at(5);
+    price(shop, milk, 100);
+    at(9);
+    const lot = list(shop).rows[0]!.lot;
+    expect(
+      shop.refused("expiry.discount", { lots: [lot], price: 70 * ONE }).message
+    ).toContain("son 10 günün en düşük fiyatından (60,00 TL)");
+    const [label] = reduce(shop, 50);
+    expect(said(shop, [label as string])).toEqual([60 * ONE]);
+    // The same label is worked out anew when the ten days have moved on.
+    at(12);
+    expect(reduce(shop, 45)).toEqual([label]);
+    expect(said(shop, [label as string])).toEqual([80 * ONE]);
+  });
+
+  it("follows the official list and a day's own price", () => {
+    const { at, shop } = timed();
+    const pill = shop.product({
+      barcode: CODE,
+      sale_price: 10 * ONE,
+      tracking: "lot",
+    });
+    shop.save("pricing.rule", {
+      code: "RESMI",
+      name: "Resmî fiyat",
+      kind: "official_price",
+      scopes: [
+        { type: "variant", record: shop.engine.variantOf(pill.id).variantId },
+      ],
+    });
+    enter(shop, pill, "A", "2026-12-30");
+    const official = (day: string, lira: number) =>
+      shop.call("pricing.officialList.import", {
+        day,
+        dryRun: false,
+        rows: [{ code: CODE, price: lira * ONE }],
+      });
+    official("2026-12-01", 90);
+    at(5);
+    official("2026-12-06", 120);
+    at(8);
+    expect(said(shop, reduce(shop, 60))).toEqual([90 * ONE]);
+    const { variantId } = shop.engine.variantOf(pill.id);
+    shop.engine.store("daily_price").insert({
+      kind: "intraday",
+      price_key: variantId,
+      priced_on: "2026-12-07",
+      sell_price: 70 * ONE,
+      source: "kampanya",
+      code: "",
+      code_key: "",
+    } as never);
+    expect(said(shop, reduce(shop, 60))).toEqual([70 * ONE]);
+  });
+});
+
 describe("what expires soon", () => {
   it("is listed by its day, reduced with a label of its own and sold at that price", () => {
     const shop = openShop();
