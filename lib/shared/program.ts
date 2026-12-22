@@ -18,11 +18,21 @@ type ProductFlag = (typeof PRODUCT_FLAGS)[number]["value"];
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
 const MENU_ITEMS = Object.freeze([
   "today",
+  "till",
+  "claims",
+  "buyback",
   "products",
   "receiving",
   "replenish",
-  "units",
   "prices",
+  "units",
+  "repairs",
+  "people",
+  "campaigns",
+  "periods",
+  "institutions",
+  "coolers",
+  "staff",
   "reports",
 ] as const);
 
@@ -48,6 +58,8 @@ type RetailProgramSpec = {
   readonly payments?: readonly PaymentId[];
   /** What a product of the program may be marked as (alcohol, medicine); default every flag. */
   readonly flags?: readonly ProductFlag[];
+  /** Whether goods are sold loose: a scale's labels, quick keys and target margins; default yes. */
+  readonly isLoose?: boolean;
   /** The sector's words over the engine's. */
   readonly terms?: TermWords;
 };
@@ -76,6 +88,7 @@ const defineRetailProgram = ({
   currencies = CURRENCIES,
   payments = PAYMENT_TYPES.map(({ id: payment }) => payment),
   flags = PRODUCT_FLAGS.map(({ value }) => value),
+  isLoose = true,
   terms = {},
 }: RetailProgramSpec): RetailProgramDefinition => {
   checkProfile(
@@ -98,6 +111,7 @@ const defineRetailProgram = ({
     currencies,
     payments,
     flags,
+    isLoose,
     contact: contactRecord({ contactKinds, currencies }),
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),

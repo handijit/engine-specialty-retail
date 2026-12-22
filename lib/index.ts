@@ -57,3 +57,4 @@ export { REPORT_GROUPS, REPORTS } from "./shared/reports";
 export { sheetLines } from "./shared/sheet-lines";
 export type { SheetCell, SheetLine } from "./shared/sheet-lines";
 export { ENGINE_TERMS } from "./shared/terms";
+export { omit } from "./shared/omit";

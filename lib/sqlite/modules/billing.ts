@@ -3,6 +3,7 @@ import {
   OUTPUT,
   paymentType,
   TREASURY_METHODS,
+  omit,
 } from "@handijitcom/engine-specialty-retail";
 import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
 import { lineAmount, mulDiv } from "@handijitcom/decimal";
@@ -20,6 +21,8 @@ import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import type { Gold } from "../gold";
+import type { GoodsMoves } from "../goods";
 import { IN, refuse } from "../kit";
 import type { Sales } from "../sales";
 import { SALE_SOURCE } from "../sources";
@@ -28,6 +31,8 @@ import type { RetailWorld } from "../world";
 
 const [SALES_INVOICE, SALES_RETURN] = SALES_INVOICE_TYPES;
 const ONE = 10_000;
+const GOLD = "HAS-G";
+const SCRAP_GIVEN = "Hurda teslimi";
 const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
 
 /** GİB's code of a unit by its symbol on the card; any other is counted in pieces. */
@@ -46,7 +51,17 @@ const unitCode = (symbol: string): string =>
 /** `billing`: the debts collected, and the invoices of the sales and of what came back. */
 const billingModule = (
   world: RetailWorld,
-  { sales, till }: { readonly sales: Sales; readonly till: Till }
+  {
+    gold,
+    goods,
+    sales,
+    till,
+  }: {
+    readonly gold: Gold;
+    readonly goods: GoodsMoves;
+    readonly sales: Sales;
+    readonly till: Till;
+  }
 ): OperationTable => {
   const {
     clock,
@@ -87,9 +102,8 @@ const billingModule = (
   };
 
   // --- Faturalar --------------------------------------------------------------------------
-  const { restore: _restore, ...invoiceRecord } = documentRecordService(
-    documents,
-    {
+  const invoiceRecord = omit(
+    documentRecordService(documents, {
       types: [...SALES_INVOICE_TYPES],
       row: (document) => ({
         contact: holderOf(document.accountId as string).id,
@@ -102,7 +116,8 @@ const billingModule = (
           (row as unknown as Record<string, unknown>).lacks_e_document ===
           value,
       },
-    }
+    }),
+    "restore"
   );
   registry.saleRules.push((cart) =>
     invoiceOf(cart, SALES_INVOICE) === null
@@ -191,6 +206,30 @@ const billingModule = (
       .list({ returnOfId: sale, statuses: ["completed"], limit: 500 })
       .rows.map(({ id }) => carts.get(id) as Cart);
 
+  /** The money's own account and rate of a way to pay, on the person's account in that currency. */
+  const cashOf = (contact: string, method: string) => {
+    const { currency = "TRY", kind } = paymentType(method) as NonNullable<
+      ReturnType<typeof paymentType>
+    >;
+    return {
+      accountId: world.accountOf(contact, currency) as AccountId,
+      date: clock.today(),
+      cashAccountId: till.accountOf(method, currency).id,
+      method: TREASURY_METHODS[kind] as "cash",
+      allocate: "oldest" as const,
+      ...rateTerms(currency),
+    };
+  };
+  /** The day's rate of a currency, as a movement takes it; lira has none. */
+  const rateTerms = (currency: string) => {
+    if (currency === "TRY") return {};
+    const rate = world.rateOf(currency);
+    return rate === null
+      ? refuse("INVALID", "Önce günün fiyatını Fiyatlar'a yazın.", {
+          details: { reason: "rateMissing" },
+        })
+      : { rate, rateDate: clock.today() };
+  };
   const collected = (movement: string) => {
     const { id, number } = treasury.getMovement(movement as never);
     outputs.render({ output: OUTPUT.receipt, record: id });
@@ -214,25 +253,76 @@ const billingModule = (
           method: z.enum(["cash", "card", "transfer", "usd", "eur", "gold"]),
         }),
         write: true,
-        run: ({ amount, contact, method }) => {
-          const { currency = "TRY", kind } = paymentType(method) as NonNullable<
-            ReturnType<typeof paymentType>
-          >;
-          const rate = currency === "TRY" ? undefined : world.rateOf(currency);
-          if (rate === null)
-            return refuse("INVALID", "Önce günün fiyatını Fiyatlar'a yazın.", {
-              details: { reason: "rateMissing" },
-            });
-          const { cash } = ledger.collect({
-            accountId: world.accountOf(contact, currency) as AccountId,
-            date: clock.today(),
-            amount: amount as Kurus,
-            cashAccountId: till.accountOf(method, currency).id,
-            method: TREASURY_METHODS[kind] as "cash",
-            allocate: "oldest",
-            ...(rate === undefined ? {} : { rate, rateDate: clock.today() }),
+        run: ({ amount, contact, method }) =>
+          collected(
+            ledger.collect({
+              ...cashOf(contact, method),
+              amount: amount as Kurus,
+            }).cash.sourceId
+          ),
+      }),
+      // What the shop owes a supplier, paid with money or with scrap by its fine gold.
+      "billing.pay": operation({
+        input: z.object({
+          contact: IN.id,
+          amount: z
+            .number()
+            .int()
+            .positive("Tutar sıfırdan büyük olmalı.")
+            .max(1e13),
+          method: z.enum(["cash", "transfer", "usd", "eur", "gold"]),
+          note: IN.note,
+        }),
+        write: true,
+        run: ({ amount, contact, method, note }) =>
+          collected(
+            ledger.pay({
+              ...cashOf(contact, method),
+              amount: amount as Kurus,
+              ...(note === "" ? {} : { description: note }),
+            }).cash.sourceId
+          ),
+      }),
+      "billing.pay.scrap": operation({
+        input: z.object({
+          contact: IN.id,
+          product: IN.id,
+          gross: IN.quantity,
+          loss: z.number().int().min(0).max(ONE).default(0),
+        }),
+        write: true,
+        run: ({ contact, ...given }) => {
+          const { fine, head } = sales.goodsValue({
+            ...given,
+            source: "manual",
           });
-          return collected(cash.sourceId);
+          if (gold.cardOf(head)?.kind !== "scrap")
+            refuse("INVALID", "Hurda kartı seçin.", { field: "product" });
+          const source = goods.handSource();
+          goods.leave(source, [
+            {
+              head,
+              warehouse: world.scrapStore(),
+              quantity: given.gross,
+              kind: "issue",
+              note: SCRAP_GIVEN,
+              lineId: head.variantId,
+            },
+          ]);
+          const accountId = world.accountOf(contact, GOLD) as AccountId;
+          const { id } = ledger.post({
+            accountId,
+            date: clock.today(),
+            kind: "payment",
+            side: "debit",
+            amount: Math.round((fine as number) / 10) as Kurus,
+            description: SCRAP_GIVEN,
+            sourceType: source.type,
+            sourceId: source.id,
+            ...rateTerms(GOLD),
+          });
+          ledger.settle(accountId);
+          return { movement: id, fine };
         },
       }),
       "billing.collect.reverse": operation({

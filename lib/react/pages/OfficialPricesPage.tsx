@@ -100,11 +100,12 @@ const OfficialPricesPage: FC = () => {
                   title="Resmî fiyatla satılan ürün grubu yok"
                   action={
                     <Button
+                      type="button"
                       variant={UIVariant.SECONDARY}
                       onClick={() =>
                         navigation.navigate({
-                          view: "settings",
-                          section: "price-rules",
+                          view: "products",
+                          tab: "rules",
                         })
                       }
                     >
@@ -140,6 +141,7 @@ const OfficialPricesPage: FC = () => {
                   <Fact label="Seçilen dosya" value={file?.name ?? null} />
                   <FormGridItem span={12}>
                     <Button
+                      type="button"
                       variant={
                         file === null ? UIVariant.PRIMARY : UIVariant.SECONDARY
                       }
@@ -156,6 +158,7 @@ const OfficialPricesPage: FC = () => {
                   title="Ne değişecek"
                   toolbar={
                     <WriteButton
+                      type="button"
                       variant={UIVariant.PRIMARY}
                       isLoading={isBusy}
                       disabled={file.result.changed === 0 || day === ""}

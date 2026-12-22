@@ -1,7 +1,7 @@
 import { documentFields } from "@handijitcom/domain-commercial-document";
 import { defineRecord } from "@handijitcom/engine-kit";
 
-const { account: _account, ...DOCUMENT_FIELDS } = documentFields();
+import { omit } from "../omit";
 
 /** Fatura (`billing.invoice`): a sale's invoice, or the invoice of what was given back. */
 const INVOICE = defineRecord({
@@ -11,7 +11,7 @@ const INVOICE = defineRecord({
   channel: "billing.invoice",
   terms: { one: "invoice", many: "invoice.plural" },
   fields: {
-    ...DOCUMENT_FIELDS,
+    ...omit(documentFields(), "account"),
     contact: {
       kind: "ref",
       label: { term: "customer" },

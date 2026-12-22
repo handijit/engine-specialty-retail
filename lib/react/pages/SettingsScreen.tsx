@@ -7,87 +7,46 @@ import {
   LicenseSettingsSection,
   SampleSettings,
   useCompanySettings,
+  useEngine,
   useMessageTextSettings,
 } from "@handijitcom/app-kit/program-react";
 import { SettingsPage, useNavigation } from "@handijitcom/app-kit/react";
+import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 import { MESSAGE_TEXTS } from "@handijitcom/engine-specialty-retail";
 import type { FC } from "react";
 
-import type { Route, SettingsSection } from "../routes";
+import type { Route } from "../routes";
 import { useDeviceSettings } from "./device-settings";
-import {
-  GroupSettings,
-  MarginSettings,
-  PriceRuleSettings,
-  QuickKeySettings,
-  ScaleLabelSettings,
-  useLabelSettings,
-  useLimitSettings,
-  WarehouseSettings,
-} from "./list-settings";
 
 type SettingsScreenProps = {
   readonly bridge: ProgramBridge;
-  readonly section?: SettingsSection;
+  readonly section?: SettingsSectionId;
 };
 
-/** Ayarlar (TASARIM section 3): app-kit's sections, the engine's own above Yedekleme. */
+/**
+ * Ayarlar: the program itself and nothing of the shop (TASARIM section 2). A small list and a rule
+ * stand on the page they are about.
+ */
 const SettingsScreen: FC<SettingsScreenProps> = ({
   bridge,
   section = "company",
 }) => {
   const navigation = useNavigation<Route>();
+  const { has } = useEngine();
   const company = useCompanySettings();
   const devices = useDeviceSettings();
-  const labels = useLabelSettings();
-  const limits = useLimitSettings();
-  const messages = useMessageTextSettings({ texts: MESSAGE_TEXTS });
+  const texts = MESSAGE_TEXTS.filter(({ module }) => has(module));
+  const messages = useMessageTextSettings({ texts });
   return (
-    <SettingsPage<SettingsSection>
+    <SettingsPage
       sections={[
-        { id: "company", label: "Firma", ...company },
-        { id: "groups", label: "Ürün grupları", content: <GroupSettings /> },
-        {
-          id: "price-rules",
-          label: "Fiyat kuralları",
-          description:
-            "Resmî fiyatla satılan ya da elle fiyatı sınırlanan ürünler.",
-          content: <PriceRuleSettings />,
-        },
-        {
-          id: "margins",
-          label: "Hedef kâr",
-          description:
-            "Satış fiyatı, alış fiyatının üstüne bu oran eklenerek önerilir.",
-          content: <MarginSettings />,
-        },
-        {
-          id: "scale-labels",
-          label: "Tartı etiketi",
-          description: "Terazinin bastığı barkoddan gram ya da tutar okunur.",
-          content: <ScaleLabelSettings />,
-        },
-        {
-          id: "quick-keys",
-          label: "Hızlı tuşlar",
-          content: <QuickKeySettings />,
-        },
-        { id: "warehouses", label: "Depolar", content: <WarehouseSettings /> },
-        { id: "labels", label: "Etiket ölçüleri", ...labels },
-        { id: "devices", label: "Cihazlar", ...devices },
-        { id: "limits", label: "Uyarı ve sınırlar", ...limits },
-        ...(MESSAGE_TEXTS.length === 0
+        { id: "company", ...company },
+        ...(texts.length === 0
           ? []
-          : [
-              {
-                id: "messages" as const,
-                label: "Mesaj metinleri",
-                ...messages,
-              },
-            ]),
+          : [{ id: "messages" as const, ...messages }]),
+        { id: "devices", ...devices },
         {
-          id: "import",
-          label: "İçe ve dışa aktarma",
+          id: "transfer",
           content: (
             <>
               <ImportSettings
@@ -97,17 +56,9 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
             </>
           ),
         },
-        { id: "sample", label: "Örnek veri", content: <SampleSettings /> },
-        {
-          id: "backup",
-          label: "Yedekleme",
-          content: <BackupSettings bridge={bridge} />,
-        },
-        {
-          id: LICENSE_SECTION,
-          label: "Lisans",
-          content: <LicenseSettingsSection />,
-        },
+        { id: "backup", content: <BackupSettings bridge={bridge} /> },
+        { id: "sample", content: <SampleSettings /> },
+        { id: LICENSE_SECTION, content: <LicenseSettingsSection /> },
       ]}
       current={section}
       onSelect={(next) =>

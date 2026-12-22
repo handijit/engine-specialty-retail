@@ -134,7 +134,7 @@ const createRetailDataHost = ({
         ...purchaseModule(world, { labels, purchases, scan }),
         ...expiryModule(world, { goods, labels, prices, purchases }),
         ...replenishModule(world, { purchases }),
-        ...billingModule(world, { sales, till }),
+        ...billingModule(world, { gold, goods, sales, till }),
         ...posModule(world, {
           accounts,
           checkout,

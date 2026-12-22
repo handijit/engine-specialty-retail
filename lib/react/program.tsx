@@ -10,18 +10,31 @@ import {
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
 import { ALL_RECORDS } from "@handijitcom/engine-specialty-retail";
-import type { RetailProgramDefinition } from "@handijitcom/engine-specialty-retail";
+import type {
+  MenuItemId,
+  RetailProgramDefinition,
+} from "@handijitcom/engine-specialty-retail";
 import { useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
 import { DevicesProvider } from "./devices";
 import { HELP } from "./help";
 import { MENU, SETTINGS_ITEM } from "./menu";
+import { AccountPage } from "./pages/AccountPages";
 import { BulkPricesPage } from "./pages/BulkPricesPage";
+import { BuybackPage } from "./pages/BuybackPage";
+import { CampaignPage, CampaignsPage } from "./pages/CampaignPages";
+import { ClaimPage, ClaimsPage } from "./pages/ClaimPages";
+import { CoolersPage } from "./pages/CoolersPage";
 import { CountPage } from "./pages/CountPage";
 import { CountsPage, NewCountPage } from "./pages/CountsPage";
+import { InstitutionPage, InstitutionsPage } from "./pages/InstitutionPages";
+import { InvoicePage } from "./pages/InvoicePages";
+import { JobPage, JobsPage, NewJobPage } from "./pages/JobPages";
 import { NewProductPage } from "./pages/NewProductPage";
 import { OfficialPricesPage } from "./pages/OfficialPricesPage";
+import { PeoplePage, PersonPage } from "./pages/PeoplePages";
+import { PeriodPage, PeriodsPage } from "./pages/PeriodPages";
 import { PricesPage } from "./pages/PricesPage";
 import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
@@ -34,10 +47,14 @@ import {
   ReturnListsPage,
   SupplierReturnPage,
 } from "./pages/ReturnPages";
+import { ReturnPage, SalePage } from "./pages/SalePages";
 import { SettingsScreen } from "./pages/SettingsScreen";
+import { StaffPage } from "./pages/StaffPage";
 import { SupplierPage, SuppliersPage } from "./pages/SupplierPages";
+import { DayEndPage, TillPage } from "./pages/TillPage";
 import { TodayPage } from "./pages/TodayPage";
 import { UnitPage, UnitsPage } from "./pages/UnitPages";
+import { ProgramContext } from "./program-context";
 import type { Route } from "./routes";
 import { GlobalScan, ScannerProvider } from "./scan";
 
@@ -53,6 +70,10 @@ const tabOf = ({ tab }: { readonly tab?: string }): { tab?: string } =>
 
 /** A search result's page, by the kind the engine gives it. */
 const PAGES = {
+  sale: "sale",
+  claim: "claim",
+  job: "job",
+  contact: "person",
   product: "product",
   unit: "unit",
   supplier: "supplier",
@@ -66,21 +87,53 @@ const routeOf = ({ id, kind }: SearchHit): Route | null =>
     ? { view: PAGES[kind as keyof typeof PAGES], id: String(id) }
     : null;
 
+/** The sidebar in the program's words; a page with no item of its own is under its nearest. */
+const itemsOf = ({ menu, term }: RetailProgramDefinition) => {
+  const homeless = (id: MenuItemId, home: MenuItemId) =>
+    menu.includes(id)
+      ? []
+      : [
+          {
+            home,
+            views: [MENU[id].route.view, ...(MENU[id].matches ?? [])],
+          },
+        ];
+  const moved = [
+    ...homeless("products", "units"),
+    ...homeless("receiving", "units"),
+    ...homeless("replenish", "receiving"),
+  ];
+  return menu.map((id) => {
+    const { icon, matches = [], route, term: word } = MENU[id];
+    return {
+      id,
+      label: term(word),
+      icon,
+      route,
+      matches: [
+        ...matches,
+        ...moved.flatMap(({ home, views }) => (home === id ? views : [])),
+      ],
+    };
+  });
+};
+
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const RetailProgram: FC<RetailProgramProps> = ({ program, bridge }) => {
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
   // An import may be taken back from its message while another screen is open: that screen is
   // then drawn again and reads what is left.
   const [imports, setImports] = useState(0);
-  const items = useMemo(
-    () => program.menu.map((id) => ({ id, ...MENU[id] })),
-    [program]
-  );
+  const items = useMemo(() => itemsOf(program), [program]);
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
     [items]
   );
   const kindLabels = {
+    sale: program.term("sale"),
+    claim: program.term("claim"),
+    job: program.term("job"),
+    contact: program.term("contact"),
     product: program.term("product"),
     unit: program.term("unit"),
     supplier: program.term("supplier"),
@@ -93,6 +146,61 @@ const RetailProgram: FC<RetailProgramProps> = ({ program, bridge }) => {
     switch (route.view) {
       case "today":
         return <TodayPage key={imports} />;
+      case "till":
+        return (
+          <TillPage
+            {...tabOf(route)}
+            {...(route.exchange === undefined
+              ? {}
+              : { exchange: route.exchange })}
+          />
+        );
+      case "sale":
+        return <SalePage key={route.id} id={route.id} />;
+      case "return":
+        return (
+          <ReturnPage
+            {...(route.sale === undefined ? {} : { sale: route.sale })}
+          />
+        );
+      case "invoice":
+        return <InvoicePage key={route.id} id={route.id} />;
+      case "day-end":
+        return <DayEndPage />;
+      case "account":
+        return <AccountPage key={route.id} id={route.id} />;
+      case "buyback":
+        return <BuybackPage />;
+      case "people":
+        return <PeoplePage key={imports} {...tabOf(route)} />;
+      case "person":
+        return <PersonPage key={route.id} id={route.id} {...tabOf(route)} />;
+      case "campaigns":
+        return <CampaignsPage {...tabOf(route)} />;
+      case "campaign":
+        return <CampaignPage key={route.id} id={route.id} />;
+      case "staff":
+        return <StaffPage {...tabOf(route)} />;
+      case "jobs":
+        return <JobsPage {...tabOf(route)} />;
+      case "new-job":
+        return <NewJobPage />;
+      case "job":
+        return <JobPage key={route.id} id={route.id} />;
+      case "claims":
+        return <ClaimsPage {...tabOf(route)} />;
+      case "claim":
+        return <ClaimPage key={route.id} id={route.id} />;
+      case "periods":
+        return <PeriodsPage {...tabOf(route)} />;
+      case "period":
+        return <PeriodPage key={route.id} id={route.id} />;
+      case "institutions":
+        return <InstitutionsPage />;
+      case "institution":
+        return <InstitutionPage key={route.id} id={route.id} />;
+      case "coolers":
+        return <CoolersPage {...tabOf(route)} />;
       case "products":
         return <ProductsPage key={imports} {...tabOf(route)} />;
       case "product":
@@ -145,7 +253,7 @@ const RetailProgram: FC<RetailProgramProps> = ({ program, bridge }) => {
       case "unit":
         return <UnitPage key={route.id} id={route.id} />;
       case "prices":
-        return <PricesPage />;
+        return <PricesPage {...tabOf(route)} />;
       case "reports":
         return <ReportsScreen />;
       case "report":
@@ -194,12 +302,14 @@ const RetailProgram: FC<RetailProgramProps> = ({ program, bridge }) => {
           terms={program.lookup}
           records={ALL_RECORDS}
         >
-          <DevicesProvider bridge={bridge}>
-            <ScannerProvider>
-              <GlobalScan />
-              {screenOf(route)}
-            </ScannerProvider>
-          </DevicesProvider>
+          <ProgramContext.Provider value={program}>
+            <DevicesProvider bridge={bridge}>
+              <ScannerProvider>
+                <GlobalScan />
+                {screenOf(route)}
+              </ScannerProvider>
+            </DevicesProvider>
+          </ProgramContext.Provider>
         </EngineProvider>
       )}
     </ProgramFrame>

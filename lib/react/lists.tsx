@@ -2,58 +2,58 @@ import {
   RecordListSettings,
   useEngine,
   useLoad,
-  useSettingsForm,
 } from "@handijitcom/app-kit/program-react";
-import { WholeNumberInput } from "@handijitcom/app-kit/react";
 import {
-  LABEL_SIZES,
   MARGIN_ROUNDINGS,
+  CARATS,
+  ID_OPERATIONS,
   PRICE_RULE_KINDS,
-  SETTING,
+  RESTRICTION_KINDS,
   WAREHOUSE_KINDS,
 } from "@handijitcom/engine-specialty-retail";
 import {
   Chip,
-  Field,
   FormGrid,
   FormGridItem,
+  formatDate,
   formatMoney,
   formatNumber,
   formatPercent,
-  MoneyInput,
-  Select,
 } from "@handijitcom/ui";
 import type { ComponentProps, ReactElement } from "react";
 import { X } from "react-bootstrap-icons";
 
-import { GroupField } from "../groups-field";
-import { labelOf, ProductPicker } from "../kit";
-import type { Page } from "../kit";
+import { GroupField } from "./groups-field";
+import { labelOf, ProductPicker } from "./kit";
+import type { Page } from "./kit";
 
-type Saved = {
-  readonly content: ReactElement;
-  readonly onSave: () => Promise<void>;
-  readonly isDirty: boolean;
-  readonly isSaving: boolean;
-};
+// The small lists of the pages' tabs (TASARIM section 2): each row changed in a dialog.
 
-const GroupSettings = (): ReactElement => (
+const GroupList = (): ReactElement => (
   <RecordListSettings<{
     readonly id: string;
     readonly name: string;
+    readonly vat_rate: number | null;
     readonly product_count: number;
   }>
     record="product_group"
     label="Ürün grupları"
     addLabel="Ürün grubu ekle"
     emptyMessage="Henüz ürün grubu yok."
-    fields={["name", "parent"]}
+    fields={["name", "parent", "vat_rate"]}
     columns={[
       {
         key: "name",
         label: "Grup",
         isAlwaysVisible: true,
         render: ({ name }) => name,
+      },
+      {
+        key: "vat",
+        label: "KDV",
+        isNumeric: true,
+        render: ({ vat_rate }) =>
+          vat_rate === null ? "–" : formatPercent(vat_rate / 100),
       },
       {
         key: "count",
@@ -65,7 +65,7 @@ const GroupSettings = (): ReactElement => (
   />
 );
 
-const ScaleLabelSettings = (): ReactElement => (
+const ScaleLabelList = (): ReactElement => (
   <RecordListSettings<{
     readonly id: string;
     readonly name: string;
@@ -193,7 +193,7 @@ const RULE_FIELDS: Renderers = {
   ),
 };
 
-const PriceRuleSettings = (): ReactElement => (
+const PriceRuleList = (): ReactElement => (
   <RecordListSettings<{
     readonly id: string;
     readonly name: string;
@@ -244,7 +244,7 @@ const PriceRuleSettings = (): ReactElement => (
   />
 );
 
-const MarginSettings = (): ReactElement => (
+const MarginList = (): ReactElement => (
   <RecordListSettings<{
     readonly id: string;
     readonly group_name: string;
@@ -278,7 +278,7 @@ const MarginSettings = (): ReactElement => (
   />
 );
 
-const QuickKeySettings = (): ReactElement => (
+const QuickKeyList = (): ReactElement => (
   <RecordListSettings<{
     readonly id: string;
     readonly page: number;
@@ -312,7 +312,7 @@ const QuickKeySettings = (): ReactElement => (
   />
 );
 
-const WarehouseSettings = (): ReactElement => (
+const WarehouseList = (): ReactElement => (
   <RecordListSettings<{
     readonly id: string;
     readonly name: string;
@@ -345,130 +345,136 @@ const WarehouseSettings = (): ReactElement => (
   />
 );
 
-const SIZE_FIELDS = [
-  { key: SETTING.shelfLabel, label: "Raf etiketi" },
-  { key: SETTING.discountLabel, label: "İndirim etiketi" },
-  { key: SETTING.unitLabel, label: "Takı etiketi" },
-] as const;
+const RestrictionList = (): ReactElement => (
+  <RecordListSettings<{
+    readonly id: string;
+    readonly name: string;
+    readonly kind: string;
+    readonly message: string;
+    readonly active: boolean;
+  }>
+    record="restriction"
+    label="Satış kısıtları"
+    addLabel="Satış kısıtı ekle"
+    emptyMessage="Kısıt yoksa her ürün her saatte satılır."
+    columns={[
+      {
+        key: "name",
+        label: "Ad",
+        isAlwaysVisible: true,
+        render: ({ name }) => name,
+      },
+      {
+        key: "kind",
+        label: "Tür",
+        render: ({ kind }) => labelOf(RESTRICTION_KINDS, kind),
+      },
+      {
+        key: "message",
+        label: "Kasada görünen uyarı",
+        render: ({ message }) => message,
+      },
+      {
+        key: "active",
+        label: "Kullanımda",
+        render: ({ active }) => (active ? "Evet" : "Hayır"),
+      },
+    ]}
+  />
+);
 
-/** Etiket ölçüleri: the size of the roll in the printer, by the label's kind. */
-const useLabelSettings = (): Saved => {
-  const settings = useSettingsForm<Readonly<Record<string, string>>>({
-    keys: SIZE_FIELDS.map(({ key }) => key),
-    read: (values) => values as Readonly<Record<string, string>>,
-    write: (form) => form,
-    savedText: "Etiket ölçüleri kaydedildi.",
-  });
-  const { form, setForm } = settings;
-  return {
-    isDirty: settings.isDirty,
-    isSaving: settings.isSaving,
-    onSave: settings.save,
-    content: (
-      <FormGrid>
-        {SIZE_FIELDS.map(({ key, label }) => (
-          <FormGridItem key={key} span={4}>
-            <Field label={label}>
-              {(props) => (
-                <Select
-                  {...props}
-                  label={label}
-                  value={form?.[key] ?? null}
-                  onChange={(size) => setForm({ ...form, [key]: size })}
-                  options={(LABEL_SIZES[key] as readonly string[]).map(
-                    (size) => ({
-                      value: size,
-                      label: `${size.replace("x", " x ")} mm`,
-                    })
-                  )}
-                />
-              )}
-            </Field>
-          </FormGridItem>
-        ))}
-      </FormGrid>
-    ),
-  };
-};
+/** İşçilik tablosu: the milyem over the carat's own, by group and carat. */
+const LabourList = (): ReactElement => (
+  <RecordListSettings<{
+    readonly id: string;
+    readonly group_name: string | null;
+    readonly carat: string;
+    readonly sell: number;
+    readonly least: number;
+  }>
+    record="labour"
+    label="İşçilik tablosu"
+    addLabel="İşçilik ekle"
+    emptyMessage="Henüz işçilik yok. Takının fiyatı has fiyatı ve bu tablodan hesaplanır."
+    fields={["group", "carat", "sell", "least"]}
+    columns={[
+      {
+        key: "group",
+        label: "Grup",
+        isAlwaysVisible: true,
+        render: ({ group_name }) => group_name ?? "Bütün gruplar",
+      },
+      {
+        key: "carat",
+        label: "Ayar",
+        isAlwaysVisible: true,
+        render: ({ carat }) => labelOf(CARATS, carat),
+      },
+      {
+        key: "sell",
+        label: "Satış milyemi",
+        isNumeric: true,
+        isAlwaysVisible: true,
+        render: ({ sell }) => formatNumber(sell),
+      },
+      {
+        key: "least",
+        label: "En düşük milyem",
+        isNumeric: true,
+        render: ({ least }) => (least === 0 ? "–" : formatNumber(least)),
+      },
+    ]}
+  />
+);
 
-type Limits = { readonly days: string; readonly difference: number | null };
-
-/** Sınırlar: how far ahead an expiry is watched, and when a count's difference needs a reason. */
-const useLimitSettings = (): Saved => {
-  const settings = useSettingsForm<Limits>({
-    keys: [SETTING.expiryDays, SETTING.countLimit],
-    read: (values) => ({
-      days: String(values[SETTING.expiryDays]),
-      difference: values[SETTING.countLimit] as number,
-    }),
-    write: ({ days, difference }) => ({
-      [SETTING.expiryDays]: Number(days),
-      [SETTING.countLimit]: difference,
-    }),
-    check: ({ days, difference }): Record<string, string> => ({
-      ...(Number(days) >= 1 && Number(days) <= 3_650
-        ? {}
-        : { days: "1 ile 3650 arasında bir gün sayısı yazın." }),
-      ...(difference === null ? { difference: "Tutarı yazın." } : {}),
-    }),
-    savedText: "Sınırlar kaydedildi.",
-  });
-  const { errors, form, setForm } = settings;
-  return {
-    isDirty: settings.isDirty,
-    isSaving: settings.isSaving,
-    onSave: settings.save,
-    content: (
-      <FormGrid>
-        <FormGridItem span={6}>
-          <Field
-            label="Son tarih uyarısı"
-            hint="Son tarihine bu kadar gün kalan ürünler listelenir."
-            error={errors["days"]}
-          >
-            {(props) => (
-              <WholeNumberInput
-                {...props}
-                unit="gün"
-                value={form?.days ?? ""}
-                onChange={(days) => {
-                  if (form !== null) setForm({ ...form, days });
-                }}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-        <FormGridItem span={6}>
-          <Field
-            label="Gerekçesiz sayım farkı"
-            hint="Sayımın farkı bu tutarı geçince nedeni sorulur."
-            error={errors["difference"]}
-          >
-            {(props) => (
-              <MoneyInput
-                {...props}
-                minorDigits={2}
-                currency="TL"
-                value={form?.difference ?? null}
-                onChange={(difference) => {
-                  if (form !== null) setForm({ ...form, difference });
-                }}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-      </FormGrid>
-    ),
-  };
-};
+const IdRuleList = (): ReactElement => (
+  <RecordListSettings<{
+    readonly id: string;
+    readonly valid_from: string;
+    readonly operation: string;
+    readonly threshold: number;
+    readonly source_note: string;
+  }>
+    record="id_rule"
+    label="Kimlik kuralları"
+    addLabel="Kimlik kuralı ekle"
+    emptyMessage="Kural yoksa hiçbir işlemde kimlik sorulmaz."
+    columns={[
+      {
+        key: "from",
+        label: "Başlangıç",
+        isAlwaysVisible: true,
+        render: ({ valid_from }) => formatDate(valid_from),
+      },
+      {
+        key: "operation",
+        label: "İşlem",
+        render: ({ operation }) => labelOf(ID_OPERATIONS, operation),
+      },
+      {
+        key: "threshold",
+        label: "Eşik tutar",
+        isMoney: true,
+        isAlwaysVisible: true,
+        render: ({ threshold }) => formatMoney(threshold),
+      },
+      {
+        key: "source",
+        label: "Dayanak",
+        render: ({ source_note }) => source_note,
+      },
+    ]}
+  />
+);
 
 export {
-  GroupSettings,
-  MarginSettings,
-  PriceRuleSettings,
-  QuickKeySettings,
-  ScaleLabelSettings,
-  useLabelSettings,
-  useLimitSettings,
-  WarehouseSettings,
+  GroupList,
+  IdRuleList,
+  LabourList,
+  MarginList,
+  PriceRuleList,
+  QuickKeyList,
+  RestrictionList,
+  ScaleLabelList,
+  WarehouseList,
 };

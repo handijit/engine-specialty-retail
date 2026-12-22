@@ -1,5 +1,6 @@
 // What every host test does: go to a menu item or a settings section, answer the file dialogs.
-import type { ElectronApplication, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
+import type { ElectronApplication, Locator, Page } from "@playwright/test";
 
 /** Answers the system's file dialogs, which no test can click. */
 export const answerDialogs = (
@@ -51,3 +52,9 @@ export const scan = (app: ElectronApplication, code: string): Promise<void> =>
     },
     [...code, "Enter"]
   );
+
+/** The field has the focus, also while another window of the computer is in front. */
+export const isFocused = (field: Locator): Promise<void> =>
+  expect
+    .poll(() => field.evaluate((node) => node === document.activeElement))
+    .toBe(true);

@@ -13,7 +13,11 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
+  CARATS,
+  COIN_PRICES,
+  GOLD_KINDS,
   MOVEMENT_KINDS,
+  PRODUCT_FLAGS,
   TRACKING_OPTIONS,
 } from "@handijitcom/engine-specialty-retail";
 import {
@@ -32,6 +36,8 @@ import { useState } from "react";
 import { usePrintLabels } from "../devices";
 import { Fact, labelOf, ONE, price, quantity, useRun } from "../kit";
 import type { Page } from "../kit";
+import { useProductFields } from "../product-fields";
+import { useProgram } from "../program-context";
 import type { Route } from "../routes";
 import {
   BarcodeDialog,
@@ -56,8 +62,15 @@ type Product = {
   readonly origin: string | null;
   readonly scale_plu: number | null;
   readonly net_weight: number | null;
+  readonly gold: string | null;
+  readonly carat: string | null;
+  readonly fineness: number | null;
+  readonly price_key: string | null;
   readonly alcohol: boolean;
   readonly tobacco: boolean;
+  readonly medicine: boolean;
+  readonly controlled: boolean;
+  readonly cold_chain: boolean;
   readonly critical: number | null;
   readonly order_multiple: number | null;
   readonly shelf: string | null;
@@ -86,7 +99,7 @@ type Movement = {
   readonly serialNo: string | null;
   readonly note: string | null;
   readonly document: {
-    readonly view: "receiving" | "count" | "return-list" | null;
+    readonly view: "receiving" | "count" | "return-list" | "sale" | null;
     readonly id: string;
     readonly label: string;
   } | null;
@@ -112,35 +125,12 @@ type Equivalent = {
 };
 type Warehouse = { readonly id: string; readonly name: string };
 
-/** The card's own fields, by the section that shows them and its dialog. */
+/** The product's cards, each edited in a dialog of its own. */
 const SECTIONS = {
-  card: {
-    title: "Ürün bilgileri",
-    fields: [
-      "name",
-      "code",
-      "group",
-      "brand",
-      "vat_rate",
-      "sale_price",
-      "purchase_price",
-    ],
-  },
-  stock: {
-    title: "Stok ayarları",
-    fields: ["shelf", "critical", "order_multiple"],
-  },
-  label: {
-    title: "Etiket ve satış",
-    fields: [
-      "origin",
-      "net_weight",
-      "scale_plu",
-      "equivalent_group",
-      "alcohol",
-      "tobacco",
-    ],
-  },
+  card: "Ürün bilgileri",
+  gold: "Altın",
+  stock: "Stok ayarları",
+  label: "Etiket ve satış",
 } as const;
 type Section = keyof typeof SECTIONS;
 
@@ -165,7 +155,12 @@ const EditButton = ({
 }: {
   readonly onClick: () => void;
 }): ReactElement => (
-  <WriteButton size={UISize.SMALL} variant={UIVariant.GHOST} onClick={onClick}>
+  <WriteButton
+    type="button"
+    size={UISize.SMALL}
+    variant={UIVariant.GHOST}
+    onClick={onClick}
+  >
     Düzenle
   </WriteButton>
 );
@@ -295,8 +290,10 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
 }) => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
-  const { call } = useEngine();
+  const { call, term } = useEngine();
   const { run } = useRun();
+  const { flags, isLoose, menu } = useProgram();
+  const fields = useProductFields();
   const print = usePrintLabels();
   const [current, setCurrent] = useState(tab);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -330,14 +327,17 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     close();
     load.reload();
   };
+  const list: Route = menu.includes("products")
+    ? { view: "products" }
+    : { view: "units", tab: "products" };
   const back = {
-    label: "Ürünler",
-    onClick: () => navigation.navigate({ view: "products" }),
+    label: term(list.view === "units" ? "unitsMenu" : "productsMenu"),
+    onClick: () => navigation.navigate(list),
   };
   if (data === null)
     return (
       <RecordPage
-        title="Ürün"
+        title={term("product")}
         back={back}
         isLoading={load.isLoading}
         error={load.error}
@@ -483,7 +483,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             content: (
               <>
                 <ContentCard
-                  title={SECTIONS.card.title}
+                  title={SECTIONS.card}
                   actions={<EditButton onClick={() => setDialog("card")} />}
                 >
                   <FormGrid>
@@ -511,6 +511,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   title="Barkodlar"
                   toolbar={
                     <WriteButton
+                      type="button"
                       size={UISize.SMALL}
                       variant={UIVariant.GHOST}
                       onClick={() => setDialog("barcode")}
@@ -546,6 +547,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                         align: "end",
                         render: ({ code }) => (
                           <WriteButton
+                            type="button"
                             size={UISize.SMALL}
                             variant={UIVariant.GHOST}
                             aria-label={`Barkodu sil: ${code}`}
@@ -558,43 +560,89 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                     ]}
                   />
                 </TableCard>
-                <ContentCard
-                  title={SECTIONS.label.title}
-                  actions={<EditButton onClick={() => setDialog("label")} />}
-                >
-                  <FormGrid>
-                    <Fact label="Menşe" value={product.origin} />
-                    <Fact
-                      label="Net ağırlık"
-                      value={
-                        product.net_weight === null
-                          ? null
-                          : `${String(product.net_weight)} g`
-                      }
-                    />
-                    <Fact
-                      label="Terazi kodu (PLU)"
-                      value={
-                        product.scale_plu === null
-                          ? null
-                          : String(product.scale_plu)
-                      }
-                    />
-                    <Fact
-                      label="Satış kısıtı"
-                      value={
-                        [
-                          ...(product.alcohol ? ["Alkol"] : []),
-                          ...(product.tobacco ? ["Tütün"] : []),
-                        ].join(", ") || "Yok"
-                      }
-                    />
-                    <Fact
-                      label="Eşdeğer grubu"
-                      value={product.equivalent_group}
-                    />
-                  </FormGrid>
-                </ContentCard>
+                {fields.gold.length === 0 ? null : (
+                  <ContentCard
+                    title={SECTIONS.gold}
+                    actions={<EditButton onClick={() => setDialog("gold")} />}
+                  >
+                    <FormGrid>
+                      <Fact
+                        label="Altın türü"
+                        value={labelOf(GOLD_KINDS, product.gold)}
+                      />
+                      {product.gold === "coin" ? (
+                        <Fact
+                          label="Günün fiyatı"
+                          value={labelOf(COIN_PRICES, product.price_key)}
+                        />
+                      ) : (
+                        <>
+                          <Fact
+                            label="Ayar"
+                            value={labelOf(CARATS, product.carat)}
+                          />
+                          <Fact
+                            label="Milyem"
+                            value={
+                              product.fineness === null
+                                ? null
+                                : String(product.fineness)
+                            }
+                          />
+                        </>
+                      )}
+                    </FormGrid>
+                  </ContentCard>
+                )}
+                {fields.label.length === 0 ? null : (
+                  <ContentCard
+                    title={SECTIONS.label}
+                    actions={<EditButton onClick={() => setDialog("label")} />}
+                  >
+                    <FormGrid>
+                      {isLoose ? (
+                        <>
+                          <Fact label="Menşe" value={product.origin} />
+                          <Fact
+                            label="Net ağırlık"
+                            value={
+                              product.net_weight === null
+                                ? null
+                                : `${String(product.net_weight)} g`
+                            }
+                          />
+                          <Fact
+                            label="Terazi kodu (PLU)"
+                            value={
+                              product.scale_plu === null
+                                ? null
+                                : String(product.scale_plu)
+                            }
+                          />
+                        </>
+                      ) : null}
+                      {flags.length === 0 ? null : (
+                        <Fact
+                          label="Özellikler"
+                          value={
+                            PRODUCT_FLAGS.filter(
+                              ({ value }) =>
+                                flags.includes(value) && product[value]
+                            )
+                              .map(({ label }) => label)
+                              .join(", ") || "Yok"
+                          }
+                        />
+                      )}
+                      {fields.label.includes("equivalent_group") ? (
+                        <Fact
+                          label="Eşdeğer grubu"
+                          value={product.equivalent_group}
+                        />
+                      ) : null}
+                    </FormGrid>
+                  </ContentCard>
+                )}
                 {equivalents.length === 0 ? null : (
                   <TableCard title="Eşdeğer ürünler">
                     <DataTable<Equivalent>
@@ -639,7 +687,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             content: (
               <>
                 <ContentCard
-                  title={SECTIONS.stock.title}
+                  title={SECTIONS.stock}
                   actions={<EditButton onClick={() => setDialog("stock")} />}
                 >
                   <FormGrid>
@@ -760,11 +808,11 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           },
         ]}
       />
-      {dialog === "card" || dialog === "stock" || dialog === "label" ? (
+      {dialog !== null && dialog in SECTIONS ? (
         <ProgramRecordDialog
           record="product"
-          title={SECTIONS[dialog].title}
-          fields={SECTIONS[dialog].fields}
+          title={SECTIONS[dialog as Section]}
+          fields={fields[dialog as Section]}
           row={product}
           onClose={close}
           onSaved={changed}
@@ -816,7 +864,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             { done: "Ürün silindi." }
           );
           close();
-          if (gone !== undefined) navigation.replace({ view: "products" });
+          if (gone !== undefined) navigation.replace(list);
         }}
       />
     </>

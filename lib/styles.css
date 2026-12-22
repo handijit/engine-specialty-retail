@@ -5,12 +5,15 @@
 @import "@handijitcom/app-kit/program.css";
 @import "@handijitcom/ui/calendar.css";
 @import "@handijitcom/report/styles.css";
+@import "@handijitcom/domain-attachment/styles.css";
+@import "@handijitcom/domain-commercial-document/styles.css";
+@import "@handijitcom/domain-treasury/styles.css";
 
 /* A few controls beside each other that go to the next line when they do not fit. */
 .retail-chosen__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--gap-sm);
+  gap: var(--hd-space-2);
   align-items: center;
 }
 
@@ -19,7 +22,7 @@
   display: flex;
   flex: 1 1 auto;
   flex-wrap: wrap;
-  gap: var(--gap-md);
+  gap: var(--hd-space-4);
   align-items: center;
   justify-content: space-between;
 }
@@ -27,6 +30,56 @@
 /* The scan box and what the last code was, under each other. */
 .retail-scan {
   display: grid;
-  gap: var(--gap-sm);
+  gap: var(--hd-space-2);
   max-width: 560px;
+}
+
+/* The till: the sale and its keys under each other. */
+.retail-register,
+.retail-person {
+  display: grid;
+  gap: var(--hd-space-4);
+}
+
+.retail-person {
+  gap: var(--hd-space-2);
+  justify-items: start;
+}
+
+.retail-person > :first-child {
+  width: 100%;
+}
+
+/* Hızlı ürünler: keys of one size, as many beside each other as fit. */
+.retail-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--hd-space-2);
+}
+
+/* The sales that wait, one under the other. */
+.retail-held {
+  display: grid;
+  gap: var(--hd-space-4);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.retail-held__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hd-space-2) var(--hd-space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.retail-held__row > :first-child {
+  display: grid;
+}
+
+/* A quieter sentence beside what it is about. */
+.retail-note {
+  margin: 0;
+  color: var(--hd-text-2);
 }

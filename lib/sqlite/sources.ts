@@ -4,6 +4,8 @@ import type { Reader } from "./kit";
 
 /** A purchase document's own movements: goods received or sent back. */
 const DOCUMENT_SOURCE = "commercialdocument.document";
+/** A stock movement written by hand; what it paid of a debt carries it too. */
+const HAND_SOURCE = "retail.movement";
 /** The stock movements of an approved count carry it as their source. */
 const COUNT_SOURCE = "retail.count";
 
@@ -61,6 +63,7 @@ export {
   CONTACT,
   COUNT_SOURCE,
   DOCUMENT_SOURCE,
+  HAND_SOURCE,
   movementDocuments,
   PERIOD_SOURCE,
   SALE_SOURCE,

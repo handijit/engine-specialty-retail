@@ -4,6 +4,7 @@ import {
   NOTICE,
   OUTPUT,
   PATIENT_REPORT,
+  omit,
 } from "@handijitcom/engine-specialty-retail";
 import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
 import type { AccountId } from "@handijitcom/domain-party";
@@ -401,37 +402,40 @@ const claimsModule = (
   };
 
   // --- Rapor ------------------------------------------------------------------------------
-  const { restore: _restore, ...reportRecord } = tableRecord(data, {
-    table: RETAIL_TABLE.patient_report,
-    joins: "JOIN party_contact p ON p.id = t.patient_contact_id",
-    select:
-      () => `t.patient_contact_id AS patient, p.name AS patient_name, t.report_no,
+  const reportRecord = omit(
+    tableRecord(data, {
+      table: RETAIL_TABLE.patient_report,
+      joins: "JOIN party_contact p ON p.id = t.patient_contact_id",
+      select:
+        () => `t.patient_contact_id AS patient, p.name AS patient_name, t.report_no,
       t.starts_on, t.ends_on, NULLIF(t.diagnosis, '') AS diagnosis, NULLIF(t.substances, '') AS substances,
       NULLIF(t.note, '') AS note, CAST(julianday(t.ends_on) - julianday('${clock.today()}') AS INTEGER) AS days_left`,
-    search: "(t.search || ' ' || p.search)",
-    name: "t.report_no",
-    sorts: { ends_on: "t.ends_on" },
-    filters: {
-      patient: (value) => inClause("t.patient_contact_id", value),
-      ends: (value) => rangeClause("t.ends_on", value),
-    },
-    write: ({ value }) => {
-      const starts = (value("starts_on") ?? null) as string | null;
-      if (starts !== null && starts > (value("ends_on") as string))
-        refuse("INVALID", "Bitiş, başlangıçtan önce olamaz.", {
-          field: "ends_on",
-        });
-      return {
-        patient_contact_id: value("patient"),
-        report_no: value("report_no"),
-        diagnosis: value("diagnosis") ?? "",
-        substances: value("substances") ?? "",
-        starts_on: starts,
-        ends_on: value("ends_on"),
-        note: value("note") ?? "",
-      };
-    },
-  });
+      search: "(t.search || ' ' || p.search)",
+      name: "t.report_no",
+      sorts: { ends_on: "t.ends_on" },
+      filters: {
+        patient: (value) => inClause("t.patient_contact_id", value),
+        ends: (value) => rangeClause("t.ends_on", value),
+      },
+      write: ({ value }) => {
+        const starts = (value("starts_on") ?? null) as string | null;
+        if (starts !== null && starts > (value("ends_on") as string))
+          refuse("INVALID", "Bitiş, başlangıçtan önce olamaz.", {
+            field: "ends_on",
+          });
+        return {
+          patient_contact_id: value("patient"),
+          report_no: value("report_no"),
+          diagnosis: value("diagnosis") ?? "",
+          substances: value("substances") ?? "",
+          starts_on: starts,
+          ends_on: value("ends_on"),
+          note: value("note") ?? "",
+        };
+      },
+    }),
+    "restore"
+  );
 
   // --- İTS bildirimi ----------------------------------------------------------------------
   const named = (rows: readonly NoticeRow[]): StoredRow[] => {

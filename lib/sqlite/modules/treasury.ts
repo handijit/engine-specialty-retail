@@ -1,5 +1,5 @@
 import { CASH_ACCOUNT } from "@handijitcom/engine-specialty-retail";
-import type { Kurus, Qty4 } from "@handijitcom/decimal";
+import type { Kurus, Qty4, Rate6 } from "@handijitcom/decimal";
 import type {
   CashSession,
   CloseSessionInput,
@@ -40,13 +40,32 @@ const kurus = z
   .int()
   .positive("Tutar sıfırdan büyük olmalı.")
   .max(1e13);
+const rate6 = z.number().int().positive("Kuru yazın.").max(1e13);
 const signed = z.number().int().min(-1e13).max(1e13);
 const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
 
 const Z_LABEL = "Yazarkasa Z raporu";
 
 /** What a page shows of a movement of money. */
-const movementView = (row: MovementListRow) => ({
+type MovementView = Pick<
+  MovementListRow,
+  | "id"
+  | "number"
+  | "kind"
+  | "method"
+  | "amount"
+  | "currency"
+  | "date"
+  | "accountName"
+  | "description"
+  | "undo"
+> & {
+  readonly party: MovementListRow["partyName"];
+  readonly isCollection: boolean;
+  readonly isTakenBack: boolean;
+};
+
+const movementView = (row: MovementListRow): MovementView => ({
   id: row.id,
   number: row.number,
   kind: row.kind,
@@ -54,10 +73,12 @@ const movementView = (row: MovementListRow) => ({
   amount: row.amount,
   currency: row.currency,
   date: row.date,
-  account: row.accountName,
+  accountName: row.accountName,
   party: row.partyName,
   description: row.description,
-  undo: row.undo,
+  /** A sale's money goes back with the sale; what was collected, with its receipt. */
+  undo: row.sourceType === null ? row.undo : null,
+  isCollection: row.partyAccountId !== null,
   isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
 });
 
@@ -330,10 +351,12 @@ const treasuryModule = (
           date: IN.day.optional(),
           kind: z.enum(["expense", "income"]).default("expense"),
           description: reason,
+          rate: rate6.optional(),
         }),
         write: true,
-        run: ({ account, amount, date, description, kind }) =>
+        run: ({ account, amount, date, description, kind, rate }) =>
           treasury.recordMovement({
+            ...(rate === undefined ? {} : { rate: rate as Rate6 }),
             accountId: account as never,
             kind,
             amount: amount as Kurus,
@@ -346,13 +369,33 @@ const treasuryModule = (
           from: IN.id,
           to: IN.id,
           amount: kurus,
+          /** What arrives, when the two accounts differ in currency: dollars changed into lira. */
+          toAmount: kurus.optional(),
+          fromRate: rate6.optional(),
+          toRate: rate6.optional(),
           date: IN.day.optional(),
           description: IN.note,
         }),
         write: true,
-        run: ({ amount, date, description, from, to }) =>
+        run: ({
+          amount,
+          date,
+          description,
+          from,
+          fromRate,
+          to,
+          toAmount,
+          toRate,
+        }) =>
           treasury
             .transfer({
+              ...(toAmount === undefined
+                ? {}
+                : { toAmount: toAmount as Kurus }),
+              ...(fromRate === undefined
+                ? {}
+                : { fromRate: fromRate as Rate6 }),
+              ...(toRate === undefined ? {} : { toRate: toRate as Rate6 }),
               fromAccountId: from as never,
               toAccountId: to as never,
               amount: amount as Kurus,

@@ -26,7 +26,7 @@ import {
   SegmentedControl,
   UIVariant,
 } from "@handijitcom/ui";
-import type { FC } from "react";
+import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
 import {
@@ -36,11 +36,13 @@ import {
   SupplierPicker,
   refusalDetails,
 } from "../kit";
-import type { Page } from "../kit";
+import type { Frame, Page } from "../kit";
+import { useProgram } from "../program-context";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
 import { useSheet } from "../use-sheet";
 import type { Sheet } from "../use-sheet";
+import { Orders } from "./ReplenishPages";
 
 type Receiving = {
   readonly id: string;
@@ -61,11 +63,17 @@ type TabId = keyof typeof TABS;
 const filterOf = (tab: TabId) =>
   tab === "all" ? {} : { status: TABS[tab].status };
 
-/** Mal kabul: the deliveries; drafts first, for they wait to be finished. */
+const DRAFT_ORDERS = { status: ["draft"] } as const;
+
+/**
+ * Mal kabul: the deliveries; drafts first, for they wait to be finished. Where the program has no
+ * Sipariş önerisi of its own the orders are written from here.
+ */
 const ReceivingsPage: FC<{ readonly tab?: string }> = ({ tab }) => {
   const navigation = useNavigation<Route>();
-  const { call } = useEngine();
-  const [search, setSearch] = useState("");
+  const { call, has, term } = useEngine();
+  const { menu } = useProgram();
+  const hasOrders = has("replenish") && !menu.includes("replenish");
   const counts = useLoad(
     () =>
       Promise.all(
@@ -79,43 +87,101 @@ const ReceivingsPage: FC<{ readonly tab?: string }> = ({ tab }) => {
       ).then((pairs) => Object.fromEntries(pairs) as Record<TabId, number>),
     []
   );
+  const orders = useLoad(
+    () =>
+      hasOrders
+        ? call<Page<unknown>>("replenish.order:list", {
+            filters: DRAFT_ORDERS,
+            limit: 1,
+          }).then(({ total }) => total)
+        : Promise.resolve(null),
+    [hasOrders]
+  );
+  const isOrders = hasOrders && (tab === undefined || tab === "orders");
   const current: TabId =
     tab !== undefined && tab in TABS ? (tab as TabId) : "draft";
-  const list = useRows<Receiving>("purchase.receiving", {
-    search,
-    filters: filterOf(current),
-  });
   const start = {
     label: "Mal kabul başlat",
     isWrite: true,
     onClick: () => navigation.navigate({ view: "new-receiving" }),
   };
-  return (
-    <ListPage
-      title="Mal kabul"
-      testId="receivings"
-      primaryAction={start}
-      moreActions={[
-        {
-          id: "return",
-          label: "Tedarikçiye iade",
-          onSelect: () => navigation.navigate({ view: "supplier-return" }),
-        },
-        {
-          id: "suppliers",
-          label: "Tedarikçiler",
-          onSelect: () => navigation.navigate({ view: "suppliers" }),
-        },
-      ]}
-      tabs={{
-        activeId: current,
-        onChange: (id) => navigation.replace({ view: "receivings", tab: id }),
-        items: (Object.keys(TABS) as TabId[]).map((id) => ({
+  const frame: Frame & { readonly primaryAction: typeof start } = {
+    title: term("receivingMenu"),
+    testId: "receivings",
+    primaryAction: start,
+    moreActions: [
+      ...(hasOrders
+        ? [
+            {
+              id: "replenish",
+              label: term("replenishMenu"),
+              onSelect: () => navigation.navigate({ view: "replenish" }),
+            },
+          ]
+        : []),
+      {
+        id: "return",
+        label: "Tedarikçiye iade",
+        onSelect: () => navigation.navigate({ view: "supplier-return" }),
+      },
+      {
+        id: "suppliers",
+        label: term("supplier.plural"),
+        onSelect: () => navigation.navigate({ view: "suppliers" }),
+      },
+    ],
+    tabs: {
+      activeId: isOrders ? "orders" : current,
+      onChange: (id) => navigation.replace({ view: "receivings", tab: id }),
+      items: [
+        ...(hasOrders
+          ? [
+              {
+                id: "orders",
+                label: "Sipariş taslağı",
+                count: orders.data,
+              },
+            ]
+          : []),
+        ...(Object.keys(TABS) as TabId[]).map((id) => ({
           id,
-          label: TABS[id].label,
+          label:
+            hasOrders && id === "draft" ? "Kabul bekleyen" : TABS[id].label,
           count: counts.data?.[id] ?? null,
         })),
-      }}
+      ],
+    },
+  };
+  return isOrders ? (
+    <Orders frame={frame} filters={DRAFT_ORDERS} />
+  ) : (
+    <Deliveries key={current} frame={frame} tab={current} />
+  );
+};
+
+/** The deliveries of one state. */
+const Deliveries = ({
+  frame,
+  tab: current,
+}: {
+  readonly frame: Frame & {
+    readonly primaryAction: {
+      readonly label: string;
+      readonly onClick: () => void;
+    };
+  };
+  readonly tab: TabId;
+}): ReactElement => {
+  const navigation = useNavigation<Route>();
+  const [search, setSearch] = useState("");
+  const list = useRows<Receiving>("purchase.receiving", {
+    search,
+    filters: filterOf(current),
+  });
+  const start = frame.primaryAction;
+  return (
+    <ListPage
+      {...frame}
       search={{
         value: search,
         onChange: setSearch,
@@ -298,6 +364,7 @@ const NewReceivingPage: FC<{
                       title={`${missing.name} kayıtlı değil`}
                       action={
                         <Button
+                          type="button"
                           variant={UIVariant.SECONDARY}
                           isLoading={isBusy}
                           onClick={() => void start(true)}
@@ -374,6 +441,7 @@ const NewReceivingPage: FC<{
                   <>
                     <FormGridItem span={4}>
                       <Button
+                        type="button"
                         variant={UIVariant.SECONDARY}
                         isLoading={isReading}
                         onClick={() =>

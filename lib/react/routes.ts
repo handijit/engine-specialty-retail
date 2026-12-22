@@ -1,26 +1,43 @@
-import type { LICENSE_SECTION } from "@handijitcom/app-kit/program-react";
+import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 
-/** Ayarlar's sections. */
-type SettingsSection =
-  | "company"
-  | "devices"
-  | "groups"
-  | "scale-labels"
-  | "price-rules"
-  | "margins"
-  | "quick-keys"
-  | "warehouses"
-  | "labels"
-  | "limits"
-  | "messages"
-  | "import"
-  | "sample"
-  | "backup"
-  | typeof LICENSE_SECTION;
+type Exchange = {
+  readonly sale: string;
+  readonly lines: readonly {
+    readonly line: string;
+    readonly quantity: number;
+  }[];
+};
 
 /** Every screen of the program: one route per screen, a record's page carries its id. */
 type Route =
   | { readonly view: "today" }
+  | {
+      readonly view: "till";
+      readonly tab?: string;
+      /** What a customer gives back, its worth counted towards the new sale. */
+      readonly exchange?: Exchange;
+    }
+  | { readonly view: "sale"; readonly id: string }
+  | { readonly view: "return"; readonly sale?: string }
+  | { readonly view: "invoice"; readonly id: string }
+  | { readonly view: "day-end" }
+  | { readonly view: "account"; readonly id: string }
+  | { readonly view: "buyback" }
+  | { readonly view: "people"; readonly tab?: string }
+  | { readonly view: "person"; readonly id: string; readonly tab?: string }
+  | { readonly view: "campaigns"; readonly tab?: string }
+  | { readonly view: "campaign"; readonly id: string }
+  | { readonly view: "staff"; readonly tab?: string }
+  | { readonly view: "jobs"; readonly tab?: string }
+  | { readonly view: "new-job" }
+  | { readonly view: "job"; readonly id: string }
+  | { readonly view: "claims"; readonly tab?: string }
+  | { readonly view: "claim"; readonly id: string }
+  | { readonly view: "periods"; readonly tab?: string }
+  | { readonly view: "period"; readonly id: string }
+  | { readonly view: "institutions" }
+  | { readonly view: "institution"; readonly id: string }
+  | { readonly view: "coolers"; readonly tab?: string }
   | { readonly view: "products"; readonly tab?: string }
   | { readonly view: "product"; readonly id: string; readonly tab?: string }
   /** Yeni ürün; a barcode read that is not registered comes with it. */
@@ -44,12 +61,12 @@ type Route =
   | { readonly view: "order"; readonly id: string }
   | { readonly view: "suppliers" }
   | { readonly view: "supplier"; readonly id: string; readonly tab?: string }
-  | { readonly view: "prices" }
+  | { readonly view: "prices"; readonly tab?: string }
   | { readonly view: "units"; readonly tab?: string }
   | { readonly view: "unit"; readonly id: string }
   | { readonly view: "reports" }
   | { readonly view: "report"; readonly id: string }
   | { readonly view: "import" }
-  | { readonly view: "settings"; readonly section?: SettingsSection };
+  | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
-export type { Route, SettingsSection };
+export type { Exchange, Route };

@@ -86,6 +86,12 @@ const posModule = (
       ...line,
       product: world.headOf((line.item as { id: string }).id).productId,
       detail: basis === null ? null : goldText(basis),
+      isMedicine:
+        read.one(
+          `SELECT 1 FROM product_flag f JOIN product_variant v ON v.product_id = f.product_id
+            WHERE v.id = ? AND f.flag = 'medicine' AND f.deleted_at IS NULL`,
+          (line.item as { id: string }).id
+        ) !== undefined,
       gold:
         basis === null
           ? null

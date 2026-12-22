@@ -1,6 +1,7 @@
 import type { ProgramBridge } from "@handijitcom/app-kit";
 import { sayError, useEngine } from "@handijitcom/app-kit/program-react";
 import { SETTING } from "@handijitcom/engine-specialty-retail";
+import type { DeviceSettings } from "@handijitcom/engine-specialty-retail";
 import { toast } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 import { createContext, useContext } from "react";
@@ -26,26 +27,55 @@ const DevicesProvider = ({
   <BridgeContext.Provider value={bridge}>{children}</BridgeContext.Provider>
 );
 
+const useBridge = (): ProgramBridge =>
+  useContext(BridgeContext) as ProgramBridge;
+
 /** Calls a device channel of the main process; a device that did not answer throws its sentence. */
 const useDevices = (): (<T>(
   channel: string,
   input?: unknown
 ) => Promise<T>) => {
-  const bridge = useContext(BridgeContext) as ProgramBridge;
+  const bridge = useBridge();
   return async <T,>(channel: string, input?: unknown) =>
     (await bridge.invoke(channel, input)) as T;
 };
 
 /**
- * Prints labels of the queue: at once on the label printer of Ayarlar › Cihazlar, in the preview
- * when none is chosen. Printed ones leave the queue; a printer that fails puts them back.
+ * Prints label sheets: at once on the label printer of Ayarlar › Cihazlar, in the preview when none
+ * is chosen. Answers whether they went to a printer; one that fails throws its sentence.
  */
+const usePrintSheets = (): ((sheets: readonly Sheet[]) => Promise<boolean>) => {
+  const { call, show } = useEngine();
+  const ask = useDevices();
+  return async (sheets) => {
+    const given = await call<Setting>("core.settings.get", {
+      keys: [SETTING.labelPrinter],
+    });
+    const printer = given[SETTING.labelPrinter]?.value as string;
+    if (printer === "") {
+      for (const sheet of sheets) show(sheet);
+      return false;
+    }
+    for (const { heightMm, html, widthMm } of sheets) {
+      const { error } = await ask<{ error: string | null }>("hardware:print", {
+        html,
+        widthMm,
+        heightMm,
+        printer,
+      });
+      if (error !== null) throw new Error(error);
+    }
+    return true;
+  };
+};
+
+/** Prints labels of the queue. Printed ones leave it; a printer that fails puts them back. */
 const usePrintLabels = (): ((
   ids: readonly string[],
   onChanged: () => void
 ) => Promise<void>) => {
-  const { call, show } = useEngine();
-  const ask = useDevices();
+  const { call } = useEngine();
+  const print = usePrintSheets();
   return async (ids, onChanged) => {
     try {
       const { printed, sheets } = await call<{
@@ -56,27 +86,18 @@ const usePrintLabels = (): ((
         await call("core.undo");
         onChanged();
       };
-      const given = await call<Setting>("core.settings.get", {
-        keys: [SETTING.labelPrinter],
-      });
-      const printer = given[SETTING.labelPrinter]?.value as string;
-      if (printer === "") for (const sheet of sheets) show(sheet);
-      else
-        for (const { heightMm, html, widthMm } of sheets) {
-          const { error } = await ask<{ error: string | null }>(
-            "hardware:print",
-            { html, widthMm, heightMm, printer }
-          );
-          if (error === null) continue;
-          await takeBack();
-          toast.error(error);
-          return;
-        }
+      let isPrinted: boolean;
+      try {
+        isPrinted = await print(sheets);
+      } catch (error) {
+        await takeBack();
+        throw error;
+      }
       onChanged();
       toast.success(
-        printer === ""
-          ? `${String(printed)} etiket hazır.`
-          : `${String(printed)} etiket basıldı.`,
+        isPrinted
+          ? `${String(printed)} etiket basıldı.`
+          : `${String(printed)} etiket hazır.`,
         {
           action: {
             label: "Yeniden sıraya al",
@@ -90,4 +111,34 @@ const usePrintLabels = (): ((
   };
 };
 
-export { DevicesProvider, useDevices, usePrintLabels };
+/** Opens the cash drawer when the receipt printer's address is written; its failure is only said. */
+const useDrawer = (): (() => Promise<void>) => {
+  const { call } = useEngine();
+  const ask = useDevices();
+  return async () => {
+    try {
+      const given = await call<Setting>("core.settings.get", {
+        keys: [SETTING.drawer],
+      });
+      const drawer = given[SETTING.drawer]?.value as DeviceSettings["drawer"];
+      if (drawer.host === "") return;
+      const { error } = await ask<{ error: string | null }>(
+        "hardware:drawer",
+        drawer
+      );
+      if (error !== null) toast.warning(error);
+    } catch (error) {
+      toast.warning(sayError(error));
+    }
+  };
+};
+
+export type { Sheet };
+export {
+  DevicesProvider,
+  useBridge,
+  useDevices,
+  useDrawer,
+  usePrintLabels,
+  usePrintSheets,
+};

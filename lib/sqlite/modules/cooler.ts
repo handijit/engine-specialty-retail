@@ -85,7 +85,7 @@ const coolerModule = (world: RetailWorld): OperationTable => {
         run: ({ cooler, note, staff, value }) => {
           const known =
             coolers().find(({ name }) => name === cooler) ??
-            refuse("NOT_FOUND", "Bu dolap Ayarlar'da yok.", {
+            refuse("NOT_FOUND", "Bu dolap Buzdolapları'nda yok.", {
               field: "cooler",
             });
           const isOut = value < known.min || value > known.max;

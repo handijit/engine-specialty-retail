@@ -28,10 +28,14 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
-import { Fact, listFooter, price, SUPPLIERS, useRun } from "../kit";
+import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
+import { Fact, listFooter, price, useRun } from "../kit";
 import type { Page } from "../kit";
+import { useKinds } from "../people";
+import { useProgram, useSector } from "../program-context";
 import { ReasonDialog } from "../reason-dialog";
 import type { Route } from "../routes";
+import { GoldMovementDialog, SettleAccountDialog } from "../settle";
 import { useRows } from "../use-rows";
 
 type Supplier = {
@@ -46,6 +50,8 @@ type Supplier = {
   readonly tax_number: string | null;
   readonly tax_office: string | null;
   readonly note: string | null;
+  /** Below zero the shop owes them. */
+  readonly balance: number;
 };
 const FIELDS = [
   "name",
@@ -56,26 +62,38 @@ const FIELDS = [
   "city",
   "address",
 ] as const;
-const KIND = { kind: "supplier" } as const;
+/** What stood on the account before the program. */
+const useOpeningFields = (): readonly string[] =>
+  useSector().hasGold
+    ? [
+        "opening_payable",
+        "opening_payable_has_g",
+        "opening_balance",
+        "opening_balance_has_g",
+      ]
+    : ["opening_payable"];
 
 /** Tedarikçiler: who the shop buys from. */
 const SuppliersPage: FC = () => {
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const [isAdding, setAdding] = useState(false);
+  const { suppliers } = useKinds();
+  const opening = useOpeningFields();
+  const { term } = useEngine();
   const list = useRows<Supplier>("party.contact", {
     search,
-    filters: SUPPLIERS,
+    filters: { kind: suppliers },
   });
   const add = {
-    label: "Yeni tedarikçi",
+    label: `Yeni ${term("supplier").toLocaleLowerCase("tr-TR")}`,
     isWrite: true,
     onClick: () => setAdding(true),
   };
   return (
     <>
       <ListPage
-        title="Tedarikçiler"
+        title={term("supplier.plural")}
         testId="suppliers"
         primaryAction={add}
         search={{
@@ -128,15 +146,28 @@ const SuppliersPage: FC = () => {
               label: "İl",
               render: ({ city }) => city ?? "–",
             },
+            {
+              key: "balance",
+              label: "Borcumuz",
+              isMoney: true,
+              isAlwaysVisible: true,
+              render: ({ balance }) =>
+                balance < 0
+                  ? formatMoney(-balance)
+                  : balance > 0
+                    ? `${formatMoney(balance)} alacağımız`
+                    : "–",
+            },
           ]}
         />
       </ListPage>
       {isAdding ? (
         <ProgramRecordDialog
           record="contact"
-          title="Yeni tedarikçi"
-          fields={FIELDS}
-          initial={KIND}
+          title={add.label}
+          size="standard"
+          fields={[...FIELDS, ...opening]}
+          initial={{ kind: suppliers[0] }}
           onClose={() => setAdding(false)}
           onSaved={({ id }) => navigation.navigate({ view: "supplier", id })}
         />
@@ -259,6 +290,7 @@ const TermsTable = ({
             align: "end",
             render: ({ id, product_name, version }) => (
               <WriteButton
+                type="button"
                 size={UISize.SMALL}
                 variant={UIVariant.GHOST}
                 aria-label={`Alış koşulunu sil: ${product_name}`}
@@ -344,10 +376,16 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
 }) => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
-  const { call } = useEngine();
+  const { call, term } = useEngine();
   const { run } = useRun();
+  const { menu } = useProgram();
+  const { hasGold } = useSector();
+  const opening = useOpeningFields();
+  const [round, setRound] = useState(0);
   const [current, setCurrent] = useState(tab);
-  const [dialog, setDialog] = useState<"edit" | "term" | "remove" | null>(null);
+  const [dialog, setDialog] = useState<
+    "edit" | "term" | "remove" | "pay" | "collect" | "gold" | null
+  >(null);
   const [cancelled, setCancelled] = useState<Paper | null>(null);
   const load = useLoad(
     () =>
@@ -359,17 +397,27 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         }),
         call<readonly Paper[]>("purchase.documents", { supplier: id }),
       ]).then(([supplier, terms, papers]) => ({ supplier, terms, papers })),
-    [id]
+    [id, round]
   );
+  const { accounts, balances } = useAccounts(id, round);
+  // A goldsmith's wholesalers are on Cariler with everybody else.
+  const isAmongPeople = hasGold && menu.includes("people");
+  const list: Route = isAmongPeople
+    ? { view: "people", tab: "suppliers" }
+    : { view: "suppliers" };
   const back = {
-    label: "Tedarikçiler",
-    onClick: () => navigation.navigate({ view: "suppliers" }),
+    label: isAmongPeople ? term("peopleMenu") : term("supplier.plural"),
+    onClick: () => navigation.navigate(list),
   };
   const close = (): void => setDialog(null);
+  const changed = (): void => {
+    close();
+    setRound(round + 1);
+  };
   if (load.data === null)
     return (
       <RecordPage
-        title="Tedarikçi"
+        title={term("supplier")}
         back={back}
         isLoading={load.isLoading}
         error={load.error}
@@ -402,7 +450,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             supplier.city,
           ]
             .filter(Boolean)
-            .join(" · ") || "Tedarikçi"
+            .join(" · ") || term("supplier")
         }
         back={back}
         nextStep={{
@@ -412,6 +460,30 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             navigation.navigate({ view: "new-receiving", supplier: id }),
         }}
         secondaryActions={[
+          {
+            id: "pay",
+            label: "Ödeme yap",
+            isWrite: true,
+            onSelect: () => setDialog("pay"),
+          },
+        ]}
+        actions={[
+          ...(hasGold
+            ? [
+                {
+                  id: "gold",
+                  label: "Has hareketi",
+                  isWrite: true,
+                  onSelect: () => setDialog("gold"),
+                },
+                {
+                  id: "collect",
+                  label: "Tahsil et",
+                  isWrite: true,
+                  onSelect: () => setDialog("collect"),
+                },
+              ]
+            : []),
           {
             id: "remove",
             label: "Sil",
@@ -428,34 +500,50 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             label: "Özet",
             frame: "cards",
             content: (
-              <ContentCard
-                title="Tedarikçi bilgileri"
-                actions={
-                  <WriteButton
-                    size={UISize.SMALL}
-                    variant={UIVariant.GHOST}
-                    onClick={() => setDialog("edit")}
-                  >
-                    Düzenle
-                  </WriteButton>
-                }
-              >
-                <FormGrid>
-                  <Fact
-                    label="Telefon"
-                    value={
-                      supplier.phone === null
-                        ? null
-                        : formatPhone(supplier.phone)
-                    }
-                  />
-                  <Fact label="E-posta" value={supplier.email} />
-                  <Fact label="İl" value={supplier.city} />
-                  <Fact label="Vergi no" value={supplier.tax_number} />
-                  <Fact label="Vergi dairesi" value={supplier.tax_office} />
-                  <Fact label="Adres" value={supplier.address} />
-                </FormGrid>
-              </ContentCard>
+              <>
+                <BalanceCard accounts={accounts} />
+                <ContentCard
+                  title="Bilgiler"
+                  actions={
+                    <WriteButton
+                      type="button"
+                      size={UISize.SMALL}
+                      variant={UIVariant.GHOST}
+                      onClick={() => setDialog("edit")}
+                    >
+                      Düzenle
+                    </WriteButton>
+                  }
+                >
+                  <FormGrid>
+                    <Fact
+                      label="Telefon"
+                      value={
+                        supplier.phone === null
+                          ? null
+                          : formatPhone(supplier.phone)
+                      }
+                    />
+                    <Fact label="E-posta" value={supplier.email} />
+                    <Fact label="İl" value={supplier.city} />
+                    <Fact label="Vergi no" value={supplier.tax_number} />
+                    <Fact label="Vergi dairesi" value={supplier.tax_office} />
+                    <Fact label="Adres" value={supplier.address} />
+                  </FormGrid>
+                </ContentCard>
+              </>
+            ),
+          },
+          {
+            id: "account",
+            label: "Hesap dökümü",
+            frame: "cards",
+            content: (
+              <AccountTab
+                contact={id}
+                accounts={accounts}
+                onChanged={changed}
+              />
             ),
           },
           {
@@ -468,6 +556,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                 title="Alış koşulları"
                 toolbar={
                   <WriteButton
+                    type="button"
                     variant={UIVariant.SECONDARY}
                     onClick={() => setDialog("term")}
                   >
@@ -539,6 +628,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                         paper.returnList === null &&
                         paper.status !== "cancelled" ? (
                           <WriteButton
+                            type="button"
                             size={UISize.SMALL}
                             variant={UIVariant.GHOST}
                             aria-label={`İadeyi iptal et: ${paper.number ?? ""}`}
@@ -558,14 +648,28 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
       {dialog === "edit" ? (
         <ProgramRecordDialog
           record="contact"
-          title="Tedarikçi bilgileri"
-          fields={FIELDS}
+          title="Bilgileri düzenle"
+          size="standard"
+          fields={[...FIELDS, ...opening, "note"]}
           row={supplier}
           onClose={close}
-          onSaved={() => {
-            close();
-            load.reload();
-          }}
+          onSaved={changed}
+        />
+      ) : null}
+      {dialog === "pay" || dialog === "collect" ? (
+        <SettleAccountDialog
+          person={supplier}
+          balances={balances}
+          direction={dialog === "pay" ? "out" : "in"}
+          onClose={close}
+          onDone={changed}
+        />
+      ) : null}
+      {dialog === "gold" ? (
+        <GoldMovementDialog
+          person={supplier}
+          onClose={close}
+          onDone={changed}
         />
       ) : null}
       {dialog === "term" ? (
@@ -582,17 +686,17 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         isOpen={dialog === "remove"}
         variant="destructive"
         title={`${supplier.name} silinsin mi?`}
-        description="Belgesi olan tedarikçi silinmez."
-        confirmLabel="Tedarikçiyi sil"
+        description="Belgesi ya da hesabında hareketi olan kayıt silinmez."
+        confirmLabel="Kaydı sil"
         onClose={close}
         onConfirm={async () => {
           const gone = await run(
             "party.contact:remove",
             { id, version: supplier.version },
-            { done: "Tedarikçi silindi." }
+            { done: "Kayıt silindi." }
           );
           close();
-          if (gone !== undefined) navigation.replace({ view: "suppliers" });
+          if (gone !== undefined) navigation.replace(list);
         }}
       />
       {cancelled === null ? null : (

@@ -23,12 +23,16 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
-import type { ComponentProps, FC, ReactElement } from "react";
+import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
 import { usePrintLabels } from "../devices";
 import { labelOf, listFooter, price, quantity, useRun } from "../kit";
+import type { Frame } from "../kit";
+import { GroupList, QuickKeyList, WarehouseList } from "../lists";
+import { useSector } from "../program-context";
 import type { Route } from "../routes";
+import { ProductRules } from "../rules";
 import { ChosenBar, useSelection } from "../selection";
 import { useRows } from "../use-rows";
 import { DiscountDialog, ReturnListDialog } from "./product-dialogs";
@@ -77,13 +81,7 @@ type Today = {
   readonly expiring: number;
 };
 
-type TabId = "all" | "critical" | "labels" | "expiring" | "debts";
-/** What every tab's list shares: the title, the tabs, the search and the ⋯ menu. */
-type Frame = Pick<
-  ComponentProps<typeof ListPage>,
-  "title" | "primaryAction" | "tabs" | "moreActions"
-> & { readonly search: string; readonly setSearch: (text: string) => void };
-type TabProps = { readonly frame: Frame; readonly onChanged: () => void };
+type TabProps = { readonly frame: Frame; readonly onChanged?: () => void };
 
 const CRITICAL = { critical: true } as const;
 const WAITING = { printed: false } as const;
@@ -92,9 +90,10 @@ const NONE = {} as const;
 
 /** Tümü and Kritik stok: the products with their price and what the shop has. */
 const ProductList = ({
-  frame: { search, setSearch, ...frame },
+  frame,
   isCritical,
 }: TabProps & { readonly isCritical: boolean }): ReactElement => {
+  const [search, setSearch] = useState("");
   const navigation = useNavigation<Route>();
   const { call } = useEngine();
   const list = useRows<Product>("catalog.product", {
@@ -206,10 +205,8 @@ const ProductList = ({
 };
 
 /** Etiket bekleyen: the labels to print, printed whole or chosen. */
-const LabelList = ({
-  frame: { search, setSearch, ...frame },
-  onChanged,
-}: TabProps): ReactElement => {
+const LabelList = ({ frame, onChanged }: TabProps): ReactElement => {
+  const [search, setSearch] = useState("");
   const open = useOpen<Route>();
   const print = usePrintLabels();
   const { isBusy, run } = useRun();
@@ -222,7 +219,7 @@ const LabelList = ({
   const changed = (): void => {
     selection.clear();
     list.reload();
-    onChanged();
+    onChanged?.();
   };
   const remove = async (): Promise<void> => {
     await run(
@@ -262,6 +259,7 @@ const LabelList = ({
           selection.chosen.length === 0 ? undefined : (
             <ChosenBar count={selection.chosen.length}>
               <WriteButton
+                type="button"
                 size={UISize.SMALL}
                 variant={UIVariant.SECONDARY}
                 onClick={() =>
@@ -274,6 +272,7 @@ const LabelList = ({
                 Seçilenleri bas
               </WriteButton>
               <WriteButton
+                type="button"
                 size={UISize.SMALL}
                 variant={UIVariant.GHOST}
                 isLoading={isBusy}
@@ -343,10 +342,8 @@ const lifeOf = (
       : { label: `${String(days)} gün kaldı`, tone: "warning" };
 
 /** Miadı yaklaşan: the batches by their last day; reduced, sent back or written off. */
-const ExpiringList = ({
-  frame: { search, setSearch, ...frame },
-  onChanged,
-}: TabProps): ReactElement => {
+const ExpiringList = ({ frame, onChanged }: TabProps): ReactElement => {
+  const [search, setSearch] = useState("");
   const { call } = useEngine();
   const open = useOpen<Route>();
   const navigation = useNavigation<Route>();
@@ -373,7 +370,7 @@ const ExpiringList = ({
     setDialog(null);
     selection.clear();
     list.reload();
-    onChanged();
+    onChanged?.();
   };
   const endDiscount = async (): Promise<void> => {
     await run(
@@ -404,8 +401,7 @@ const ExpiringList = ({
         onClearFilter={() => setSearch("")}
         empty={{
           title: "Son tarihi yaklaşan ürün yok.",
-          description:
-            "Kaç gün kala uyarılacağını Ayarlar > Sınırlar'dan değiştirebilirsiniz.",
+          description: "Kaç gün kala uyarılacağı Kurallar sekmesindedir.",
         }}
       >
         <DataTable<ExpiringLot>
@@ -416,6 +412,7 @@ const ExpiringList = ({
             chosen.length === 0 ? undefined : (
               <ChosenBar count={chosen.length}>
                 <WriteButton
+                  type="button"
                   size={UISize.SMALL}
                   variant={UIVariant.SECONDARY}
                   onClick={() => setDialog("discount")}
@@ -424,6 +421,7 @@ const ExpiringList = ({
                 </WriteButton>
                 {chosen.some(({ discounted }) => discounted !== null) ? (
                   <WriteButton
+                    type="button"
                     size={UISize.SMALL}
                     variant={UIVariant.GHOST}
                     isLoading={isBusy}
@@ -433,6 +431,7 @@ const ExpiringList = ({
                   </WriteButton>
                 ) : null}
                 <WriteButton
+                  type="button"
                   size={UISize.SMALL}
                   variant={UIVariant.GHOST}
                   onClick={() => setDialog("return")}
@@ -440,6 +439,7 @@ const ExpiringList = ({
                   İade listesine ekle
                 </WriteButton>
                 <WriteButton
+                  type="button"
                   size={UISize.SMALL}
                   variant={UIVariant.GHOST}
                   onClick={() => setDialog("scrap")}
@@ -536,9 +536,8 @@ const ExpiringList = ({
 };
 
 /** Emanet ve borç: goods kept for a customer, or given short and owed. */
-const DebtList = ({
-  frame: { search, setSearch, ...frame },
-}: TabProps): ReactElement => {
+const DebtList = ({ frame }: TabProps): ReactElement => {
+  const [search, setSearch] = useState("");
   const open = useOpen<Route>();
   const { run } = useRun();
   const [isAdding, setAdding] = useState(false);
@@ -625,6 +624,7 @@ const DebtList = ({
               align: "end",
               render: (row) => (
                 <WriteButton
+                  type="button"
                   size={UISize.SMALL}
                   variant={UIVariant.SECONDARY}
                   onClick={() => setClosing(row)}
@@ -674,19 +674,111 @@ const DebtList = ({
   );
 };
 
-const LISTS: Readonly<Record<TabId, FC<TabProps>>> = {
-  all: (props) => <ProductList {...props} isCritical={false} />,
+/** The tabs beside the lists: the small lists and the rules of the products. */
+const useProductPanels = (): readonly {
+  readonly id: string;
+  readonly label: string;
+  readonly panel: ReactElement;
+}[] => {
+  const { isLoose } = useSector();
+  return [
+    { id: "groups", label: "Ürün grupları", panel: <GroupList /> },
+    ...(isLoose
+      ? [{ id: "quick-keys", label: "Hızlı tuşlar", panel: <QuickKeyList /> }]
+      : []),
+    { id: "warehouses", label: "Depolar", panel: <WarehouseList /> },
+    { id: "rules", label: "Kurallar", panel: <ProductRules /> },
+  ];
+};
+
+/** The ⋯ menu of the products: what is done to many of them at once. */
+const useProductActions = (): NonNullable<Frame["moreActions"]> => {
+  const { has, saveFile } = useEngine();
+  const { hasClaims, isLoose } = useSector();
+  const navigation = useNavigation<Route>();
+  const go = (route: Route) => () => navigation.navigate(route);
+  return [
+    ...(has("count")
+      ? [
+          {
+            id: "count",
+            label: "Sayım başlat",
+            isWrite: true,
+            onSelect: go({ view: "new-count" }),
+          },
+          {
+            id: "counts",
+            label: "Sayımlar",
+            onSelect: go({ view: "counts" }),
+          },
+        ]
+      : []),
+    {
+      id: "bulk",
+      label: "Toplu fiyat değiştir",
+      isWrite: true,
+      onSelect: go({ view: "bulk-prices" }),
+    },
+    ...(isLoose
+      ? [
+          {
+            id: "suggest",
+            label: "Hedef kâra göre fiyat öner",
+            isWrite: true,
+            onSelect: go({ view: "bulk-prices", tab: "suggest" }),
+          },
+        ]
+      : []),
+    ...(hasClaims
+      ? [
+          {
+            id: "official",
+            label: "Fiyat listesi içe al",
+            isWrite: true,
+            onSelect: go({ view: "official-prices" }),
+          },
+        ]
+      : []),
+    ...(has("expiry")
+      ? [
+          {
+            id: "returns",
+            label: "İade listeleri",
+            onSelect: go({ view: "return-lists" }),
+          },
+        ]
+      : []),
+    ...(isLoose
+      ? [
+          {
+            id: "scale",
+            label: "Terazi listesini kaydet",
+            onSelect: () =>
+              void saveFile({
+                channel: "labels.scale.export",
+                title: "Terazi listesi",
+              }),
+          },
+        ]
+      : []),
+  ];
+};
+
+const LISTS: Readonly<Record<string, FC<TabProps>>> = {
   critical: (props) => <ProductList {...props} isCritical />,
   labels: LabelList,
   expiring: ExpiringList,
   debts: DebtList,
+  all: (props) => <ProductList {...props} isCritical={false} />,
 };
 
 /** Ürünler: the products and what waits for someone about them. */
 const ProductsPage: FC<{ readonly tab?: string }> = ({ tab = "all" }) => {
   const navigation = useNavigation<Route>();
-  const { call, has, saveFile } = useEngine();
-  const [search, setSearch] = useState("");
+  const { call, has, term } = useEngine();
+  const { hasClaims } = useSector();
+  const panels = useProductPanels();
+  const moreActions = useProductActions();
   const counts = useLoad(
     () =>
       Promise.all([
@@ -698,89 +790,54 @@ const ProductsPage: FC<{ readonly tab?: string }> = ({ tab = "all" }) => {
       ]).then(([today, debts]) => ({ ...today, debts: debts.total })),
     []
   );
-  const current = tab in LISTS ? (tab as TabId) : "all";
-  const List = LISTS[current];
-  const go = (route: Route) => () => navigation.navigate(route);
   const { critical, debts, expiring, labels, products } = counts.data ?? {};
-  return (
-    <List
-      key={current}
-      onChanged={counts.reload}
-      frame={{
-        title: "Ürünler",
-        search,
-        setSearch,
-        primaryAction: {
-          label: "Yeni ürün",
-          isWrite: true,
-          onClick: go({ view: "new-product" }),
-        },
-        tabs: {
-          activeId: current,
-          onChange: (id) => {
-            setSearch("");
-            navigation.replace({ view: "products", tab: id });
-          },
-          items: [
-            { id: "all", label: "Tümü", count: products ?? null },
-            { id: "critical", label: "Kritik stok", count: critical ?? null },
-            { id: "labels", label: "Etiket bekleyen", count: labels ?? null },
+  const tabs = {
+    activeId: tab,
+    onChange: (id: string) => navigation.replace({ view: "products", tab: id }),
+    items: [
+      { id: "critical", label: "Kritik stok", count: critical ?? null },
+      { id: "labels", label: "Etiket bekleyen", count: labels ?? null },
+      ...(has("expiry")
+        ? [
             {
               id: "expiring",
               label: "Miadı yaklaşan",
               count: expiring ?? null,
             },
-            { id: "debts", label: "Emanet ve borç", count: debts ?? null },
-          ],
-        },
-        moreActions: [
-          ...(has("count")
-            ? [
-                {
-                  id: "count",
-                  label: "Sayım başlat",
-                  onSelect: go({ view: "new-count" }),
-                },
-                {
-                  id: "counts",
-                  label: "Sayımlar",
-                  onSelect: go({ view: "counts" }),
-                },
-              ]
-            : []),
-          {
-            id: "bulk",
-            label: "Toplu fiyat değiştir",
-            onSelect: go({ view: "bulk-prices" }),
-          },
-          {
-            id: "suggest",
-            label: "Hedef kâra göre fiyat öner",
-            onSelect: go({ view: "bulk-prices", tab: "suggest" }),
-          },
-          {
-            id: "official",
-            label: "Fiyat listesi içe al",
-            onSelect: go({ view: "official-prices" }),
-          },
-          {
-            id: "returns",
-            label: "İade listeleri",
-            onSelect: go({ view: "return-lists" }),
-          },
-          {
-            id: "scale",
-            label: "Terazi listesini kaydet",
-            onSelect: () =>
-              void saveFile({
-                channel: "labels.scale.export",
-                title: "Terazi listesi",
-              }),
-          },
-        ],
-      }}
+          ]
+        : []),
+      ...(hasClaims
+        ? [{ id: "debts", label: "Emanet ve borç", count: debts ?? null }]
+        : []),
+      { id: "all", label: "Tümü", count: products ?? null },
+      ...panels.map(({ id, label }) => ({ id, label })),
+    ],
+  };
+  const title = term("productsMenu");
+  const panel = panels.find(({ id }) => id === tab);
+  if (panel !== undefined)
+    return (
+      <ListPage
+        title={title}
+        testId="products"
+        tabs={tabs}
+        panel={panel.panel}
+      />
+    );
+  const List = LISTS[tab] as FC<TabProps>;
+  return (
+    <List
+      key={tab}
+      onChanged={counts.reload}
+      frame={{ title, testId: "products", tabs, moreActions }}
     />
   );
 };
 
-export { ProductsPage };
+export {
+  DebtList,
+  ProductList,
+  ProductsPage,
+  useProductActions,
+  useProductPanels,
+};

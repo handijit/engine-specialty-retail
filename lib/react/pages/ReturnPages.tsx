@@ -321,6 +321,7 @@ const SupplierReturnPage: FC = () => {
                   title="Geri giden ürünler"
                   toolbar={
                     <WriteButton
+                      type="button"
                       variant={UIVariant.SECONDARY}
                       onClick={() => setAdding(true)}
                     >
@@ -367,6 +368,7 @@ const SupplierReturnPage: FC = () => {
                         align: "end",
                         render: (row) => (
                           <WriteButton
+                            type="button"
                             size={UISize.SMALL}
                             variant={UIVariant.GHOST}
                             aria-label={`Çıkar: ${row.name}`}
@@ -712,6 +714,7 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
                   toolbar={
                     isDraft ? (
                       <WriteButton
+                        type="button"
                         variant={UIVariant.SECONDARY}
                         onClick={() => setDialog("add")}
                       >
@@ -775,6 +778,7 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
                               align: "end" as const,
                               render: ({ line, name }: ListLine) => (
                                 <WriteButton
+                                  type="button"
                                   size={UISize.SMALL}
                                   variant={UIVariant.GHOST}
                                   aria-label={`Çıkar: ${name}`}

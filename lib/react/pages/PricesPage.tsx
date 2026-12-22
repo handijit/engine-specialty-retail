@@ -30,6 +30,9 @@ import { useState } from "react";
 import { ActionDialog } from "../action-dialog";
 import { cellText, parseCell } from "../grid-cells";
 import { price, PriceField, useRun } from "../kit";
+import { LabourList } from "../lists";
+import { useSector } from "../program-context";
+import { PriceRules } from "../rules";
 
 type Daily = {
   readonly key: string;
@@ -129,10 +132,12 @@ const PinDialog = ({
 };
 
 /** Fiyatlar › Günün fiyatı: gold, coins and currencies of a day, typed into the table. */
-const PricesPage: FC = () => {
-  const { call } = useEngine();
+const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
+  const { call, term } = useEngine();
   const { run } = useRun();
   const [day, setDay] = useState<string>(today());
+  const [current, setCurrent] = useState(tab);
+  const { hasGold } = useSector();
   const [pinning, setPinning] = useState<Row | null>(null);
   const load = useLoad(
     () => call<readonly Daily[]>("pricing.daily.list", { day }),
@@ -171,7 +176,7 @@ const PricesPage: FC = () => {
     <>
       <RecordPage
         testId="prices"
-        title="Fiyatlar"
+        title={term("pricesMenu")}
         meta={
           last === null
             ? `${formatDate(day)} fiyatı girilmedi`
@@ -187,6 +192,8 @@ const PricesPage: FC = () => {
               { done: "Önceki günün fiyatları yazıldı.", onUndone: load.reload }
             ).then(load.reload),
         }}
+        activeTabId={current}
+        onTabChange={setCurrent}
         tabs={[
           {
             id: "day",
@@ -275,6 +282,7 @@ const PricesPage: FC = () => {
                               <StatusBadge tone="info">Sabit</StatusBadge>
                             ) : null}
                             <WriteButton
+                              type="button"
                               size={UISize.SMALL}
                               variant={UIVariant.GHOST}
                               aria-label={`${row.isPinned ? "Sabiti değiştir" : "Sabitle"}: ${row.label}`}
@@ -290,6 +298,22 @@ const PricesPage: FC = () => {
               </TableCard>
             ),
           },
+          ...(hasGold
+            ? [
+                {
+                  id: "labour",
+                  label: "İşçilik tablosu",
+                  frame: "cards" as const,
+                  content: <LabourList />,
+                },
+                {
+                  id: "rules",
+                  label: "Kurallar",
+                  frame: "cards" as const,
+                  content: <PriceRules />,
+                },
+              ]
+            : []),
         ]}
       />
       {pinning === null ? null : (

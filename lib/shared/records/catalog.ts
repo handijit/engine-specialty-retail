@@ -362,6 +362,7 @@ const QUICK_KEY = defineRecord({
 
 export {
   BARCODE_RULE,
+  COIN_PRICES,
   PRODUCT,
   PRODUCT_FLAGS,
   PRODUCT_GROUP,

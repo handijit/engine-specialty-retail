@@ -86,14 +86,13 @@ const repairsModule = (
   const measures = world.store<MeasureRow>("job_measure");
   const facts = { ...data, now: clock.now };
 
-  let flow: WorkflowEngine | undefined;
   const orders = createWorkOrderService(facts, {
-    workflow: () => flow as WorkflowEngine,
+    workflow: (): WorkflowEngine => flow,
     party: world.party,
     today: clock.today,
     numbering: { prefix: "TE", width: 6 },
   });
-  flow = createWorkflowService(facts, {
+  const flow: WorkflowEngine = createWorkflowService(facts, {
     workflows: compileWorkOrderWorkflows(),
     permissions: { has: () => true },
     permissionRegistry: mergePermissions(
@@ -103,7 +102,7 @@ const repairsModule = (
     ...orders.workflowParts,
   });
   const move = (order: string, transition: string, why = ""): void => {
-    (flow as WorkflowEngine).transition(PROGRAM_ACTOR, {
+    flow.transition(PROGRAM_ACTOR, {
       subjectType: WORK_ORDER_TYPE,
       subjectId: order,
       transition,

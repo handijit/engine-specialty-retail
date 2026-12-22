@@ -49,7 +49,10 @@ type ContactProfile = {
  * Kişi (`party.contact`): a person of `domain-party` by their own id, with the kinds and the
  * currencies of one program.
  */
-const contactRecord = ({ contactKinds, currencies }: ContactProfile) =>
+const contactRecord = ({
+  contactKinds,
+  currencies,
+}: ContactProfile): RecordDefinition =>
   defineRecord({
     id: "contact",
     module: "party",

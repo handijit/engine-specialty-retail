@@ -7,6 +7,8 @@ type MessageText = {
   readonly label: string;
   readonly setting: string;
   readonly marks: readonly string[];
+  /** The module it belongs to: a program without it has no such text. */
+  readonly module: "repairs" | "claims";
 };
 
 /**
@@ -19,18 +21,21 @@ const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
     label: "Tamir hazır",
     setting: "messaging.text.repairReady",
     marks: ["ürün", "fişNo"],
+    module: "repairs",
   },
   {
     kind: "refill",
     label: "İlaç bitişi",
     setting: "messaging.text.refill",
     marks: ["tarih"],
+    module: "claims",
   },
   {
     kind: "documentExpiry",
     label: "Rapor bitişi",
     setting: "messaging.text.documentExpiry",
     marks: ["tarih"],
+    module: "claims",
   },
 ]);
 

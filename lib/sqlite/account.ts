@@ -50,14 +50,19 @@ const createAccounts = ({
       number: row.documentLabel,
       label: `${word} ${row.documentLabel}`,
     });
+  /** A purchase opens the page it came from: the goods received, or the list sent back. */
   const purchase: StatementSource = (documentId) => {
-    const { label } = read.one(
-      `SELECT CASE type WHEN 'purchase_return' THEN 'Alış iadesi ' ELSE 'Alış faturası ' END
-          || COALESCE(NULLIF(external_ref, ''), number) AS label
-        FROM commercialdocument_document WHERE id = ?`,
+    const row = read.one(
+      `SELECT CASE d.type WHEN 'purchase_return' THEN 'Alış iadesi ' ELSE 'Alış faturası ' END
+          || COALESCE(NULLIF(d.external_ref, ''), d.number) AS label,
+          CASE WHEN r.id IS NOT NULL THEN 'receiving' WHEN l.id IS NOT NULL THEN 'return-list' ELSE 'purchase' END
+            AS document,
+          COALESCE(r.id, l.id, d.id) AS documentId
+        FROM commercialdocument_document d LEFT JOIN retail_receiving r ON r.document_id = d.id
+        LEFT JOIN retail_return_list l ON l.document_id = d.id WHERE d.id = ?`,
       documentId
-    ) as { label: string };
-    return { document: "purchase", documentId, number: label, label };
+    ) as { label: string; document: string; documentId: string };
+    return { ...row, number: row.label };
   };
   const sources = new Map([
     [SALE_SOURCE, named("sale", "Satış")],

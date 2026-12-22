@@ -1,8 +1,10 @@
 import {
   sayError,
+  useEngine,
   useLoad,
   useSettingsForm,
 } from "@handijitcom/app-kit/program-react";
+import type { SettingsSectionState } from "@handijitcom/app-kit/program-react";
 import {
   SettingsBlock,
   SettingsGroup,
@@ -16,11 +18,14 @@ import {
   SCANNER_LIMITS,
 } from "@handijitcom/devices";
 import type { ScannerSettings } from "@handijitcom/devices";
+import { requestSerialPort } from "@handijitcom/devices/browser";
 import { useScannerTest } from "@handijitcom/devices/react";
-import { SETTING } from "@handijitcom/engine-specialty-retail";
+import { LABEL_SIZES, SETTING } from "@handijitcom/engine-specialty-retail";
 import type {
   DeviceSettings,
   Printer,
+  ScalePort,
+  ScaleSettings,
 } from "@handijitcom/engine-specialty-retail";
 import {
   Alert,
@@ -29,16 +34,22 @@ import {
   Field,
   FormGrid,
   FormGridItem,
+  formatNumber,
   Input,
   Select,
   Text,
   toast,
+  UISize,
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { useDevices } from "../devices";
+import { ONE } from "../kit";
+import { ScaleLabelList } from "../lists";
+import { useSector } from "../program-context";
+import { useScaleWeight, WHY } from "../scale";
 import { useScanner } from "../scan";
 
 type Form = {
@@ -49,7 +60,23 @@ type Form = {
   readonly gap: string;
   readonly suffix: ScannerSettings["suffix"];
   readonly repairLayout: boolean;
+  readonly baudRate: string;
+  readonly unit: ScaleSettings["unit"];
+  /** The size of each kind of label, by its setting. */
+  readonly sizes: Readonly<Record<string, string>>;
 };
+
+const SIZE_FIELDS = [
+  { key: SETTING.shelfLabel, label: "Raf etiketi", needs: "labels" },
+  { key: SETTING.discountLabel, label: "İndirim etiketi", needs: "expiry" },
+  { key: SETTING.unitLabel, label: "Takı etiketi", needs: "repairs" },
+  { key: SETTING.usageLabel, label: "Kullanım etiketi", needs: "claims" },
+] as const;
+const BAUD_RATES = ["1200", "2400", "4800", "9600", "19200", "38400", "115200"];
+const WEIGHT_UNITS = [
+  { value: "g", label: "Gram" },
+  { value: "kg", label: "Kilogram" },
+] as const;
 
 /** No label printer: labels open in the preview. The option's value, as "" marks an empty box. */
 const PREVIEW = "preview";
@@ -76,6 +103,7 @@ const ScannerTest = ({ gap }: { readonly gap: number }): ReactElement => {
   return (
     <SettingsBlock>
       <Button
+        type="button"
         variant={UIVariant.SECONDARY}
         onClick={() => {
           reset();
@@ -106,13 +134,122 @@ const ScannerTest = ({ gap }: { readonly gap: number }): ReactElement => {
   );
 };
 
-/** Ayarlar › Cihazlar: the label printer, the cash drawer and the barcode scanner. */
-const useDeviceSettings = (): {
-  readonly content: ReactElement;
-  readonly onSave: () => Promise<void>;
-  readonly isDirty: boolean;
-  readonly isSaving: boolean;
-} => {
+/**
+ * Terazi: the port it is on, chosen by the user, and what it says now. The page asks for the port in
+ * the same click the main process is told which one it is: no other port is ever opened.
+ */
+const ScalePortField = ({
+  settings,
+}: {
+  readonly settings: ScaleSettings;
+}): ReactElement => {
+  const ask = useDevices();
+  const [ports, setPorts] = useState<readonly ScalePort[] | null>(null);
+  const [isBusy, setBusy] = useState(false);
+  const chosen = useLoad(() => ask<ScalePort | null>("hardware:scale"), []);
+  const { weight } = useScaleWeight(chosen.data === null ? null : settings);
+  const attempt = async (work: () => Promise<unknown>): Promise<void> => {
+    setBusy(true);
+    try {
+      await work();
+    } catch (error) {
+      toast.error(sayError(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const choose = (id: string): void =>
+    void attempt(async () => {
+      const [port] = await Promise.all([
+        requestSerialPort(),
+        ask("hardware:scale-choose", { id }),
+      ]);
+      if (port === null) toast.error("Terazinin portu açılamadı.");
+      else toast.success("Terazi seçildi.");
+      setPorts(null);
+      chosen.reload();
+    });
+  return (
+    <>
+      <FormGridItem span={12}>
+        <Text>
+          {chosen.data === null
+            ? "Terazi seçilmedi; tartılan elle yazılır."
+            : `${chosen.data.name}: ${
+                weight.state === "stable"
+                  ? `${formatNumber(weight.grams / ONE, 3)} g`
+                  : WHY[weight.state]
+              }`}
+        </Text>
+      </FormGridItem>
+      <FormGridItem span={12}>
+        <div className="retail-chosen__actions">
+          <Button
+            type="button"
+            variant={UIVariant.SECONDARY}
+            isLoading={isBusy}
+            onClick={() =>
+              void attempt(async () =>
+                setPorts(
+                  await ask<readonly ScalePort[]>("hardware:scale-ports")
+                )
+              )
+            }
+          >
+            {chosen.data === null ? "Teraziyi seç" : "Başka port seç"}
+          </Button>
+          {chosen.data === null ? null : (
+            <Button
+              type="button"
+              variant={UIVariant.GHOST}
+              onClick={() =>
+                void attempt(async () => {
+                  await ask("hardware:scale-forget");
+                  chosen.reload();
+                })
+              }
+            >
+              Teraziyi kaldır
+            </Button>
+          )}
+        </div>
+      </FormGridItem>
+      {ports === null ? null : ports.length === 0 ? (
+        <FormGridItem span={12}>
+          <Alert tone="warning" variant="inline">
+            Bağlı port yok. Terazinin kablosunu takıp yeniden deneyin.
+          </Alert>
+        </FormGridItem>
+      ) : (
+        <FormGridItem span={12}>
+          <Field label="Bağlı portlar">
+            {({ id }) => (
+              <div id={id} className="retail-chosen__actions">
+                {ports.map((port) => (
+                  <Button
+                    key={port.id}
+                    type="button"
+                    size={UISize.SMALL}
+                    variant={UIVariant.SECONDARY}
+                    onClick={() => choose(port.id)}
+                  >
+                    {port.name}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </Field>
+        </FormGridItem>
+      )}
+    </>
+  );
+};
+
+/** Ayarlar › Cihazlar: the printers and their labels, the drawer, the scanner and the scale. */
+const useDeviceSettings = (): SettingsSectionState => {
+  const { has } = useEngine();
+  const { isLoose } = useSector();
+  const sizeFields = SIZE_FIELDS.filter(({ needs }) => has(needs));
   const ask = useDevices();
   const { reload } = useScanner();
   const printers = useLoad(
@@ -121,10 +258,17 @@ const useDeviceSettings = (): {
   );
   const [isOpening, setOpening] = useState(false);
   const settings = useSettingsForm<Form>({
-    keys: [SETTING.labelPrinter, SETTING.drawer, SETTING.scanner],
+    keys: [
+      SETTING.labelPrinter,
+      SETTING.drawer,
+      SETTING.scanner,
+      SETTING.scale,
+      ...SIZE_FIELDS.map(({ key }) => key),
+    ],
     read: (values) => {
       const drawer = values[SETTING.drawer] as DeviceSettings["drawer"];
       const scanner = values[SETTING.scanner] as ScannerSettings;
+      const scale = values[SETTING.scale] as ScaleSettings;
       return {
         printer: values[SETTING.labelPrinter] as string,
         host: drawer.host,
@@ -133,6 +277,11 @@ const useDeviceSettings = (): {
         gap: String(scanner.maxInterKeyMs),
         suffix: scanner.suffix,
         repairLayout: scanner.repairLayout,
+        baudRate: String(scale.baudRate),
+        unit: scale.unit,
+        sizes: Object.fromEntries(
+          SIZE_FIELDS.map(({ key }) => [key, values[key] as string])
+        ),
       };
     },
     write: (form) => ({
@@ -144,6 +293,8 @@ const useDeviceSettings = (): {
         suffix: form.suffix,
         repairLayout: form.repairLayout,
       },
+      [SETTING.scale]: { baudRate: Number(form.baudRate), unit: form.unit },
+      ...form.sizes,
     }),
     check: (form): Record<string, string> => ({
       ...(within(form.port, { min: 1, max: MOST_PORT })
@@ -222,8 +373,79 @@ const useDeviceSettings = (): {
                   )}
                 </Field>
               </FormGridItem>
+              {sizeFields.map(({ key, label }) => (
+                <FormGridItem key={key} span={6}>
+                  <Field label={label}>
+                    {(props) => (
+                      <Select
+                        {...props}
+                        label={label}
+                        value={form?.sizes[key] ?? null}
+                        onChange={(size) =>
+                          set({ sizes: { ...form?.sizes, [key]: size } })
+                        }
+                        options={(LABEL_SIZES[key] as readonly string[]).map(
+                          (size) => ({
+                            value: size,
+                            label: `${size.replace("x", " x ")} mm`,
+                          })
+                        )}
+                      />
+                    )}
+                  </Field>
+                </FormGridItem>
+              ))}
             </FormGrid>
           </SettingsBlock>
+        </SettingsGroup>
+        <SettingsGroup title="Terazi">
+          <SettingsBlock>
+            <FormGrid>
+              <FormGridItem span={6}>
+                <Field label="Hız" hint="Terazinin kitapçığında yazar.">
+                  {(props) => (
+                    <Select
+                      {...props}
+                      label="Hız"
+                      value={form?.baudRate ?? "9600"}
+                      onChange={(baudRate) => set({ baudRate })}
+                      options={BAUD_RATES.map((rate) => ({
+                        value: rate,
+                        label: rate,
+                      }))}
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+              <FormGridItem span={6}>
+                <Field
+                  label="Birim"
+                  hint="Terazi birimini göndermiyorsa bu geçerlidir."
+                >
+                  {(props) => (
+                    <Select
+                      {...props}
+                      label="Birim"
+                      value={form?.unit ?? "g"}
+                      onChange={(unit) => set({ unit })}
+                      options={[...WEIGHT_UNITS]}
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+              <ScalePortField
+                settings={{
+                  baudRate: Number(form?.baudRate ?? 9_600),
+                  unit: form?.unit ?? "g",
+                }}
+              />
+            </FormGrid>
+          </SettingsBlock>
+          {isLoose ? (
+            <SettingsBlock>
+              <ScaleLabelList />
+            </SettingsBlock>
+          ) : null}
         </SettingsGroup>
         <SettingsGroup title="Para çekmecesi">
           <SettingsBlock>
@@ -262,6 +484,7 @@ const useDeviceSettings = (): {
               </FormGridItem>
               <FormGridItem span={12}>
                 <WriteButton
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   isLoading={isOpening}
                   disabled={(form?.host ?? "").trim() === ""}

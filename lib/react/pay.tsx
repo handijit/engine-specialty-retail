@@ -272,8 +272,14 @@ type PayDialogProps = {
   /** Money given to the person instead of taken. */
   readonly operation?: "sale" | "purchase";
   readonly submitLabel?: string;
-  /** What the page asks besides (the weight at a delivery). */
-  readonly children?: ReactNode;
+  /** What the page asks besides (the weight at a delivery), each with the sentence under it. */
+  readonly children?: (
+    problem: (field: string) => string | undefined
+  ) => ReactNode;
+  /** The names of those fields: a refusal of one is said under it. */
+  readonly fields?: readonly string[];
+  /** What is missing among them. */
+  readonly check?: () => Readonly<Record<string, string>>;
   readonly isDirty?: boolean;
   /** Writes; its refusal is said in the dialog. */
   readonly onPay: (paid: Paid) => Promise<void>;
@@ -285,7 +291,9 @@ type PayDialogProps = {
  * a debt with its day; over a limit the reason, over the threshold the identity.
  */
 const PayDialog = ({
-  children,
+  check = () => ({}),
+  children = () => null,
+  fields = [],
   contact,
   isDirty = false,
   method = "cash",
@@ -316,9 +324,12 @@ const PayDialog = ({
       (operation === "sale" || (kind !== "goods" && kind !== "claim"))
   );
   const idAsked = load.data?.[1] ?? null;
-  const [lines, setLines] = useState<readonly PaymentRow<string>[]>(
-    total === 0 ? [] : [{ id: "first", method, amount: total }]
+  const [typed, setTyped] = useState<readonly PaymentRow<string>[] | null>(
+    null
   );
+  // Until a payment is changed the first way pays it all, also when the total itself is typed.
+  const lines =
+    typed ?? (total === 0 ? [] : [{ id: "first", method, amount: total }]);
   const [more, setMore] = useState<Readonly<Record<string, More>>>({});
   const [identity, setIdentity] = useState(NO_IDENTITY);
   const [warning, setWarning] = useState<string | null>(null);
@@ -390,8 +401,14 @@ const PayDialog = ({
               : null;
 
   const submit = async (): Promise<void> => {
-    if (warning !== null && reason.trim() === "") {
-      setProblems({ reason: "Nedenini yazın." });
+    const unsaid = {
+      ...check(),
+      ...(warning !== null && reason.trim() === ""
+        ? { reason: "Nedenini yazın." }
+        : {}),
+    };
+    if (Object.keys(unsaid).length > 0) {
+      setProblems(unsaid);
       return;
     }
     setSaving(true);
@@ -428,16 +445,24 @@ const PayDialog = ({
       if (limit.warning !== undefined && limit.subject === "payment")
         setWarning(limit.warning);
       else {
-        const fields =
+        const refused =
           failure instanceof ProgramRefusalError
-            ? failure.fields.filter(({ field }) => field.startsWith("identity"))
+            ? failure.fields
+                .map(({ field, message }) => ({
+                  field: field.replace(/^approval\./, ""),
+                  message,
+                }))
+                .filter(
+                  ({ field }) =>
+                    field.startsWith("identity.") || fields.includes(field)
+                )
             : [];
         setProblems(
           Object.fromEntries(
-            fields.map(({ field, message }) => [field, message])
+            refused.map(({ field, message }) => [field, message])
           )
         );
-        if (fields.length === 0) setError(sayError(failure));
+        if (refused.length === 0) setError(sayError(failure));
       }
     } finally {
       setSaving(false);
@@ -451,7 +476,7 @@ const PayDialog = ({
       title={title}
       submitLabel={submitLabel}
       isSubmitting={isSaving}
-      isDirty={isDirty || lines.length > 1 || Object.keys(more).length > 0}
+      isDirty={isDirty || typed !== null || Object.keys(more).length > 0}
       error={error ?? load.error}
       onClose={onClose}
       onSubmit={submit}
@@ -461,13 +486,13 @@ const PayDialog = ({
       testId="pay-dialog"
     >
       <FormGrid>
-        {children}
+        {children((field) => problems[field])}
         {total > 0 && types.length > 0 && (
           <FormGridItem span={12}>
             <PaymentLines<string>
               total={total}
               lines={lines}
-              onChange={setLines}
+              onChange={setTyped}
               methods={types.map(({ givesChange, id, label }) => ({
                 value: id,
                 label,

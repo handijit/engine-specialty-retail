@@ -1,4 +1,4 @@
-import { ProgramRefusalError } from "@handijitcom/app-kit";
+import { formatScaled, ProgramRefusalError } from "@handijitcom/app-kit";
 import {
   useEngine,
   useLoad,
@@ -18,12 +18,13 @@ import {
   FormGridItem,
   ScaledInput,
 } from "@handijitcom/ui";
+import { SUPPLIER_KINDS } from "@handijitcom/engine-specialty-retail";
 import type { ListPage } from "@handijitcom/app-kit/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 
+import { useProgram } from "./program-context";
 import type { Rows } from "./use-rows";
-import { useSettled } from "./use-settled";
 
 /** 1 in `Qty4` and one lira in `Price4`. */
 const ONE = 10_000;
@@ -42,6 +43,12 @@ const price = (value: number | null | undefined): string =>
   value === null || value === undefined
     ? "–"
     : formatMoney(Math.round(value / 100));
+
+/** An amount in its account's currency; gold is kept in milligrams of fine gold. */
+const moneyOf = (amount: number, currency: string): string =>
+  currency === "HAS-G"
+    ? `${formatScaled(amount, 3, { minDecimals: 3 })} g has`
+    : formatMoney(amount, currency === "TRY" ? undefined : currency);
 
 /** A `Qty4` with its unit: "12,5 kg". */
 const quantity = (value: number, unit?: string | null): string =>
@@ -160,6 +167,7 @@ const listFooter = ({
       : {
           hint: (
             <Button
+              type="button"
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
               onClick={more}
@@ -170,6 +178,12 @@ const listFooter = ({
         }),
   },
 });
+
+/** What a tab's own list takes of the page it stands on: the title, the tabs and the ⋯ menu. */
+type Frame = Pick<
+  ComponentProps<typeof ListPage>,
+  "title" | "tabs" | "moreActions" | "testId"
+>;
 
 type Option = { readonly id: string; readonly name: string };
 
@@ -207,8 +221,8 @@ const RecordPicker = ({
   value,
 }: RecordPickerProps): ReactElement => {
   const { call } = useEngine();
-  const [typed, setTyped] = useState("");
-  const search = useSettled(typed);
+  // The box waits for the typing to pause by itself, and Enter waits for this very text's answer.
+  const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<Option | null>(null);
   const list = useLoad(
     () =>
@@ -248,7 +262,7 @@ const RecordPicker = ({
           labels={{ placeholder, searchPlaceholder, emptyMessage }}
           options={options.map(({ id, name }) => ({ value: id, label: name }))}
           value={value}
-          onSearch={setTyped}
+          onSearch={(text) => setSearch(text.trim())}
           isLoading={list.isLoading}
           onChange={(id) => {
             const row = options.find((each) => each.id === id) ?? null;
@@ -279,18 +293,24 @@ const ProductPicker = ({
   />
 );
 
-const SUPPLIERS = { kind: ["supplier"] } as const;
-
-const SupplierPicker = (props: OwnedPicker): ReactElement => (
-  <RecordPicker
-    {...props}
-    label="Tedarikçi"
-    channel="party.contact"
-    filters={SUPPLIERS}
-    searchPlaceholder="Tedarikçinin adı ya da telefonu"
-    emptyMessage="Bu adla tedarikçi yok."
-  />
-);
+const SupplierPicker = (props: OwnedPicker): ReactElement => {
+  const { contactKinds } = useProgram();
+  const { term } = useEngine();
+  return (
+    <RecordPicker
+      {...props}
+      label={term("supplier")}
+      channel="party.contact"
+      filters={{
+        kind: contactKinds.filter((kind) =>
+          (SUPPLIER_KINDS as readonly string[]).includes(kind)
+        ),
+      }}
+      searchPlaceholder="Ad ya da telefon"
+      emptyMessage="Bu adla kayıt yok."
+    />
+  );
+};
 
 /** A `Qty4` typed with up to four decimals, with its unit after it. */
 const QuantityField = ({
@@ -387,12 +407,13 @@ const Fact = ({
   </FormGridItem>
 );
 
-export type { Page, Status };
+export type { Frame, Page, Status };
 export {
   Badge,
   Fact,
   labelOf,
   listFooter,
+  moneyOf,
   ONE,
   price,
   PriceField,
@@ -402,7 +423,6 @@ export {
   RecordPicker,
   refusalDetails,
   statusOf,
-  SUPPLIERS,
   SupplierPicker,
   useRun,
 };

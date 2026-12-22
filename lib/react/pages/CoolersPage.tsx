@@ -1,0 +1,491 @@
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  ListPage,
+  TableCard,
+  useNavigation,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
+import { SETTINGS_CHANNELS } from "@handijitcom/engine-kit";
+import { SETTING } from "@handijitcom/engine-specialty-retail";
+import type { Cooler } from "@handijitcom/engine-specialty-retail";
+import {
+  DataTable,
+  Field,
+  FormGridItem,
+  formatDateTime,
+  formatNumber,
+  Input,
+  ScaledInput,
+  Select,
+  StatusBadge,
+  toast,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { FC, ReactElement } from "react";
+import { useState } from "react";
+
+import { ActionDialog } from "../action-dialog";
+import { listFooter, useRun } from "../kit";
+import type { Frame } from "../kit";
+import { StaffField } from "../people";
+import type { Route } from "../routes";
+import { useRows } from "../use-rows";
+
+/** A cooler as it stands today. */
+type State = Cooler & {
+  readonly last: { readonly at: string; readonly text: string } | null;
+  readonly isMissing: boolean;
+};
+type Reading = {
+  readonly id: string;
+  readonly cooler: string;
+  readonly value: string;
+  readonly measured_at: string;
+  readonly staff_name: string | null;
+  readonly note: string | null;
+  readonly is_out: boolean;
+};
+
+const degrees = (tenths: number): string =>
+  `${formatNumber(tenths / 10, 1)} °C`;
+
+/** A temperature typed in degrees, kept in tenths of one. */
+const DegreesField = ({
+  error,
+  label,
+  onChange,
+  value,
+}: {
+  readonly label: string;
+  readonly value: number | null;
+  readonly onChange: (value: number | null) => void;
+  readonly error?: string | undefined;
+}): ReactElement => (
+  <Field label={label} isRequired error={error}>
+    {(props) => (
+      <ScaledInput
+        {...props}
+        scaleDigits={1}
+        minFractionDigits={0}
+        min={-400}
+        max={600}
+        suffix="°C"
+        value={value}
+        onChange={onChange}
+      />
+    )}
+  </Field>
+);
+
+/** Sıcaklık gir: today's reading of a cooler; outside its limits, what was done about it. */
+const ReadingDialog = ({
+  coolers,
+  onClose,
+  onDone,
+}: {
+  readonly coolers: readonly State[];
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [name, setName] = useState(
+    (coolers.find(({ isMissing }) => isMissing) ?? coolers[0])?.name ?? null
+  );
+  const [value, setValue] = useState<number | null>(null);
+  const [staff, setStaff] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const cooler = coolers.find((each) => each.name === name);
+  const isOut =
+    cooler !== undefined &&
+    value !== null &&
+    (value < cooler.min || value > cooler.max);
+  return (
+    <ActionDialog
+      testId="reading-dialog"
+      title="Sıcaklık gir"
+      description="Kaydedilen sıcaklık sonradan değişmez."
+      submitLabel="Kaydet"
+      isDirty={value !== null || note !== ""}
+      fields={["cooler", "value", "note"]}
+      check={(): Readonly<Record<string, string>> => ({
+        ...(name === null ? { cooler: "Dolabı seçin." } : {}),
+        ...(value === null ? { value: "Sıcaklığı yazın." } : {}),
+        ...(isOut && note.trim() === ""
+          ? { note: "Ne yaptığınızı yazın." }
+          : {}),
+      })}
+      onClose={onClose}
+      onSubmit={async () => {
+        await call("cooler.reading.add", { cooler: name, value, staff, note });
+        toast.success("Sıcaklık kaydedildi.");
+        onDone();
+      }}
+    >
+      {(problem) => (
+        <>
+          <FormGridItem span={6}>
+            <DegreesField
+              label="Sıcaklık"
+              value={value}
+              onChange={setValue}
+              error={problem("value")}
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <Field label="Dolap" isRequired error={problem("cooler")}>
+              {({ id }) => (
+                <Select<string>
+                  id={id}
+                  label="Dolap"
+                  placeholder="Seçin"
+                  value={name}
+                  onChange={setName}
+                  options={coolers.map((each) => ({
+                    value: each.name,
+                    label: each.name,
+                  }))}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <StaffField label="Ölçen" value={staff} onChange={setStaff} />
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <Field
+              label={isOut ? "Ne yapıldı" : "Not"}
+              isRequired={isOut}
+              error={problem("note")}
+              {...(isOut && cooler !== undefined
+                ? {
+                    hint: `Sıcaklık ${degrees(cooler.min)} ile ${degrees(cooler.max)} dışında.`,
+                  }
+                : {})}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  maxLength={300}
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        </>
+      )}
+    </ActionDialog>
+  );
+};
+
+/** Dolap ekle ya da düzenle: its name and the limits it is to stay between. */
+const CoolerDialog = ({
+  all,
+  cooler,
+  onClose,
+  onDone,
+}: {
+  readonly all: readonly Cooler[];
+  /** Undefined for a new one. */
+  readonly cooler: Cooler | undefined;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [form, setForm] = useState<{
+    readonly name: string;
+    readonly min: number | null;
+    readonly max: number | null;
+  }>(cooler ?? { name: "", min: 20, max: 80 });
+  const { max, min, name } = form;
+  return (
+    <ActionDialog
+      testId="cooler-dialog"
+      title={cooler === undefined ? "Buzdolabı ekle" : "Buzdolabını düzenle"}
+      submitLabel="Kaydet"
+      fields={["name", "min", "max"]}
+      check={(): Readonly<Record<string, string>> => ({
+        ...(name.trim() === ""
+          ? { name: "Adını yazın." }
+          : all.some((each) => each !== cooler && each.name === name.trim())
+            ? { name: "Bu adda bir dolap var." }
+            : {}),
+        ...(min === null ? { min: "En düşüğü yazın." } : {}),
+        ...(max === null
+          ? { max: "En yükseği yazın." }
+          : min !== null && max <= min
+            ? { max: "En düşükten büyük olmalı." }
+            : {}),
+      })}
+      onClose={onClose}
+      onSubmit={async () => {
+        const kept = { name: name.trim(), min, max };
+        await call(SETTINGS_CHANNELS.save, {
+          key: SETTING.coolers,
+          value:
+            cooler === undefined
+              ? [...all, kept]
+              : all.map((each) => (each === cooler ? kept : each)),
+        });
+        toast.success("Buzdolabı kaydedildi.");
+        onDone();
+      }}
+    >
+      {(problem) => (
+        <>
+          <FormGridItem span={12}>
+            <Field label="Ad" isRequired error={problem("name")}>
+              {(props) => (
+                <Input
+                  {...props}
+                  maxLength={60}
+                  value={name}
+                  onChange={(event) =>
+                    setForm({ ...form, name: event.target.value })
+                  }
+                />
+              )}
+            </Field>
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <DegreesField
+              label="En düşük"
+              value={min}
+              onChange={(next) => setForm({ ...form, min: next })}
+              error={problem("min")}
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <DegreesField
+              label="En yüksek"
+              value={max}
+              onChange={(next) => setForm({ ...form, max: next })}
+              error={problem("max")}
+            />
+          </FormGridItem>
+        </>
+      )}
+    </ActionDialog>
+  );
+};
+
+const plain = ({ max, min, name }: Cooler): Cooler => ({ name, min, max });
+
+/** Buzdolapları: the list the readings choose from. */
+const CoolerList = ({
+  coolers,
+  onChanged,
+}: {
+  readonly coolers: readonly State[];
+  readonly onChanged: () => void;
+}): ReactElement => {
+  const { run } = useRun();
+  const [edited, setEdited] = useState<number | "new" | null>(null);
+  const all = coolers.map(plain);
+  return (
+    <TableCard
+      title="Buzdolapları"
+      toolbar={
+        <WriteButton
+          type="button"
+          variant={UIVariant.SECONDARY}
+          onClick={() => setEdited("new")}
+        >
+          Buzdolabı ekle
+        </WriteButton>
+      }
+    >
+      <DataTable<State>
+        label="Buzdolapları"
+        rows={[...coolers]}
+        getRowKey={({ name }) => name}
+        emptyMessage="Henüz buzdolabı yok."
+        onRowActivate={(row) => setEdited(coolers.indexOf(row))}
+        columns={[
+          {
+            key: "name",
+            label: "Ad",
+            isAlwaysVisible: true,
+            render: ({ name }) => name,
+          },
+          {
+            key: "limits",
+            label: "Sınır",
+            isAlwaysVisible: true,
+            render: ({ max, min }) => `${degrees(min)} – ${degrees(max)}`,
+          },
+          {
+            key: "last",
+            label: "Son ölçüm",
+            render: ({ last }) =>
+              last === null ? "–" : `${last.text}, ${formatDateTime(last.at)}`,
+          },
+          {
+            key: "today",
+            label: "Bugün",
+            render: ({ isMissing }) => (
+              <StatusBadge tone={isMissing ? "warning" : "success"}>
+                {isMissing ? "Girilmedi" : "Girildi"}
+              </StatusBadge>
+            ),
+          },
+          {
+            key: "remove",
+            srLabel: "Sil",
+            align: "end",
+            render: (row) => (
+              <WriteButton
+                type="button"
+                size={UISize.SMALL}
+                variant={UIVariant.GHOST}
+                aria-label={`Buzdolabını sil: ${row.name}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void run(
+                    SETTINGS_CHANNELS.save,
+                    {
+                      key: SETTING.coolers,
+                      value: all.filter(({ name }) => name !== row.name),
+                    },
+                    {
+                      done: "Buzdolabı silindi; ölçümleri duruyor.",
+                      onUndone: onChanged,
+                    }
+                  ).then(onChanged);
+                }}
+              >
+                Sil
+              </WriteButton>
+            ),
+          },
+        ]}
+      />
+      {edited === null ? null : (
+        <CoolerDialog
+          all={all}
+          cooler={edited === "new" ? undefined : all[edited]}
+          onClose={() => setEdited(null)}
+          onDone={() => {
+            setEdited(null);
+            onChanged();
+          }}
+        />
+      )}
+    </TableCard>
+  );
+};
+
+/** Buzdolapları: the readings of every day, and the coolers themselves. */
+const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
+  const { call, term } = useEngine();
+  const navigation = useNavigation<Route>();
+  const [search, setSearch] = useState("");
+  const [isReading, setReading] = useState(false);
+  const state = useLoad(() => call<readonly State[]>("cooler.state"), []);
+  const list = useRows<Reading>("cooler.reading", {
+    search,
+    isOn: tab === "readings",
+  });
+  const add = {
+    label: "Sıcaklık gir",
+    isWrite: true,
+    onClick: () => setReading(true),
+  };
+  const frame: Frame = {
+    title: term("coolersMenu"),
+    testId: "coolers",
+    tabs: {
+      activeId: tab,
+      onChange: (id) => navigation.replace({ view: "coolers", tab: id }),
+      items: [
+        { id: "readings", label: "Sıcaklık kayıtları" },
+        { id: "coolers", label: "Buzdolapları" },
+      ],
+    },
+  };
+  return (
+    <>
+      {tab === "coolers" ? (
+        <ListPage
+          {...frame}
+          primaryAction={add}
+          isLoading={state.isLoading && state.data === null}
+          error={state.error}
+          onRetry={state.reload}
+          panel={
+            <CoolerList coolers={state.data ?? []} onChanged={state.reload} />
+          }
+        />
+      ) : (
+        <ListPage
+          {...frame}
+          primaryAction={add}
+          search={{ value: search, onChange: setSearch, placeholder: "Dolap" }}
+          isLoading={list.isLoading}
+          error={list.error}
+          onRetry={list.reload}
+          isEmpty={list.rows.length === 0}
+          isFiltered={search !== ""}
+          onClearFilter={() => setSearch("")}
+          empty={{
+            title: "Henüz sıcaklık kaydı yok.",
+            description: "Her gün buzdolabındaki sıcaklığı yazın.",
+            action: add,
+          }}
+          {...listFooter(list)}
+        >
+          <DataTable<Reading>
+            label="Sıcaklık kayıtları"
+            rows={[...list.rows]}
+            getRowKey={({ id }) => id}
+            columns={[
+              {
+                key: "at",
+                label: "Ölçüm",
+                isAlwaysVisible: true,
+                render: ({ measured_at }) => formatDateTime(measured_at),
+              },
+              {
+                key: "cooler",
+                label: "Dolap",
+                isAlwaysVisible: true,
+                render: ({ cooler }) => cooler,
+              },
+              {
+                key: "value",
+                label: "Sıcaklık",
+                isAlwaysVisible: true,
+                render: ({ is_out, value }) =>
+                  is_out ? (
+                    <StatusBadge tone="danger">{`${value} sınır dışı`}</StatusBadge>
+                  ) : (
+                    value
+                  ),
+              },
+              {
+                key: "staff",
+                label: "Ölçen",
+                render: ({ staff_name }) => staff_name ?? "–",
+              },
+              { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
+            ]}
+          />
+        </ListPage>
+      )}
+      {isReading ? (
+        <ReadingDialog
+          coolers={state.data ?? []}
+          onClose={() => setReading(false)}
+          onDone={() => {
+            setReading(false);
+            state.reload();
+            list.reload();
+          }}
+        />
+      ) : null}
+    </>
+  );
+};
+
+export { CoolersPage };

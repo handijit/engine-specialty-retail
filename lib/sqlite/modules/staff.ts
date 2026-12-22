@@ -1,4 +1,4 @@
-import { EMPLOYEE, SETTING } from "@handijitcom/engine-specialty-retail";
+import { EMPLOYEE, SETTING, omit } from "@handijitcom/engine-specialty-retail";
 import { staffRecord } from "@handijitcom/domain-employee/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import type { RecordService } from "@handijitcom/engine-kit";
@@ -32,7 +32,7 @@ const staffModule = ({
       read: (card) => ({ discount_limit: limits()[card.id] ?? null }),
       save: (id, { values }) => {
         if (!Object.hasOwn(values, "discount_limit")) return;
-        const { [id]: _, ...others } = limits();
+        const others = omit(limits(), id);
         const limit = (values.discount_limit ?? null) as number | null;
         settings.save(
           SETTING.staffLimits,

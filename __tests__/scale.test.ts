@@ -83,7 +83,10 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
 
     const taken: Record<string, number> = {};
     const over: string[] = [];
-    /** The middle one of ten answers, in ms: another program on the computer slows a few. */
+    /**
+     * The middle one of ten answers, in ms of the processor's own time: the engine answers on one
+     * thread, and what other programs of the computer take is not its slowness.
+     */
     const time = (
       name: string,
       limit: number,
@@ -91,9 +94,10 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
       turns = 10
     ): void => {
       const times = Array.from({ length: turns }, (_, turn) => {
-        const start = performance.now();
+        const start = process.threadCpuUsage();
         ask(turn);
-        return performance.now() - start;
+        const { system, user } = process.threadCpuUsage(start);
+        return (system + user) / 1_000;
       });
       taken[name] =
         Math.round(

@@ -1,0 +1,814 @@
+import {
+  sayError,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import {
+  ContentCard,
+  ListPage,
+  RecordPage,
+  Reference,
+  TableCard,
+  useNavigation,
+  useOpen,
+  Wizard,
+} from "@handijitcom/app-kit/react";
+import type {
+  CartSummary,
+  Payment,
+  ReturnPreview,
+} from "@handijitcom/domain-pos";
+import { SALE_STATUSES } from "@handijitcom/engine-specialty-retail";
+import {
+  Alert,
+  ChipGroup,
+  DataTable,
+  Field,
+  FormGrid,
+  FormGridItem,
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  Input,
+  toast,
+  TotalsList,
+} from "@handijitcom/ui";
+import type { ComponentProps, FC, ReactElement } from "react";
+import { useRef, useState } from "react";
+
+import {
+  Badge,
+  Fact,
+  listFooter,
+  price,
+  quantity,
+  QuantityField,
+} from "../kit";
+import type { Frame } from "../kit";
+import { StaffField } from "../people";
+import { ReasonDialog } from "../reason-dialog";
+import type { RegisterLine } from "../register/cart";
+import { UsageDialog } from "../register/usage-dialog";
+import type { Route } from "../routes";
+import { ScanBox } from "../scan";
+import { useRows } from "../use-rows";
+
+type SaleRow = {
+  readonly id: string;
+  readonly version: number;
+  readonly number: string;
+  readonly completed_at: string;
+  readonly contact: string | null;
+  readonly contact_name: string;
+  readonly staff_name: string;
+  readonly kind: "sale" | "return" | "purchase";
+  readonly status: string;
+  readonly total: number;
+  readonly open_debt: number;
+};
+type SaleDetail = {
+  readonly sale: SaleRow;
+  readonly cart: {
+    readonly version: number;
+    readonly note: string;
+    readonly voidReason: string;
+    readonly returnReason: string;
+    readonly totals: {
+      readonly gross: number;
+      readonly discount: number;
+      readonly vat: number;
+      readonly total: number;
+    };
+    readonly lines: readonly RegisterLine[];
+  };
+  readonly payments: readonly (Payment & { readonly label: string })[];
+  readonly returns: readonly {
+    readonly id: string;
+    readonly number: string;
+    readonly total: number;
+    readonly day: string;
+  }[];
+  readonly returnOf: { readonly id: string; readonly number: string } | null;
+  readonly canVoid: boolean;
+  readonly canReturn: boolean;
+  readonly identity: { readonly fullName: string } | null;
+};
+type SaleInvoice = {
+  readonly id: string;
+  readonly number: string | null;
+  readonly isDraft: boolean;
+};
+
+const TITLES = { sale: "Satış", return: "İade", purchase: "Alım" } as const;
+
+/** The columns of a list of sales; on a person's own page their name is left out. */
+const useSaleColumns = (
+  isOfPerson = false
+): ComponentProps<typeof DataTable<SaleRow>>["columns"] => {
+  const { term } = useEngine();
+  const open = useOpen<Route>();
+  return [
+    {
+      key: "number",
+      label: "No",
+      isAlwaysVisible: true,
+      render: ({ number }) => number,
+    },
+    {
+      key: "at",
+      label: "Tarih",
+      render: ({ completed_at }) => formatDateTime(completed_at),
+    },
+    ...(isOfPerson
+      ? []
+      : [
+          {
+            key: "contact",
+            label: term("customer"),
+            render: ({ contact, contact_name }: SaleRow) =>
+              contact === null ? (
+                contact_name || "–"
+              ) : (
+                <Reference
+                  text={contact_name}
+                  onOpen={open("person", contact)}
+                />
+              ),
+          },
+          {
+            key: "staff",
+            label: term("cashier"),
+            render: ({ staff_name }: SaleRow) => staff_name || "–",
+          },
+        ]),
+    {
+      key: "status",
+      label: "Durum",
+      render: ({ status }) => <Badge of={SALE_STATUSES} value={status} />,
+    },
+    {
+      key: "debt",
+      label: "Kalan borç",
+      isMoney: true,
+      render: ({ open_debt }) =>
+        open_debt === 0 ? "–" : formatMoney(open_debt),
+    },
+    {
+      key: "total",
+      label: "Toplam",
+      isMoney: true,
+      isAlwaysVisible: true,
+      render: ({ total }) => formatMoney(total),
+    },
+  ];
+};
+
+/** Satışlar: every finished sale, return and purchase, the newest first. */
+const SaleList = ({ frame }: { readonly frame: Frame }): ReactElement => {
+  const navigation = useNavigation<Route>();
+  const [search, setSearch] = useState("");
+  const list = useRows<SaleRow>("pos.sale", { search });
+  const columns = useSaleColumns();
+  return (
+    <ListPage
+      {...frame}
+      primaryAction={{
+        label: "İade al",
+        isWrite: true,
+        onClick: () => navigation.navigate({ view: "return" }),
+      }}
+      search={{
+        value: search,
+        onChange: setSearch,
+        placeholder: "Satış no, ad ya da ürün",
+      }}
+      isLoading={list.isLoading}
+      error={list.error}
+      onRetry={list.reload}
+      isEmpty={list.rows.length === 0}
+      isFiltered={search !== ""}
+      onClearFilter={() => setSearch("")}
+      empty={{
+        title: "Henüz satış yok.",
+        description: "Tamamlanan satışlar, iadeler ve alımlar burada görünür.",
+      }}
+      {...listFooter(list)}
+    >
+      <DataTable<SaleRow>
+        label="Satışlar"
+        rows={list.rows}
+        getRowKey={({ id }) => id}
+        onRowActivate={({ id }) => navigation.navigate({ view: "sale", id })}
+        columns={columns}
+      />
+    </ListPage>
+  );
+};
+
+const lineColumns: ComponentProps<typeof DataTable<RegisterLine>>["columns"] = [
+  {
+    key: "name",
+    label: "Ürün",
+    isAlwaysVisible: true,
+    render: ({ detail, name }) => (
+      <>
+        {name}
+        {detail === null ? null : <span className="retail-note">{detail}</span>}
+      </>
+    ),
+  },
+  {
+    key: "quantity",
+    label: "Miktar",
+    isNumeric: true,
+    render: (line) => quantity(line.quantity, line.unit),
+  },
+  {
+    key: "price",
+    label: "Birim fiyat",
+    isMoney: true,
+    render: ({ unitPrice }) => price(unitPrice),
+  },
+  {
+    key: "discount",
+    label: "İndirim",
+    isMoney: true,
+    render: (line) => {
+      const off = line.lineDiscount + line.offerDiscount + line.cartDiscount;
+      return off === 0 ? "–" : formatMoney(off);
+    },
+  },
+  {
+    key: "reason",
+    label: "Neden",
+    render: ({ reason }) => reason || "–",
+  },
+  {
+    key: "vat",
+    label: "KDV",
+    isMoney: true,
+    render: ({ vat }) => formatMoney(vat),
+  },
+  {
+    key: "total",
+    label: "Tutar",
+    isMoney: true,
+    isAlwaysVisible: true,
+    render: ({ total }) => formatMoney(total),
+  },
+];
+
+/** Satış: what was sold, how it was paid, its returns and its invoice. */
+const SalePage: FC<{ readonly id: string }> = ({ id }) => {
+  const { call, print, term } = useEngine();
+  const navigation = useNavigation<Route>();
+  const open = useOpen<Route>();
+  const [dialog, setDialog] = useState<"void" | "usage" | null>(null);
+  const load = useLoad(
+    () =>
+      Promise.all([
+        call<SaleDetail>("pos.sale.detail", { sale: id }),
+        call<SaleInvoice | null>("billing.invoice.of", { sale: id }),
+      ]),
+    [id]
+  );
+  if (load.data === null)
+    return (
+      <RecordPage
+        testId="sale"
+        title="Satış"
+        isLoading={load.isLoading}
+        error={load.error}
+        onRetry={load.reload}
+        tabs={[]}
+      />
+    );
+  const [detail, invoice] = load.data;
+  const { cart, payments, returnOf, returns, sale } = detail;
+  const isLive = sale.status !== "voided";
+  const openInvoice = async (): Promise<void> => {
+    try {
+      const { id: made } = await call<{ id: string }>(
+        sale.kind === "return"
+          ? "billing.invoice.return"
+          : "billing.invoice.draft",
+        { sale: id }
+      );
+      navigation.navigate({ view: "invoice", id: made });
+    } catch (error) {
+      toast.error(sayError(error));
+    }
+  };
+  const slip = sale.kind === "purchase" ? "buyback-slip" : "sale-slip";
+  const medicines = cart.lines.filter(({ isMedicine }) => isMedicine);
+  return (
+    <>
+      <RecordPage
+        testId="sale"
+        title={`${TITLES[sale.kind]} ${sale.number}`}
+        status={
+          SALE_STATUSES.find(({ value }) => value === sale.status) as never
+        }
+        meta={[formatDateTime(sale.completed_at), sale.staff_name]
+          .filter(Boolean)
+          .join(" · ")}
+        {...(sale.kind === "purchase" || !isLive
+          ? {}
+          : {
+              nextStep:
+                invoice === null
+                  ? {
+                      label:
+                        sale.kind === "return"
+                          ? "İade faturası kes"
+                          : "Fatura kes",
+                      isWrite: true,
+                      onClick: () => void openInvoice(),
+                    }
+                  : {
+                      label: "Faturayı aç",
+                      onClick: () =>
+                        navigation.navigate({
+                          view: "invoice",
+                          id: invoice.id,
+                        }),
+                    },
+            })}
+        actions={[
+          {
+            id: "print",
+            label: "Fişi yazdır",
+            onSelect: () => void print({ output: slip, record: id }),
+          },
+          ...(detail.canReturn
+            ? [
+                {
+                  id: "return",
+                  label: "İade al",
+                  isWrite: true,
+                  onSelect: () =>
+                    navigation.navigate({ view: "return", sale: id }),
+                },
+              ]
+            : []),
+          ...(medicines.length > 0 && isLive && sale.kind === "sale"
+            ? [
+                {
+                  id: "usage",
+                  label: "Kullanım etiketi",
+                  isWrite: true,
+                  onSelect: () => setDialog("usage"),
+                },
+              ]
+            : []),
+          ...(detail.canVoid
+            ? [
+                {
+                  id: "void",
+                  label: "İptal et",
+                  isWrite: true,
+                  isDanger: true,
+                  onSelect: () => setDialog("void"),
+                },
+              ]
+            : []),
+        ]}
+        tabs={[
+          {
+            id: "summary",
+            label: "Özet",
+            frame: "cards",
+            content: (
+              <>
+                <ContentCard>
+                  <FormGrid>
+                    <Fact
+                      label={term("customer")}
+                      value={sale.contact_name}
+                      onOpen={
+                        sale.contact === null
+                          ? undefined
+                          : open("person", sale.contact)
+                      }
+                    />
+                    <Fact
+                      label="Kalan borç"
+                      value={
+                        sale.open_debt === 0
+                          ? null
+                          : formatMoney(sale.open_debt)
+                      }
+                    />
+                    {returnOf === null ? null : (
+                      <Fact
+                        label="İade edilen satış"
+                        value={returnOf.number}
+                        onOpen={open("sale", returnOf.id)}
+                      />
+                    )}
+                    {detail.identity === null ? null : (
+                      <Fact
+                        label="Kimliği alınan"
+                        value={detail.identity.fullName}
+                      />
+                    )}
+                    {[
+                      ["Not", cart.note],
+                      ["İade nedeni", cart.returnReason],
+                      ["İptal nedeni", cart.voidReason],
+                    ].map(([label, text]) =>
+                      text === "" ? null : (
+                        <Fact
+                          key={label}
+                          span={12}
+                          label={label as string}
+                          value={text}
+                        />
+                      )
+                    )}
+                  </FormGrid>
+                </ContentCard>
+                <TableCard title="Ürünler">
+                  <DataTable<RegisterLine>
+                    label="Ürünler"
+                    rows={cart.lines}
+                    getRowKey={(line) => line.id}
+                    columns={lineColumns}
+                  />
+                </TableCard>
+                <ContentCard title="Ödeme">
+                  <TotalsList
+                    items={[
+                      ...(cart.totals.discount === 0
+                        ? []
+                        : [
+                            {
+                              term: "Ara toplam",
+                              description: formatMoney(cart.totals.gross),
+                            },
+                            {
+                              term: "İndirim",
+                              description: formatMoney(-cart.totals.discount),
+                            },
+                          ]),
+                      {
+                        term: "KDV",
+                        description: formatMoney(cart.totals.vat),
+                      },
+                      {
+                        term: "Toplam",
+                        description: formatMoney(cart.totals.total),
+                        isTotal: true,
+                      },
+                      ...payments.map((payment) => ({
+                        term: [
+                          payment.label,
+                          payment.dueOn === null
+                            ? null
+                            : `ödeme tarihi ${formatDate(payment.dueOn)}`,
+                          payment.reason || null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                        description: formatMoney(payment.amountBase),
+                      })),
+                    ]}
+                  />
+                </ContentCard>
+                {returns.length === 0 ? null : (
+                  <TableCard title="İadeler">
+                    <DataTable
+                      label="İadeler"
+                      rows={returns}
+                      getRowKey={(row) => row.id}
+                      onRowActivate={(row) =>
+                        navigation.navigate({ view: "sale", id: row.id })
+                      }
+                      columns={[
+                        {
+                          key: "number",
+                          label: "No",
+                          isAlwaysVisible: true,
+                          render: ({ number }) => number,
+                        },
+                        {
+                          key: "day",
+                          label: "Tarih",
+                          render: ({ day }) => formatDate(day),
+                        },
+                        {
+                          key: "total",
+                          label: "Tutar",
+                          isMoney: true,
+                          render: ({ total }) => formatMoney(total),
+                        },
+                      ]}
+                    />
+                  </TableCard>
+                )}
+              </>
+            ),
+          },
+        ]}
+      />
+      {dialog === "void" ? (
+        <ReasonDialog
+          title={`${TITLES[sale.kind]} iptal edilsin mi?`}
+          description="Ürünler stoğa, ödeme kasaya geri işlenir. Kayıt iptal olarak kalır."
+          submitLabel="İptal et"
+          onClose={() => setDialog(null)}
+          onSubmit={async (reason) => {
+            await call("pos.cart.void", {
+              cart: id,
+              version: cart.version,
+              reason,
+            });
+            toast.success("İptal edildi.");
+            setDialog(null);
+            load.reload();
+          }}
+        />
+      ) : null}
+      {dialog === "usage" ? (
+        <UsageDialog
+          lines={medicines.map((line) => ({
+            id: line.id,
+            name: line.name,
+            type: "pos.cart_line",
+          }))}
+          onSave={({ id: line }, usage) =>
+            call("pos.lineUsage.save", { line, usage })
+          }
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+    </>
+  );
+};
+
+type Returnable = {
+  readonly line: RegisterLine;
+  readonly returnable: number;
+  readonly amount: number;
+};
+type Way = "plan" | "cash" | "exchange";
+
+/** İade al: the sale, what comes back, and how its worth is given. */
+const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
+  const { call, print } = useEngine();
+  const navigation = useNavigation<Route>();
+  const requestId = useRef(crypto.randomUUID());
+  const [sale, setSale] = useState<string | null>(given ?? null);
+  const [found, setFound] = useState<readonly CartSummary[]>([]);
+  const [back, setBack] = useState<Readonly<Record<string, number | null>>>({});
+  const [way, setWay] = useState<Way>("plan");
+  const [reason, setReason] = useState("");
+  const [staff, setStaff] = useState<string | null>(null);
+  const [step, setStep] = useState(given === undefined ? 0 : 1);
+  const lines = useLoad(
+    () =>
+      sale === null
+        ? Promise.resolve([])
+        : call<readonly Returnable[]>("pos.return.lines", { sale }),
+    [sale]
+  );
+  const rows = lines.data ?? [];
+  const asked = rows.flatMap(({ line }) => {
+    const wanted = back[line.id] ?? 0;
+    return wanted > 0 ? [{ line: line.id, quantity: wanted }] : [];
+  });
+  const preview = useLoad(
+    () =>
+      sale === null || asked.length === 0
+        ? Promise.resolve(null)
+        : call<ReturnPreview>("pos.return.preview", { sale, lines: asked }),
+    [sale, JSON.stringify(asked)]
+  );
+  const worth = preview.data;
+  const finish = async (): Promise<void> => {
+    if (way === "exchange") {
+      navigation.navigate({
+        view: "till",
+        tab: "register",
+        exchange: { sale: sale as string, lines: asked },
+      });
+      return;
+    }
+    const { id, number } = await call<{ id: string; number: string }>(
+      "pos.return.create",
+      {
+        requestId: requestId.current,
+        sale,
+        lines: asked,
+        reason: reason.trim(),
+        staff,
+        ...(way === "cash" && (worth?.due ?? 0) > 0
+          ? { payments: [{ method: "cash", amount: worth?.due }] }
+          : {}),
+      }
+    );
+    toast.success(`İade ${number} alındı.`, {
+      action: {
+        label: "Fişi yazdır",
+        onClick: () => void print({ output: "sale-slip", record: id }),
+      },
+    });
+    navigation.replace({ view: "sale", id });
+  };
+  return (
+    <Wizard
+      title="İade al"
+      testId="return-wizard"
+      stepIndex={step}
+      onStepChange={setStep}
+      finishLabel={way === "exchange" ? "Yeni satışa geç" : "İadeyi al"}
+      onFinish={finish}
+      onCancel={() => navigation.back()}
+      steps={[
+        {
+          id: "sale",
+          label: "Satış",
+          validate: () =>
+            sale === null ? "İade edilecek satışı seçin." : null,
+          render: () => (
+            <>
+              <ScanBox
+                label="Satış no ya da ürün"
+                hint="Fişteki numarayı yazın ya da ürünün barkodunu okutun."
+                onCode={async (text) => {
+                  const all = await call<readonly CartSummary[]>(
+                    "pos.return.find",
+                    { text }
+                  );
+                  setFound(all);
+                  setBack({});
+                  setSale(all.length === 1 ? (all[0]?.id ?? null) : null);
+                  if (all.length === 0) throw new Error("Satış bulunamadı.");
+                  return all.length === 1
+                    ? `Satış ${all[0]?.receiptNo ?? ""} seçildi.`
+                    : `${String(all.length)} satış bulundu; birini seçin.`;
+                }}
+              />
+              {found.length === 0 ? null : (
+                <DataTable<CartSummary>
+                  label="Bulunan satışlar"
+                  rows={found}
+                  getRowKey={({ id }) => id}
+                  onRowActivate={({ id }) => {
+                    setSale(id);
+                    setBack({});
+                    setStep(1);
+                  }}
+                  columns={[
+                    {
+                      key: "number",
+                      label: "No",
+                      isAlwaysVisible: true,
+                      render: ({ receiptNo }) => receiptNo,
+                    },
+                    {
+                      key: "at",
+                      label: "Tarih",
+                      render: ({ completedAt }) =>
+                        formatDateTime(completedAt as string),
+                    },
+                    {
+                      key: "customer",
+                      label: "Kime",
+                      render: ({ customerName }) => customerName || "–",
+                    },
+                    {
+                      key: "total",
+                      label: "Toplam",
+                      isMoney: true,
+                      render: ({ total }) => formatMoney(total),
+                    },
+                  ]}
+                />
+              )}
+            </>
+          ),
+        },
+        {
+          id: "lines",
+          label: "Ürünler",
+          validate: () =>
+            asked.length === 0
+              ? "Geri gelen ürünün miktarını yazın."
+              : rows.some(
+                    ({ line, returnable }) => (back[line.id] ?? 0) > returnable
+                  )
+                ? "Satılandan fazlası geri alınamaz."
+                : null,
+          render: () =>
+            lines.error !== null ? (
+              <Alert tone="danger">{lines.error}</Alert>
+            ) : rows.length === 0 && lines.data !== null ? (
+              <Alert tone="warning">
+                Bu satışta geri alınacak ürün kalmadı.
+              </Alert>
+            ) : (
+              <FormGrid>
+                {rows.map(({ line, returnable }) => (
+                  <FormGridItem key={line.id} span={6}>
+                    <QuantityField
+                      label={line.name}
+                      unit={line.unit}
+                      hint={`En çok ${quantity(returnable, line.unit)}`}
+                      value={back[line.id] ?? null}
+                      onChange={(value) =>
+                        setBack({ ...back, [line.id]: value })
+                      }
+                    />
+                  </FormGridItem>
+                ))}
+              </FormGrid>
+            ),
+        },
+        {
+          id: "money",
+          label: "Geri ödeme",
+          validate: () =>
+            way !== "exchange" && reason.trim() === ""
+              ? "İadenin nedenini yazın."
+              : null,
+          render: () => (
+            <FormGrid>
+              <FormGridItem span={12}>
+                <TotalsList
+                  items={[
+                    {
+                      term: "İade tutarı",
+                      description: formatMoney(worth?.total ?? 0),
+                      isTotal: true,
+                    },
+                    ...((worth?.debt ?? 0) === 0
+                      ? []
+                      : [
+                          {
+                            term: "Borcundan düşülür",
+                            description: formatMoney(worth?.debt ?? 0),
+                          },
+                        ]),
+                    ...((worth?.due ?? 0) === 0
+                      ? []
+                      : [
+                          {
+                            term: "Geri verilir",
+                            description: formatMoney(worth?.due ?? 0),
+                          },
+                        ]),
+                  ]}
+                />
+              </FormGridItem>
+              <FormGridItem span={12}>
+                <Field label="Nasıl">
+                  {({ id }) => (
+                    <ChipGroup<Way>
+                      id={id}
+                      label="Nasıl"
+                      value={way}
+                      onChange={(next) => {
+                        if (next !== null) setWay(next);
+                      }}
+                      options={[
+                        { value: "plan", label: "Ödendiği gibi" },
+                        { value: "cash", label: "Nakit" },
+                        {
+                          value: "exchange",
+                          label: "Değişim: yeni satışa say",
+                        },
+                      ]}
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+              {way === "exchange" ? null : (
+                <>
+                  <FormGridItem span={12}>
+                    <Field label="Neden" isRequired>
+                      {(props) => (
+                        <Input
+                          {...props}
+                          maxLength={300}
+                          value={reason}
+                          onChange={(event) => setReason(event.target.value)}
+                        />
+                      )}
+                    </Field>
+                  </FormGridItem>
+                  <FormGridItem span={6}>
+                    <StaffField value={staff} onChange={setStaff} />
+                  </FormGridItem>
+                </>
+              )}
+            </FormGrid>
+          ),
+        },
+      ]}
+    />
+  );
+};
+
+export type { SaleRow };
+export { ReturnPage, SaleList, SalePage, useSaleColumns };

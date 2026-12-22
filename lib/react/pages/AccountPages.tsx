@@ -1,0 +1,666 @@
+import { today } from "@handijitcom/date";
+import {
+  ProgramRecordDialog,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import {
+  ContentCard,
+  ListPage,
+  RecordPage,
+  TableCard,
+  useNavigation,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
+import type { MovementListRow } from "@handijitcom/domain-treasury";
+import {
+  ExpenseDialog,
+  ReverseMovementDialog,
+  TransferDialog,
+  useTreasuryTexts,
+} from "@handijitcom/domain-treasury/react";
+import { CASH_ACCOUNT } from "@handijitcom/engine-specialty-retail";
+import {
+  DataTable,
+  Field,
+  FormGrid,
+  FormGridItem,
+  formatDate,
+  formatMoney,
+  MoneyInput,
+  toast,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { FC, ReactElement } from "react";
+import { useState } from "react";
+
+import { ActionDialog } from "../action-dialog";
+import { Fact, labelOf, moneyOf } from "../kit";
+import type { Frame, Page } from "../kit";
+import type { Route } from "../routes";
+import { ChosenBar, useSelection } from "../selection";
+
+type Account = {
+  readonly id: string;
+  readonly version: number;
+  readonly name: string;
+  readonly kind: "cash" | "bank" | "pos";
+  readonly currency: string;
+  readonly iban: string | null;
+  readonly balance: number;
+  readonly is_active: boolean;
+};
+const KINDS = CASH_ACCOUNT.fields.kind.options;
+const FIELDS = [
+  "name",
+  "kind",
+  "currency",
+  "iban",
+  "commission_ppm",
+  "settlement_days",
+  "settlement_account_id",
+  "opening_balance",
+  "opening_rate",
+] as const;
+const EDIT_FIELDS = [
+  "name",
+  "iban",
+  "commission_ppm",
+  "settlement_days",
+  "settlement_account_id",
+  "is_active",
+] as const;
+
+type Moving = "expense" | "income" | "transfer";
+
+/** Gider, Gelir and Virman: money moved by hand, from the list or from one account's page. */
+const MoneyDialog = ({
+  accounts,
+  from,
+  kind,
+  onClose,
+  onDone,
+}: {
+  readonly kind: Moving;
+  readonly accounts: readonly Account[];
+  /** The account of the page it was opened from. */
+  readonly from?: string;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const own = accounts.filter(
+    ({ is_active, kind: type }) => is_active && type !== "pos"
+  );
+  if (kind === "transfer")
+    return (
+      <TransferDialog
+        isOpen
+        today={today()}
+        accounts={own as never}
+        fromAccountId={(from ?? null) as never}
+        onClose={onClose}
+        port={{
+          transfer: async ({ fromAccountId, toAccountId, ...input }) => {
+            await call("treasury.transfer", {
+              ...input,
+              description: input.description ?? "",
+              from: fromAccountId,
+              to: toAccountId,
+            });
+            toast.success("Virman kaydedildi.");
+            onDone();
+          },
+        }}
+      />
+    );
+  return (
+    <ExpenseDialog
+      kind={kind}
+      today={today()}
+      accounts={[...own].sort(
+        (a, b) => Number(b.id === from) - Number(a.id === from)
+      )}
+      onClose={onClose}
+      onSaved={() => {
+        onClose();
+        onDone();
+      }}
+      port={{
+        save: async ({
+          accountId,
+          amount,
+          date,
+          description,
+          documentRef,
+          rate,
+        }) => {
+          await call("treasury.expense", {
+            account: accountId,
+            amount,
+            date,
+            kind,
+            description: [description, documentRef].filter(Boolean).join(" · "),
+            ...(rate === undefined ? {} : { rate }),
+          });
+          toast.success(
+            kind === "expense" ? "Gider kaydedildi." : "Gelir kaydedildi."
+          );
+        },
+      }}
+    />
+  );
+};
+
+/** Kasalar: the tills, the banks and what card companies are still to pay out. */
+const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
+  const { call } = useEngine();
+  const navigation = useNavigation<Route>();
+  const [search, setSearch] = useState("");
+  const [dialog, setDialog] = useState<Moving | "new" | null>(null);
+  const list = useLoad(
+    () => call<Page<Account>>("treasury.account:list", { limit: 200 }),
+    []
+  );
+  const wanted = search.trim().toLocaleLowerCase("tr-TR");
+  const accounts = list.data?.rows ?? [];
+  const rows = accounts.filter(({ name }) =>
+    name.toLocaleLowerCase("tr-TR").includes(wanted)
+  );
+  const close = (): void => setDialog(null);
+  return (
+    <>
+      <ListPage
+        {...frame}
+        primaryAction={{
+          label: "Gider yaz",
+          isWrite: true,
+          onClick: () => setDialog("expense"),
+        }}
+        moreActions={[
+          {
+            id: "transfer",
+            label: "Para yatır ya da aktar",
+            isWrite: true,
+            onSelect: () => setDialog("transfer"),
+          },
+          {
+            id: "income",
+            label: "Gelir yaz",
+            isWrite: true,
+            onSelect: () => setDialog("income"),
+          },
+          {
+            id: "new",
+            label: "Yeni hesap",
+            isWrite: true,
+            onSelect: () => setDialog("new"),
+          },
+        ]}
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: "Hesap adı",
+        }}
+        isLoading={list.isLoading && list.data === null}
+        error={list.error}
+        onRetry={list.reload}
+        isEmpty={rows.length === 0}
+        isFiltered={search !== ""}
+        onClearFilter={() => setSearch("")}
+        empty={{
+          title: "Henüz hesap yok.",
+          description: "İlk satışla kasa kendiliğinden açılır.",
+        }}
+        footer={{ count: `${String(rows.length)} hesap` }}
+      >
+        <DataTable<Account>
+          label="Kasalar"
+          rows={rows}
+          getRowKey={({ id }) => id}
+          onRowActivate={({ id }) =>
+            navigation.navigate({ view: "account", id })
+          }
+          columns={[
+            {
+              key: "name",
+              label: "Hesap",
+              isAlwaysVisible: true,
+              render: ({ name }) => name,
+            },
+            {
+              key: "kind",
+              label: "Tür",
+              render: ({ is_active, kind }) =>
+                `${labelOf(KINDS, kind)}${is_active ? "" : " (kapalı)"}`,
+            },
+            {
+              key: "balance",
+              label: "Bakiye",
+              isMoney: true,
+              isAlwaysVisible: true,
+              render: ({ balance, currency }) => moneyOf(balance, currency),
+            },
+          ]}
+        />
+      </ListPage>
+      {dialog === "new" ? (
+        <ProgramRecordDialog
+          record="account"
+          title="Yeni hesap"
+          fields={FIELDS}
+          onClose={close}
+          onSaved={() => {
+            close();
+            list.reload();
+          }}
+        />
+      ) : dialog === null ? null : (
+        <MoneyDialog
+          kind={dialog}
+          accounts={accounts}
+          onClose={close}
+          onDone={list.reload}
+        />
+      )}
+    </>
+  );
+};
+
+type Movement = Pick<
+  MovementListRow,
+  "id" | "number" | "kind" | "amount" | "currency" | "date" | "accountName"
+> & {
+  readonly party: string | null;
+  readonly description: string | null;
+  readonly undo: MovementListRow["undo"];
+  readonly isCollection: boolean;
+  readonly isTakenBack: boolean;
+};
+type Pending = {
+  readonly movementId: string;
+  readonly date: string;
+  readonly valueDate: string | null;
+  readonly amount: number;
+  readonly expectedCommission: number;
+  readonly description: string | null;
+};
+type Claims = {
+  readonly account: string;
+  readonly rows: readonly Pending[];
+};
+
+/** Bankaya yattı: the chosen card payments, less what the card company kept. */
+const SettleDialog = ({
+  account,
+  onClose,
+  onDone,
+  rows,
+}: {
+  readonly account: string;
+  readonly rows: readonly Pending[];
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const total = rows.reduce((sum, { amount }) => sum + amount, 0);
+  const expected = rows.reduce(
+    (sum, { expectedCommission }) => sum + expectedCommission,
+    0
+  );
+  const [commission, setCommission] = useState<number | null>(expected);
+  return (
+    <ActionDialog
+      title="Bankaya yattı"
+      description={`${String(rows.length)} ödeme, toplam ${formatMoney(total)}.`}
+      submitLabel="Kaydet"
+      testId="settle-dialog"
+      isDirty={commission !== expected}
+      fields={["commission"]}
+      onClose={onClose}
+      onSubmit={async () => {
+        await call("treasury.intermediary.settle", {
+          account,
+          movements: rows.map(({ movementId }) => movementId),
+          commission: commission ?? 0,
+        });
+        toast.success(
+          `${formatMoney(total - (commission ?? 0))} bankaya işlendi.`
+        );
+        onDone();
+      }}
+    >
+      {(problem) => (
+        <FormGridItem span={6}>
+          <Field
+            label="Kesilen komisyon"
+            hint={`Hesaba yatan ${formatMoney(total - (commission ?? 0))}`}
+            error={problem("commission")}
+          >
+            {(props) => (
+              <MoneyInput
+                {...props}
+                minorDigits={2}
+                currency="TL"
+                value={commission}
+                onChange={setCommission}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      )}
+    </ActionDialog>
+  );
+};
+
+/** Kart alacağı: the payments the card company is still to pay out. */
+const PendingTable = ({
+  account,
+  onChanged,
+  rows,
+}: {
+  readonly account: string;
+  readonly rows: readonly Pending[];
+  readonly onChanged: () => void;
+}): ReactElement => {
+  const [isSettling, setSettling] = useState(false);
+  const selection = useSelection(
+    rows,
+    ({ movementId }) => movementId,
+    ({ amount, date }) => `${formatDate(date)}, ${formatMoney(amount)}`
+  );
+  return (
+    <TableCard title="Bankaya yatmayı bekleyen">
+      <DataTable<Pending>
+        label="Bankaya yatmayı bekleyen"
+        rows={[...rows]}
+        getRowKey={({ movementId }) => movementId}
+        emptyMessage="Bekleyen ödeme yok."
+        bulkBar={
+          selection.chosen.length === 0 ? undefined : (
+            <ChosenBar count={selection.chosen.length}>
+              <WriteButton
+                type="button"
+                size={UISize.SMALL}
+                variant={UIVariant.SECONDARY}
+                onClick={() => setSettling(true)}
+              >
+                Bankaya yattı
+              </WriteButton>
+            </ChosenBar>
+          )
+        }
+        columns={[
+          selection.column,
+          {
+            key: "date",
+            label: "Tarih",
+            isAlwaysVisible: true,
+            render: ({ date }) => formatDate(date),
+          },
+          {
+            key: "due",
+            label: "Beklenen gün",
+            render: ({ valueDate }) =>
+              valueDate === null ? "–" : formatDate(valueDate),
+          },
+          {
+            key: "text",
+            label: "Açıklama",
+            render: ({ description }) => description || "–",
+          },
+          {
+            key: "commission",
+            label: "Komisyon",
+            isMoney: true,
+            render: ({ expectedCommission }) => formatMoney(expectedCommission),
+          },
+          {
+            key: "amount",
+            label: "Tutar",
+            isMoney: true,
+            isAlwaysVisible: true,
+            render: ({ amount }) => formatMoney(amount),
+          },
+        ]}
+      />
+      {isSettling ? (
+        <SettleDialog
+          account={account}
+          rows={selection.chosen}
+          onClose={() => setSettling(false)}
+          onDone={() => {
+            setSettling(false);
+            selection.clear();
+            onChanged();
+          }}
+        />
+      ) : null}
+    </TableCard>
+  );
+};
+
+/** Bir kasa: what it holds and every movement of it. */
+const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
+  const { call } = useEngine();
+  const navigation = useNavigation<Route>();
+  const { movementKinds } = useTreasuryTexts();
+  const [dialog, setDialog] = useState<Moving | "edit" | null>(null);
+  const [undone, setUndone] = useState<Movement | null>(null);
+  const [limit, setLimit] = useState(100);
+  const load = useLoad(
+    () =>
+      Promise.all([
+        call<Account>("treasury.account:get", id),
+        call<Page<Movement>>("treasury.movements", { account: id, limit }),
+        call<Page<Account>>("treasury.account:list", { limit: 200 }),
+        call<readonly Claims[]>("treasury.intermediary.statement"),
+      ]),
+    [id, limit]
+  );
+  const back = {
+    label: "Kasalar",
+    onClick: () => navigation.navigate({ view: "till", tab: "accounts" }),
+  };
+  if (load.data === null)
+    return (
+      <RecordPage
+        testId="account"
+        title="Hesap"
+        back={back}
+        isLoading={load.isLoading}
+        error={load.error}
+        onRetry={load.reload}
+        tabs={[]}
+      />
+    );
+  const [account, movements, accounts, claims] = load.data;
+  const pending = claims.find((each) => each.account === id);
+  const close = (): void => setDialog(null);
+  const { currency } = account;
+  return (
+    <>
+      <RecordPage
+        testId="account"
+        title={account.name}
+        meta={labelOf(KINDS, account.kind)}
+        back={back}
+        {...(account.kind === "pos"
+          ? {}
+          : {
+              nextStep: {
+                label: "Gider yaz",
+                isWrite: true,
+                onClick: () => setDialog("expense" as const),
+              },
+            })}
+        actions={
+          account.kind === "pos"
+            ? []
+            : [
+                {
+                  id: "transfer",
+                  label: "Para yatır ya da aktar",
+                  isWrite: true,
+                  onSelect: () => setDialog("transfer"),
+                },
+                {
+                  id: "income",
+                  label: "Gelir yaz",
+                  isWrite: true,
+                  onSelect: () => setDialog("income"),
+                },
+              ]
+        }
+        tabs={[
+          {
+            id: "summary",
+            label: "Özet",
+            frame: "cards",
+            content: (
+              <>
+                <ContentCard
+                  title="Hesap"
+                  actions={
+                    <WriteButton
+                      type="button"
+                      size={UISize.SMALL}
+                      variant={UIVariant.GHOST}
+                      onClick={() => setDialog("edit")}
+                    >
+                      Düzenle
+                    </WriteButton>
+                  }
+                >
+                  <FormGrid>
+                    <Fact
+                      label="Bakiye"
+                      value={moneyOf(account.balance, currency)}
+                    />
+                    {account.kind === "bank" ? (
+                      <Fact label="IBAN" value={account.iban} span={6} />
+                    ) : null}
+                  </FormGrid>
+                </ContentCard>
+                {pending === undefined ? null : (
+                  <PendingTable
+                    account={id}
+                    rows={pending.rows}
+                    onChanged={load.reload}
+                  />
+                )}
+                <TableCard title="Hareketler">
+                  <DataTable<Movement>
+                    label="Hareketler"
+                    rows={[...movements.rows]}
+                    getRowKey={(row) => row.id}
+                    emptyMessage="Henüz hareket yok."
+                    columns={[
+                      {
+                        key: "date",
+                        label: "Tarih",
+                        isAlwaysVisible: true,
+                        render: ({ date }) => formatDate(date),
+                      },
+                      {
+                        key: "kind",
+                        label: "İşlem",
+                        isAlwaysVisible: true,
+                        render: ({ isTakenBack, kind }) =>
+                          `${movementKinds[kind] ?? kind}${isTakenBack ? " (geri alındı)" : ""}`,
+                      },
+                      {
+                        key: "text",
+                        label: "Açıklama",
+                        render: ({ description, party }) =>
+                          [party, description].filter(Boolean).join(" · ") ||
+                          "–",
+                      },
+                      {
+                        key: "amount",
+                        label: "Tutar",
+                        isMoney: true,
+                        isAlwaysVisible: true,
+                        render: ({ amount }) => moneyOf(amount, currency),
+                      },
+                      {
+                        key: "undo",
+                        srLabel: "Geri al",
+                        align: "end",
+                        render: (row) =>
+                          row.undo === null ? null : (
+                            <WriteButton
+                              type="button"
+                              size={UISize.SMALL}
+                              variant={UIVariant.GHOST}
+                              onClick={() => setUndone(row)}
+                            >
+                              Geri al
+                            </WriteButton>
+                          ),
+                      },
+                    ]}
+                  />
+                  {movements.rows.length < movements.total && limit < 500 ? (
+                    <WriteButton
+                      type="button"
+                      isWrite={false}
+                      size={UISize.SMALL}
+                      variant={UIVariant.GHOST}
+                      onClick={() => setLimit(500)}
+                    >
+                      Daha fazla göster
+                    </WriteButton>
+                  ) : null}
+                </TableCard>
+              </>
+            ),
+          },
+        ]}
+      />
+      {dialog === "edit" ? (
+        <ProgramRecordDialog
+          record="account"
+          title="Hesabı düzenle"
+          fields={EDIT_FIELDS}
+          row={account}
+          onClose={close}
+          onSaved={() => {
+            close();
+            load.reload();
+          }}
+        />
+      ) : dialog === null ? null : (
+        <MoneyDialog
+          kind={dialog}
+          from={id}
+          accounts={accounts.rows}
+          onClose={close}
+          onDone={load.reload}
+        />
+      )}
+      {undone === null || undone.undo === null ? null : (
+        <ReverseMovementDialog
+          movement={{ ...undone, undo: undone.undo }}
+          onClose={() => setUndone(null)}
+          onDone={() => {
+            setUndone(null);
+            load.reload();
+          }}
+          port={{
+            takeBack: (movement, { reason }) =>
+              call(
+                undone.isCollection
+                  ? "billing.collect.reverse"
+                  : "treasury.movement.reverse",
+                { movement, reason }
+              ),
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+export { AccountList, AccountPage };

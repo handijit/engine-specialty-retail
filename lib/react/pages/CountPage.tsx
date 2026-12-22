@@ -42,7 +42,7 @@ import {
   useRun,
 } from "../kit";
 import type { Route } from "../routes";
-import { ScanBox } from "../scan";
+import { ScanBox, useAsked } from "../scan";
 import { useSheet } from "../use-sheet";
 
 type Session = {
@@ -318,9 +318,12 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const { isBusy, run } = useRun();
   const { isReading, readLines } = useSheet();
   const [current, setCurrent] = useState(tab);
-  const [dialog, setDialog] = useState<"set" | "approve" | "cancel" | null>(
-    null
-  );
+  const {
+    ask,
+    asked: dialog,
+    close,
+    closed,
+  } = useAsked<"set" | "approve" | "cancel">();
   const load = useLoad(
     () =>
       Promise.all([
@@ -335,7 +338,6 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     [id]
   );
   const { data } = load;
-  const close = (): void => setDialog(null);
   const changed = (): void => {
     close();
     load.reload();
@@ -426,6 +428,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             label="Barkod"
             hint="Her okutma bir tane sayar; koli barkodu içindeki kadar sayar."
             onCode={read}
+            until={closed}
           />
         </ContentCard>
         <TableCard
@@ -433,12 +436,14 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           toolbar={
             <>
               <WriteButton
+                type="button"
                 variant={UIVariant.SECONDARY}
-                onClick={() => setDialog("set")}
+                onClick={() => ask("set")}
               >
                 Miktar yaz
               </WriteButton>
               <WriteButton
+                type="button"
                 variant={UIVariant.SECONDARY}
                 isLoading={isReading}
                 onClick={() => void fromFile()}
@@ -488,6 +493,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                     "Geri alındı"
                   ) : (
                     <WriteButton
+                      type="button"
                       size={UISize.SMALL}
                       variant={UIVariant.GHOST}
                       isLoading={isBusy}
@@ -533,7 +539,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                 nextStep: {
                   label: "Sayımı onayla",
                   isWrite: true,
-                  onClick: () => setDialog("approve"),
+                  onClick: () => ask("approve"),
                 },
               })}
         actions={
@@ -574,7 +580,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   label: "Sayımı iptal et",
                   isWrite: true,
                   isDanger: true,
-                  onSelect: () => setDialog("cancel"),
+                  onSelect: () => ask("cancel"),
                 },
               ]),
         ]}

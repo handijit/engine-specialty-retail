@@ -36,7 +36,7 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
-import type { ComponentProps, FC, ReactElement } from "react";
+import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
 import { ActionDialog } from "../action-dialog";
@@ -45,6 +45,7 @@ import { GroupField, Outcome } from "../groups-field";
 import {
   Badge,
   Fact,
+  type Frame,
   listFooter,
   ONE,
   price,
@@ -88,7 +89,6 @@ const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
   { id: "orders", label: "Siparişler" },
   { id: "terms", label: "Alış koşulları" },
 ];
-type Frame = Pick<ComponentProps<typeof ListPage>, "title" | "tabs" | "testId">;
 type TabProps = { readonly frame: Frame; readonly onChanged: () => void };
 
 const NO_SUPPLIER = "none";
@@ -302,6 +302,7 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
                     align: "end",
                     render: (row) => (
                       <WriteButton
+                        type="button"
                         size={UISize.SMALL}
                         variant={
                           row.supplier === null
@@ -565,6 +566,7 @@ const Shortages = ({ frame, onChanged }: TabProps): ReactElement => {
               render: ({ id, product_name, status, version }) =>
                 status === "open" ? (
                   <WriteButton
+                    type="button"
                     size={UISize.SMALL}
                     variant={UIVariant.GHOST}
                     aria-label={`Notu kapat: ${product_name}`}
@@ -611,10 +613,17 @@ type Order = {
   readonly note: string | null;
 };
 
-const Orders = ({ frame }: TabProps): ReactElement => {
+const NO_FILTERS = {} as const;
+
+const Orders = ({
+  filters = NO_FILTERS,
+  frame,
+}: Pick<TabProps, "frame"> & {
+  readonly filters?: Readonly<Record<string, unknown>>;
+}): ReactElement => {
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
-  const list = useRows<Order>("replenish.order", { search });
+  const list = useRows<Order>("replenish.order", { search, filters });
   return (
     <ListPage
       {...frame}
@@ -745,7 +754,7 @@ const CONTENT = {
 /** Sipariş önerisi: what to buy, what is missing, the orders and the suppliers' prices. */
 const ReplenishPage: FC<{ readonly tab?: string }> = ({ tab }) => {
   const navigation = useNavigation<Route>();
-  const { call } = useEngine();
+  const { call, term } = useEngine();
   const current = TABS.find(({ id }) => id === tab)?.id ?? "suggestion";
   const counts = useLoad(async () => {
     const total = async (channel: string, input: object): Promise<number> =>
@@ -766,7 +775,7 @@ const ReplenishPage: FC<{ readonly tab?: string }> = ({ tab }) => {
     <Content
       onChanged={counts.reload}
       frame={{
-        title: "Sipariş önerisi",
+        title: term("replenishMenu"),
         testId: "replenish",
         tabs: {
           activeId: current,
@@ -1030,6 +1039,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
                   actions={
                     isDraft ? (
                       <WriteButton
+                        type="button"
                         size={UISize.SMALL}
                         variant={UIVariant.GHOST}
                         onClick={() => setDialog("day")}
@@ -1064,6 +1074,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
                   toolbar={
                     isDraft ? (
                       <WriteButton
+                        type="button"
                         variant={UIVariant.SECONDARY}
                         onClick={() => setDialog("add")}
                       >
@@ -1210,4 +1221,4 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
   );
 };
 
-export { OrderPage, ReplenishPage };
+export { OrderPage, Orders, ReplenishPage };

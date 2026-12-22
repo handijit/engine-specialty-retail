@@ -141,23 +141,43 @@ const expectedStylesheets = (): Set<string> => {
   return needed;
 };
 
+/** The file of an `@import`ed stylesheet. */
+const sheetFile = (specifier: string): string => {
+  const { name, subpath } = split(specifier);
+  const folder = join(ROOT, "node_modules", name);
+  const sheet = target(json(join(folder, "package.json")).exports?.[subpath]);
+  if (sheet === undefined) throw new Error(`${specifier} is not exported`);
+  return join(folder, sheet);
+};
+
 /** A stylesheet's `@import`s, followed through the packages' own (`program.css`). */
 const importsOf = (file: string): string[] =>
   [...readFileSync(file, "utf8").matchAll(/^@import\s+"([^"]+)";/gm)].flatMap(
     ([, specifier]) => {
-      const { name, subpath } = split(specifier as string);
-      const folder = join(ROOT, "node_modules", name);
-      const sheet = target(
-        json(join(folder, "package.json")).exports?.[subpath]
-      );
-      if (sheet === undefined) throw new Error(`${specifier} is not exported`);
-      return [specifier as string, ...importsOf(join(folder, sheet))];
+      const imported = specifier as string;
+      return [imported, ...importsOf(sheetFile(imported))];
     }
   );
 
 const imported = importsOf(join(ROOT, "lib/styles.css"));
 
 describe("the engine's one stylesheet", () => {
+  it("uses only variables that a stylesheet of the program sets", () => {
+    const own = readFileSync(join(ROOT, "lib/styles.css"), "utf8");
+    const all = [
+      own,
+      ...imported.map((it) => readFileSync(sheetFile(it), "utf8")),
+    ];
+    const set = new Set(
+      all.flatMap((css) =>
+        [...css.matchAll(/(--[\w-]+)\s*:/g)].map(([, name]) => name)
+      )
+    );
+    const used = [...own.matchAll(/var\((--[\w-]+)/g)].map(([, name]) => name);
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((name) => !set.has(name))).toEqual([]);
+  });
+
   it("covers every stylesheet of its UI closure, each once", () => {
     expect(
       [...expectedStylesheets()].filter((sheet) => !imported.includes(sheet))

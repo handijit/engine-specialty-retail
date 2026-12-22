@@ -4,7 +4,11 @@ import {
   sayError,
 } from "@handijitcom/app-kit/program-react";
 import { hasOpenDialog, useNavigation } from "@handijitcom/app-kit/react";
-import { scanCandidates } from "@handijitcom/devices";
+import {
+  ScanDetector,
+  SCANNER_DEFAULTS,
+  scanCandidates,
+} from "@handijitcom/devices";
 import type { ScannerSettings } from "@handijitcom/devices";
 import {
   useBarcodeScanner,
@@ -14,7 +18,7 @@ import {
 import { SETTING } from "@handijitcom/engine-specialty-retail";
 import { Alert, Field, Input, toast } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 import type { Route } from "./routes";
 
@@ -92,6 +96,206 @@ const GlobalScan = (): null => {
   return null;
 };
 
+/**
+ * A code as printed: a keyboard layout that changed its letters is read back when that finds a
+ * product.
+ */
+const useKnownCode = (): ((code: string) => Promise<string>) => {
+  const { call } = useEngine();
+  const { settings } = useScanner();
+  return async (code) => {
+    const [asRead = code, repaired] = scanCandidates(code, {
+      repairLayout: settings.repairLayout ?? true,
+    });
+    if (repaired === undefined) return asRead;
+    const found = await call("catalog.scan.resolve", { code: repaired });
+    return found === null ? asRead : repaired;
+  };
+};
+
+/** A box that is typed into, but neither a scan box nor a search that takes codes itself. */
+const strayField = (target: EventTarget | null): HTMLInputElement | null =>
+  target instanceof HTMLInputElement &&
+  target.dataset.scanField === undefined &&
+  target.getAttribute("aria-autocomplete") !== "list"
+    ? target
+    : null;
+
+/** Puts a box back as it was, through React's own reading of it. */
+const restore = (field: HTMLInputElement, text: string): void => {
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value"
+  )?.set?.call(field, text);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+};
+
+/**
+ * Codes a reader typed into another box of the screen (an amount, a note), also when the box
+ * took the focus in the middle of one. The reader's Enter sends nothing. A product's code is
+ * taken out of the box and given to the screen; any other stays: it may be a batch's own code.
+ */
+const useStrayScans = (onProduct: (code: string) => void): void => {
+  const { call } = useEngine();
+  const { settings } = useScanner();
+  const known = useKnownCode();
+  const latest = useRef({ call, known, onProduct });
+  useEffect(() => {
+    latest.current = { call, known, onProduct };
+  });
+  const {
+    maxInterKeyMs = SCANNER_DEFAULTS.maxInterKeyMs,
+    minLength = SCANNER_DEFAULTS.minLength,
+  } = settings;
+  useEffect(() => {
+    const detector = new ScanDetector({
+      minLength,
+      maxInterKeyMs,
+      suffix: "any",
+    });
+    let before: { field: HTMLInputElement; text: string } | null = null;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const field = strayField(event.target);
+      if (detector.pending === 0) before = null;
+      const { isBurst, scan } = detector.key(event);
+      // One key alone may be anybody's: the box is remembered as it was before it.
+      if (!isBurst) before = null;
+      if (field !== null && field !== before?.field)
+        before = { field, text: field.value };
+      if (field === null || scan === null || scan.suffix === "none") return;
+      event.preventDefault();
+      event.stopPropagation();
+      const was = before;
+      before = null;
+      void (async () => {
+        const code = await latest.current.known(scan.code);
+        const found = await latest.current.call("catalog.scan.resolve", {
+          code,
+        });
+        if (found === null) return;
+        if (was !== null && was.field.isConnected) restore(field, was.text);
+        latest.current.onProduct(code);
+      })().catch((error: unknown) => toast.error(sayError(error)));
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [maxInterKeyMs, minLength]);
+};
+
+type Said = { readonly text: string; readonly isTaken: boolean };
+
+/** How long after a scan its own Enter may still come, in ms. */
+const OWN_ENTER_MS = 50;
+
+/** What to say of the code read last; a refusal the next code would wipe away stays as a message. */
+const useLastCode = (): readonly [Said | null, (said: Said | null) => void] => {
+  const [last, setLast] = useState<Said | null>(null);
+  const shown = useRef<Said | null>(null);
+  return [
+    last,
+    (said) => {
+      if (shown.current?.isTaken === false) toast.error(shown.current.text);
+      shown.current = said;
+      setLast(said);
+    },
+  ];
+};
+
+/**
+ * The register's scan bar: a code read anywhere on the page is taken once, also when the bar it
+ * was typed into sends it again with its Enter. Codes are taken in the order they were read.
+ */
+const useRegisterScan = (
+  take: (code: string) => Promise<boolean>
+): {
+  /** Why the last code was not taken. */
+  readonly miss: string | null;
+  readonly onScan: (text: string) => boolean;
+} => {
+  const { settings } = useScanner();
+  const known = useKnownCode();
+  const scannedAt = useRef(-OWN_ENTER_MS);
+  const queue = useRef(Promise.resolve());
+  const [last, setLast] = useLastCode();
+  const read = (text: string): void => {
+    queue.current = queue.current.then(async () => {
+      setLast(null);
+      try {
+        if (!(await take(await known(text))))
+          setLast({ text: `${text} kayıtlı değil.`, isTaken: false });
+      } catch (error) {
+        setLast({ text: sayError(error), isTaken: false });
+      }
+    });
+  };
+  // Paying or changing a line: the sale stays as it is, and the reader is told.
+  const taken = (code: string): void => {
+    if (hasOpenDialog())
+      toast.warning(
+        `${code} satışa eklenmedi; önce açık pencereyi tamamlayın.`
+      );
+    else read(code);
+  };
+  useScanClaim();
+  useStrayScans(taken);
+  useBarcodeScanner({
+    ...settings,
+    scope: "scan-fields",
+    onScan: ({ code }) => {
+      scannedAt.current = performance.now();
+      taken(code);
+    },
+  });
+  return {
+    miss: last?.text ?? null,
+    onScan: (text) => {
+      if (performance.now() - scannedAt.current > OWN_ENTER_MS) read(text);
+      return true;
+    },
+  };
+};
+
+/**
+ * A window a read code asks for (its batch, its card). The codes read meanwhile wait for it, so
+ * one never takes the window of another.
+ */
+const useAsked = <Window,>(): {
+  readonly asked: Window | null;
+  /** A key for the window: the next one asked for starts empty, also for the same code. */
+  readonly round: number;
+  readonly ask: (window: Window) => void;
+  readonly close: () => void;
+  readonly closed: () => Promise<void>;
+} => {
+  const [asked, setAsked] = useState<Window | null>(null);
+  const [round, setRound] = useState(0);
+  const open = useRef<{
+    readonly closed: Promise<void>;
+    readonly close: () => void;
+  } | null>(null);
+  return {
+    asked,
+    round,
+    ask: (window) => {
+      if (open.current === null) {
+        let close = (): void => undefined;
+        const closed = new Promise<void>((resolve) => {
+          close = resolve;
+        });
+        open.current = { closed, close };
+      }
+      setAsked(window);
+      setRound((before) => before + 1);
+    },
+    close: () => {
+      open.current?.close();
+      open.current = null;
+      setAsked(null);
+    },
+    closed: () => open.current?.closed ?? Promise.resolve(),
+  };
+};
+
 type ScanBoxProps = {
   readonly label: string;
   readonly hint?: string;
@@ -100,40 +304,37 @@ type ScanBoxProps = {
    * read while one is being taken wait their turn.
    */
   readonly onCode: (code: string) => Promise<string>;
+  /** Until when a code waits: the window the one before opened is closed. */
+  readonly until?: () => Promise<void>;
 };
 
 /** The box a screen reads codes in: the scanner from anywhere on the page, or typed and Enter. */
-const ScanBox = ({ hint, label, onCode }: ScanBoxProps): ReactElement => {
-  const { call } = useEngine();
+const ScanBox = ({
+  hint,
+  label,
+  onCode,
+  until,
+}: ScanBoxProps): ReactElement => {
   const { settings } = useScanner();
+  const known = useKnownCode();
   const [typed, setTyped] = useState("");
-  const [last, setLast] = useState<{
-    readonly text: string;
-    readonly isTaken: boolean;
-  } | null>(null);
+  const [last, setLast] = useLastCode();
   const queue = useRef(Promise.resolve());
   const scannedAt = useRef(0);
-  /** The code as printed: a keyboard layout that changed its letters is read back when it helps. */
-  const known = async (code: string): Promise<string> => {
-    const [asRead = code, repaired] = scanCandidates(code, {
-      repairLayout: settings.repairLayout ?? true,
-    });
-    if (repaired === undefined) return asRead;
-    const found = await call("catalog.scan.resolve", { code: repaired });
-    return found === null ? asRead : repaired;
-  };
   const take = (code: string): void => {
     setTyped("");
     if (code.trim() === "") return;
     queue.current = queue.current.then(async () => {
+      await until?.();
       try {
         setLast({ text: await onCode(await known(code)), isTaken: true });
       } catch (error) {
-        setLast({ text: sayError(error), isTaken: false });
+        setLast({ text: `${code}: ${sayError(error)}`, isTaken: false });
       }
     });
   };
   useScanClaim();
+  useStrayScans(take);
   useBarcodeScanner({
     ...settings,
     scope: "scan-fields",
@@ -160,7 +361,8 @@ const ScanBox = ({ hint, label, onCode }: ScanBoxProps): ReactElement => {
               event.preventDefault();
               event.stopPropagation();
               // The scanner's own Enter: its code was taken a moment ago.
-              if (performance.now() - scannedAt.current > 50) take(typed);
+              if (performance.now() - scannedAt.current > OWN_ENTER_MS)
+                take(typed);
             }}
           />
         )}
@@ -174,4 +376,11 @@ const ScanBox = ({ hint, label, onCode }: ScanBoxProps): ReactElement => {
   );
 };
 
-export { GlobalScan, ScanBox, ScannerProvider, useScanner };
+export {
+  GlobalScan,
+  ScanBox,
+  ScannerProvider,
+  useAsked,
+  useRegisterScan,
+  useScanner,
+};

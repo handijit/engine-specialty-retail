@@ -57,7 +57,7 @@ import {
 import type { Page } from "../kit";
 import { ReasonDialog } from "../reason-dialog";
 import type { Route } from "../routes";
-import { ScanBox } from "../scan";
+import { ScanBox, useAsked } from "../scan";
 
 type Receiving = {
   readonly id: string;
@@ -634,7 +634,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
   const printLabels = usePrintLabels();
   const { isBusy, run } = useRun();
   const [tab, setTab] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const { ask, asked: dialog, close, closed, round } = useAsked<Dialog>();
   const load = useLoad(
     () =>
       Promise.all([
@@ -649,7 +649,6 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
     [id]
   );
   const { data } = load;
-  const close = (): void => setDialog(null);
   const changed = (): void => {
     close();
     load.reload();
@@ -680,12 +679,12 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
       return `${value.name}: ${quantity(value.total, value.unit)}`;
     } catch (error) {
       const { product, reason } = refusalDetails(error);
-      if (reason === "unknownCode") setDialog({ kind: "quick", code });
+      if (reason === "unknownCode") ask({ kind: "quick", code });
       if (
         (reason === "lotMissing" || reason === "expiryMissing") &&
         product !== undefined
       )
-        setDialog({ kind: "lot", code, product });
+        ask({ kind: "lot", code, product });
       throw error;
     }
   };
@@ -754,6 +753,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
             label="Barkod"
             hint="Koli barkodu içindeki kadar sayar; karekod lotu ve son tarihi kendisi yazar."
             onCode={read}
+            until={closed}
           />
         </ContentCard>
         <TableCard
@@ -761,13 +761,15 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
           toolbar={
             <>
               <WriteButton
+                type="button"
                 variant={UIVariant.SECONDARY}
-                onClick={() => setDialog({ kind: "hand" })}
+                onClick={() => ask({ kind: "hand" })}
               >
                 Elle ekle
               </WriteButton>
               {isByHand ? null : (
                 <WriteButton
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   isLoading={isBusy}
                   onClick={() => void fill()}
@@ -820,6 +822,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                     "Geri alındı"
                   ) : (
                     <WriteButton
+                      type="button"
                       size={UISize.SMALL}
                       variant={UIVariant.GHOST}
                       aria-label={`Okutmayı geri al: ${name}`}
@@ -852,7 +855,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
             ? {
                 label: "Kesinleştir",
                 isWrite: true,
-                onClick: () => setDialog({ kind: "post" }),
+                onClick: () => ask({ kind: "post" }),
               }
             : {
                 label: "Fişi yazdır",
@@ -881,7 +884,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                   label: "İptal et",
                   isWrite: true,
                   isDanger: true,
-                  onSelect: () => setDialog({ kind: "cancel" }),
+                  onSelect: () => ask({ kind: "cancel" }),
                 },
               ]
         }
@@ -991,6 +994,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                                 <div className="retail-chosen__actions">
                                   {line.supplierName === null ? null : (
                                     <WriteButton
+                                      type="button"
                                       size={UISize.SMALL}
                                       variant={
                                         line.state === "unmapped"
@@ -998,24 +1002,22 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                                           : UIVariant.GHOST
                                       }
                                       aria-label={`Ürünü seç: ${line.name}`}
-                                      onClick={() =>
-                                        setDialog({ kind: "map", line })
-                                      }
+                                      onClick={() => ask({ kind: "map", line })}
                                     >
                                       Ürünü seç
                                     </WriteButton>
                                   )}
                                   <WriteButton
+                                    type="button"
                                     size={UISize.SMALL}
                                     variant={UIVariant.GHOST}
                                     aria-label={`Düzenle: ${line.name}`}
-                                    onClick={() =>
-                                      setDialog({ kind: "line", line })
-                                    }
+                                    onClick={() => ask({ kind: "line", line })}
                                   >
                                     Düzenle
                                   </WriteButton>
                                   <WriteButton
+                                    type="button"
                                     size={UISize.SMALL}
                                     variant={UIVariant.GHOST}
                                     aria-label={`Çıkar: ${line.name}`}
@@ -1074,12 +1076,11 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                                 align: "end" as const,
                                 render: (line: Extra) => (
                                   <WriteButton
+                                    type="button"
                                     size={UISize.SMALL}
                                     variant={UIVariant.SECONDARY}
                                     aria-label={`Belgeye ekle: ${line.name}`}
-                                    onClick={() =>
-                                      setDialog({ kind: "line", line })
-                                    }
+                                    onClick={() => ask({ kind: "line", line })}
                                   >
                                     {isByHand
                                       ? "Alış fiyatını yaz"
@@ -1100,6 +1101,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
       />
       {dialog?.kind === "quick" ? (
         <QuickProductDialog
+          key={round}
           code={dialog.code}
           onClose={close}
           onDone={() => {
@@ -1113,6 +1115,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
       ) : null}
       {dialog?.kind === "lot" ? (
         <HandDialog
+          key={round}
           receiving={id}
           code={dialog.code}
           product={dialog.product}

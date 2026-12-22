@@ -29,6 +29,7 @@ import type { GoodsMoves } from "../goods";
 import type { Labels } from "../labels";
 import { IN, refuse } from "../kit";
 import { withoutVat } from "../purchase";
+import { HAND_SOURCE } from "../sources";
 import { hit, lotQuantity } from "../world";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
@@ -619,7 +620,18 @@ const stockModule = (
         input: z.object({ source: z.string().regex(/^SH/) }),
         write: true,
         run: ({ source }) => {
-          const undone = stock.reverse({ type: "retail.movement", id: source });
+          if (
+            read.one(
+              "SELECT 1 FROM party_movement WHERE source_type = ? AND source_id = ?",
+              HAND_SOURCE,
+              source
+            ) !== undefined
+          )
+            refuse(
+              "WRONG_STATUS",
+              "Borç için verilen hurda, kişinin hesap dökümünden geri alınır."
+            );
+          const undone = stock.reverse({ type: HAND_SOURCE, id: source });
           if (undone.length === 0)
             refuse("NOT_FOUND", "Geri alınacak hareket yok.");
           return { reversed: undone.length };

@@ -228,6 +228,7 @@ const ByRate: FC = () => {
         title="Önizleme"
         toolbar={
           <WriteButton
+            type="button"
             variant={UIVariant.PRIMARY}
             isLoading={isBusy}
             disabled={data === null || data.total === 0}
@@ -323,9 +324,10 @@ const ByMargin: FC = () => {
             "Öneri için ürünün alış fiyatı ve grubunun hedef kârı yazılı olmalı.",
           action: (
             <WriteButton
+              type="button"
               variant={UIVariant.SECONDARY}
               onClick={() =>
-                navigation.navigate({ view: "settings", section: "margins" })
+                navigation.navigate({ view: "products", tab: "rules" })
               }
             >
               Hedef kârları aç
@@ -355,6 +357,7 @@ const ByMargin: FC = () => {
             selection.chosen.length === 0 ? undefined : (
               <ChosenBar count={selection.chosen.length}>
                 <WriteButton
+                  type="button"
                   variant={UIVariant.PRIMARY}
                   isLoading={isBusy}
                   onClick={() => void apply(selection.chosen)}

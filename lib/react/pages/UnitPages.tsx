@@ -27,14 +27,21 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
-import type { ComponentProps, FC } from "react";
+import type { ComponentProps, FC, ReactElement } from "react";
 import { useState } from "react";
 
 import { usePrintLabels } from "../devices";
 import { Fact, labelOf, listFooter, ONE, price, useRun } from "../kit";
-import type { Page } from "../kit";
+import type { Frame, Page } from "../kit";
+import { PapersCard } from "../papers";
+import { useProgram } from "../program-context";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
+import {
+  ProductList,
+  useProductActions,
+  useProductPanels,
+} from "./ProductsPage";
 
 type Unit = {
   readonly id: string;
@@ -93,31 +100,23 @@ const NEW_FIELDS = [
 ] as const;
 const EDIT_FIELDS = ["shelf", "hold", "note"] as const;
 
-/** Takılar: the pieces, each with its own code and weight. */
-const UnitsPage: FC<{ readonly tab?: string }> = ({ tab }) => {
+/** Vitrinde, Satıldı, Eritmeye ayrılan, Tümü: the pieces of one state. */
+const UnitList = ({
+  frame,
+  tab: current,
+}: {
+  readonly frame: Frame;
+  readonly tab: TabId;
+}): ReactElement => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
-  const { call, term } = useEngine();
+  const { term } = useEngine();
   const [search, setSearch] = useState("");
   const [isAdding, setAdding] = useState(false);
-  const current = TAB_IDS.find((id) => id === tab) ?? "shown";
   const list = useRows<Unit>("stock.unit", {
     search,
     filters: TABS[current].filters,
   });
-  const counts = useLoad(
-    () =>
-      Promise.all(
-        TAB_IDS.map(async (id) => {
-          const { total } = await call<Page<Unit>>("stock.unit:list", {
-            filters: TABS[id].filters,
-            limit: 1,
-          });
-          return [id, total] as const;
-        })
-      ).then((pairs) => new Map(pairs)),
-    []
-  );
   const add = {
     label: `Yeni ${term("unit").toLocaleLowerCase("tr-TR")}`,
     isWrite: true,
@@ -126,18 +125,8 @@ const UnitsPage: FC<{ readonly tab?: string }> = ({ tab }) => {
   return (
     <>
       <ListPage
-        title={term("unit.plural")}
-        testId="units"
+        {...frame}
         primaryAction={add}
-        tabs={{
-          activeId: current,
-          onChange: (id) => navigation.replace({ view: "units", tab: id }),
-          items: TAB_IDS.map((id) => ({
-            id,
-            label: TABS[id].label,
-            count: counts.data?.get(id) ?? null,
-          })),
-        }}
         search={{
           value: search,
           onChange: setSearch,
@@ -226,13 +215,69 @@ const UnitsPage: FC<{ readonly tab?: string }> = ({ tab }) => {
   );
 };
 
+/**
+ * Takılar: the pieces, each with its own code and weight. Where the program has no Ürünler of its
+ * own the models, their groups, the warehouses and the rules stand here too.
+ */
+const UnitsPage: FC<{ readonly tab?: string }> = ({ tab = "shown" }) => {
+  const navigation = useNavigation<Route>();
+  const { call, term } = useEngine();
+  const { menu } = useProgram();
+  const panels = useProductPanels();
+  const moreActions = useProductActions();
+  const counts = useLoad(
+    () =>
+      Promise.all(
+        TAB_IDS.map(async (id) => {
+          const { total } = await call<Page<Unit>>("stock.unit:list", {
+            filters: TABS[id].filters,
+            limit: 1,
+          });
+          return [id, total] as const;
+        })
+      ).then((pairs) => new Map(pairs)),
+    []
+  );
+  const holdsProducts = !menu.includes("products");
+  const frame: Frame = {
+    title: term("unitsMenu"),
+    testId: "units",
+    ...(holdsProducts ? { moreActions } : {}),
+    tabs: {
+      activeId: tab,
+      onChange: (id) => navigation.replace({ view: "units", tab: id }),
+      items: [
+        ...TAB_IDS.map((id) => ({
+          id,
+          label: TABS[id].label,
+          count: counts.data?.get(id) ?? null,
+        })),
+        ...(holdsProducts
+          ? [
+              { id: "products", label: term("product.plural") },
+              ...panels.map(({ id, label }) => ({ id, label })),
+            ]
+          : []),
+      ],
+    },
+  };
+  const panel = panels.find(({ id }) => id === tab);
+  return tab === "products" ? (
+    <ProductList frame={frame} isCritical={false} />
+  ) : panel !== undefined ? (
+    <ListPage {...frame} panel={panel.panel} />
+  ) : (
+    <UnitList key={tab} frame={frame} tab={tab as TabId} />
+  );
+};
+
 type Movement = {
   readonly id: string;
   readonly date: string;
   readonly kind: string;
   readonly warehouse: string;
   readonly document: {
-    readonly view: "receiving" | "count" | "return-list" | null;
+    readonly view: "receiving" | "count" | "return-list" | "sale" | null;
     readonly id: string;
     readonly label: string;
   } | null;
@@ -256,7 +301,7 @@ const UnitPage: FC<{ readonly id: string }> = ({ id }) => {
     return { unit, movements: rows };
   }, [id]);
   const back = {
-    label: term("unit.plural"),
+    label: term("unitsMenu"),
     onClick: () => navigation.navigate({ view: "units" }),
   };
   if (load.data === null)
@@ -311,6 +356,7 @@ const UnitPage: FC<{ readonly id: string }> = ({ id }) => {
                 title="Bilgiler"
                 actions={
                   <WriteButton
+                    type="button"
                     size={UISize.SMALL}
                     variant={UIVariant.GHOST}
                     onClick={() => setDialog("edit")}
@@ -334,6 +380,14 @@ const UnitPage: FC<{ readonly id: string }> = ({ id }) => {
                   <Fact label="Not" value={unit.note} />
                 </FormGrid>
               </ContentCard>
+            ),
+          },
+          {
+            id: "photos",
+            label: "Fotoğraf",
+            frame: "cards",
+            content: (
+              <PapersCard type="stock.unit" id={id} title="Fotoğraflar" />
             ),
           },
           {

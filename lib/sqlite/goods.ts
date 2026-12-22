@@ -11,6 +11,7 @@ import type {
 import { isStockError } from "@handijitcom/domain-stock";
 
 import { refuse } from "./kit";
+import { HAND_SOURCE } from "./sources";
 import type { RetailWorld, VariantHead } from "./world";
 
 const ONE = 10_000;
@@ -74,8 +75,8 @@ const createGoods = ({
 }: Pick<RetailWorld, "sequences" | "stock">): GoodsMoves => {
   /** A movement written by hand has a number of its own, which takes it back. */
   const handSource = (): MovementSource => ({
-    type: "retail.movement",
-    id: sequences.next("retail.movement", { prefix: "SH", width: 6 }).text,
+    type: HAND_SOURCE,
+    id: sequences.next(HAND_SOURCE, { prefix: "SH", width: 6 }).text,
   });
   const leave = (
     source: MovementSource,

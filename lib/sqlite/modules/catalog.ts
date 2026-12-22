@@ -5,6 +5,7 @@ import {
   PRODUCT_GROUP,
   QUICK_KEY,
   SETTING,
+  omit,
 } from "@handijitcom/engine-specialty-retail";
 import type {
   GroupId,
@@ -356,10 +357,7 @@ const catalogModule = (
       });
       if (Object.hasOwn(values, "vat_rate")) {
         const { version: read, value: kept } = settings.entry(SETTING.groupVat);
-        const { [saved as string]: _, ...others } = kept as Record<
-          string,
-          number
-        >;
+        const others = omit(kept as Record<string, number>, saved as string);
         const rate = (values.vat_rate ?? null) as number | null;
         settings.save(
           SETTING.groupVat,
