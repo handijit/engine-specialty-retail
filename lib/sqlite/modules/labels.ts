@@ -132,30 +132,32 @@ const labelsModule = (
           }),
         undo: "Etiket sırası",
         run: ({ copies, products, units }) => {
-          for (const id of products) {
+          const asked = products.map((id) => {
             const { salePrice, variantId } = world.variantOf(id);
-            labels.enqueue({
+            return labels.enqueue({
               variantId,
               kind: "shelf",
               reason: "manual",
               newPrice: salePrice,
               copies,
             });
-          }
+          });
           for (const id of units) {
             const { variant_id } = world
               .store<StoredRow & { readonly variant_id: string }>("unit")
               .require(id);
-            labels.enqueue({
-              variantId: variant_id,
-              kind: "unit",
-              reason: "manual",
-              newPrice: null,
-              unitId: id,
-              copies,
-            });
+            asked.push(
+              labels.enqueue({
+                variantId: variant_id,
+                kind: "unit",
+                reason: "manual",
+                newPrice: null,
+                unitId: id,
+                copies,
+              })
+            );
           }
-          return { added: products.length + units.length };
+          return { added: asked.length, labels: asked };
         },
       }),
       "labels.print": operation({

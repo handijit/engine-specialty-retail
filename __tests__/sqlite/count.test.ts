@@ -218,6 +218,9 @@ describe("a count", () => {
     const [shelf] = shop.read<{ id: string }>(
       "SELECT id FROM stock_location WHERE code = 'A1'"
     );
+    expect(shop.call("count.shelves")).toEqual(
+      expect.arrayContaining([{ id: shelf!.id, name: "A1" }])
+    );
     const session = open(shop, { scope: "location", ids: [shelf!.id] });
     expect(session.scope_name).toBe("Raf A1");
     shop.call("count.entry.add", {

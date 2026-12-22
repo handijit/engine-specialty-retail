@@ -138,7 +138,21 @@ const MARGIN_TARGET = defineRecord({
   },
 });
 
+/** What the shop writes a price for every day: gold by its gram, the coins and the currencies. */
+const DAILY_PRICES = Object.freeze([
+  { key: "gold.24", label: "Has altın (gram)" },
+  { key: "gold.22", label: "22 ayar (gram)" },
+  { key: "gold.14", label: "14 ayar (gram)" },
+  { key: "coin.quarter", label: "Çeyrek altın" },
+  { key: "coin.half", label: "Yarım altın" },
+  { key: "coin.full", label: "Tam altın" },
+  { key: "coin.republic", label: "Cumhuriyet altını" },
+  { key: "currency.usd", label: "Dolar" },
+  { key: "currency.eur", label: "Euro" },
+] as const);
+
 export {
+  DAILY_PRICES,
   MANUAL_PRICE_OPTIONS,
   MARGIN_ROUNDINGS,
   MARGIN_TARGET,

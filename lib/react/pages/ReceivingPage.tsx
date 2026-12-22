@@ -1,0 +1,1184 @@
+import {
+  sayError,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import {
+  ContentCard,
+  RecordPage,
+  Reference,
+  TableCard,
+  useNavigation,
+  useOpen,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
+import {
+  OUTPUT,
+  RECEIVING_STATUSES,
+} from "@handijitcom/engine-specialty-retail";
+import {
+  Alert,
+  Checkbox,
+  DataTable,
+  DateField,
+  Field,
+  FormGrid,
+  FormGridItem,
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  Input,
+  ScaledInput,
+  Select,
+  StatusBadge,
+  toast,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { FC, ReactElement } from "react";
+import { useState } from "react";
+
+import { ActionDialog } from "../action-dialog";
+import { usePrintLabels } from "../devices";
+import { GroupField } from "../groups-field";
+import {
+  Fact,
+  ONE,
+  price,
+  PriceField,
+  ProductPicker,
+  quantity,
+  QuantityField,
+  statusOf,
+  useAsk,
+  useRun,
+} from "../kit";
+import type { Page } from "../kit";
+import { ReasonDialog } from "../reason-dialog";
+import type { Route } from "../routes";
+import { ScanBox } from "../scan";
+
+type Receiving = {
+  readonly id: string;
+  readonly version: number;
+  readonly number: string | null;
+  readonly date: string;
+  readonly supplier: string;
+  readonly supplier_name: string;
+  readonly source: string;
+  readonly status: string;
+};
+type Line = {
+  readonly line: string;
+  readonly product: string | null;
+  readonly name: string;
+  readonly unit: string | null;
+  readonly supplierName: string | null;
+  readonly supplierCode: string | null;
+  readonly factor: number;
+  readonly quantity: number;
+  readonly unitPrice: number;
+  readonly discountRate: number;
+  readonly vatRate: number;
+  readonly amount: number;
+  readonly expected: number;
+  readonly received: number;
+  readonly state: "ok" | "missing" | "surplus" | "unmapped";
+};
+type Extra = {
+  readonly product: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly received: number;
+  readonly unitPrice: number;
+  readonly vatRate: number;
+};
+type Compared = {
+  readonly lines: readonly Line[];
+  readonly extras: readonly Extra[];
+  readonly totals: {
+    readonly subtotal: number;
+    readonly vat: number;
+    readonly payable: number;
+  };
+  readonly unmapped: number;
+  readonly differences: number;
+};
+type Reading = {
+  readonly scan: string;
+  readonly product: string;
+  readonly code: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly quantity: number;
+  readonly lotNo: string | null;
+  readonly expiresOn: string | null;
+  readonly serialNo: string | null;
+  readonly isUndone: number;
+};
+type Said = {
+  readonly name: string;
+  readonly unit: string;
+  readonly total: number;
+};
+
+const STATES = {
+  ok: { label: "Tamam", tone: "success" },
+  missing: { label: "Eksik", tone: "warning" },
+  surplus: { label: "Fazla", tone: "warning" },
+  unmapped: { label: "Ürünü seçilmedi", tone: "danger" },
+} as const;
+const VAT_RATES = [0, 100, 1_000, 2_000];
+
+/** A read code the program does not know: its product is made here, and the reading goes on. */
+const QuickProductDialog = ({
+  code,
+  onClose,
+  onDone,
+}: {
+  readonly code: string;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [name, setName] = useState("");
+  const [salePrice, setSalePrice] = useState<number | null>(null);
+  const [vatRate, setVatRate] = useState("100");
+  const [group, setGroup] = useState<string | null>(null);
+  return (
+    <ActionDialog
+      title="Yeni ürün"
+      description={`${code} barkodlu ürün kayıtlı değil. Ekleyince okutma sürer.`}
+      submitLabel="Ürünü ekle ve say"
+      isDirty={name !== "" || salePrice !== null}
+      fields={["name", "sale_price", "barcode"]}
+      onClose={onClose}
+      check={() => ({
+        ...(name.trim() === "" ? { name: "Ürünün adını yazın." } : {}),
+        ...(salePrice === null ? { sale_price: "Satış fiyatını yazın." } : {}),
+      })}
+      onSubmit={async () => {
+        await call("catalog.product.quickCreate", {
+          barcode: code,
+          name,
+          sale_price: salePrice,
+          vat_rate: Number(vatRate),
+          ...(group === null ? {} : { group }),
+        });
+        onDone();
+      }}
+    >
+      {(problem) => (
+        <>
+          <FormGridItem span={12}>
+            <Field
+              label="Ürün adı"
+              isRequired
+              error={problem("name") ?? problem("barcode")}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  maxLength={200}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <PriceField
+              isRequired
+              label="Satış fiyatı (KDV dahil)"
+              value={salePrice}
+              onChange={setSalePrice}
+              error={problem("sale_price")}
+            />
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <Field label="KDV oranı">
+              {(props) => (
+                <Select
+                  {...props}
+                  label="KDV oranı"
+                  value={vatRate}
+                  onChange={setVatRate}
+                  options={VAT_RATES.map((rate) => ({
+                    value: String(rate),
+                    label: formatPercent(rate / 100),
+                  }))}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <GroupField placeholder="Diğer" value={group} onChange={setGroup} />
+          </FormGridItem>
+        </>
+      )}
+    </ActionDialog>
+  );
+};
+
+/** What is read by hand: a product and how much came, with its batch when it has one. */
+const HandDialog = ({
+  code,
+  onClose,
+  onDone,
+  product: given = null,
+  receiving,
+}: {
+  readonly receiving: string;
+  /** The code that asked for its batch; none for a product chosen by hand. */
+  readonly code?: string;
+  readonly product?: string | null;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [product, setProduct] = useState(given);
+  const card = useLoad(
+    () =>
+      product === null
+        ? Promise.resolve(null)
+        : call<{ name: string; unit: string; tracking: string }>(
+            "catalog.product:get",
+            product
+          ),
+    [product]
+  );
+  const [count, setCount] = useState<number | null>(ONE);
+  const [lot, setLot] = useState("");
+  const [expiresOn, setExpiresOn] = useState("");
+  const hasLot = card.data?.tracking === "lot";
+  return (
+    <ActionDialog
+      title={code === undefined ? "Ürün ekle" : "Lotu yazın"}
+      {...(card.data === null || code === undefined
+        ? {}
+        : { description: `${card.data.name} lot ve son tarihle izleniyor.` })}
+      submitLabel="Ekle"
+      isDirty={product !== given || lot !== "" || expiresOn !== ""}
+      fields={["product", "quantity", "lot", "expiresOn"]}
+      onClose={onClose}
+      check={() => ({
+        ...(product === null ? { product: "Ürünü seçin." } : {}),
+        ...(count === null || count === 0
+          ? { quantity: "Kaç tane geldiğini yazın." }
+          : {}),
+        ...(hasLot && lot.trim() === ""
+          ? { lot: "Lot numarasını yazın." }
+          : {}),
+        ...(hasLot && expiresOn === ""
+          ? { expiresOn: "Son kullanma tarihini seçin." }
+          : {}),
+      })}
+      onSubmit={async () => {
+        await call("purchase.receiving.scan", {
+          id: receiving,
+          ...(code === undefined ? { product } : { code }),
+          quantity: count,
+          ...(hasLot ? { lot, expiresOn } : {}),
+        });
+        onDone();
+      }}
+    >
+      {(problem) => (
+        <>
+          {code === undefined ? (
+            <FormGridItem span={12}>
+              <ProductPicker
+                isRequired
+                value={product}
+                onChange={setProduct}
+                error={problem("product")}
+              />
+            </FormGridItem>
+          ) : null}
+          <FormGridItem span={12}>
+            <QuantityField
+              isRequired
+              label={
+                code === undefined
+                  ? "Gelen miktar"
+                  : "Kaç kez okutulmuş sayılsın"
+              }
+              unit={code === undefined ? card.data?.unit : null}
+              value={count}
+              onChange={setCount}
+              error={problem("quantity")}
+            />
+          </FormGridItem>
+          {hasLot ? (
+            <>
+              <FormGridItem span={12}>
+                <Field label="Lot no" isRequired error={problem("lot")}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      maxLength={64}
+                      value={lot}
+                      onChange={(event) => setLot(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+              <FormGridItem span={12}>
+                <Field
+                  label="Son kullanma tarihi"
+                  isRequired
+                  error={problem("expiresOn")}
+                >
+                  {(props) => (
+                    <DateField
+                      {...props}
+                      value={expiresOn}
+                      onChange={(event) => setExpiresOn(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+            </>
+          ) : null}
+        </>
+      )}
+    </ActionDialog>
+  );
+};
+
+type Barcode = {
+  readonly unit: string | null;
+  readonly factor: number;
+  readonly productUnit: string | null;
+};
+const SINGLE = "single";
+
+/** Ürünü seç: the shop's product behind a supplier's line, remembered for the next invoice. */
+const MapDialog = ({
+  line,
+  onClose,
+  onDone,
+  receiving,
+}: {
+  readonly receiving: string;
+  readonly line: Line;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [product, setProduct] = useState<string | null>(line.product);
+  const [unit, setUnit] = useState(SINGLE);
+  const cartons = useLoad(
+    () =>
+      product === null
+        ? Promise.resolve([])
+        : call<readonly Barcode[]>("catalog.product.barcodes", {
+            product,
+          }).then((codes) => codes.filter((code) => code.productUnit !== null)),
+    [product]
+  );
+  return (
+    <ActionDialog
+      title="Ürünü seç"
+      description={`Faturadaki satır: ${line.supplierName ?? line.name}. Seçiminiz bu tedarikçinin sonraki faturalarında hatırlanır.`}
+      submitLabel="Eşle"
+      isDirty={product !== line.product}
+      fields={["product", "productUnit"]}
+      onClose={onClose}
+      check={() => (product === null ? { product: "Ürünü seçin." } : {})}
+      onSubmit={async () => {
+        await call("purchase.receiving.mapItem", {
+          id: receiving,
+          line: line.line,
+          product,
+          productUnit: unit === SINGLE ? null : unit,
+        });
+        toast.success("Satır eşlendi.");
+        onDone();
+      }}
+    >
+      {(problem) => (
+        <>
+          <FormGridItem span={12}>
+            <ProductPicker
+              isRequired
+              value={product}
+              onChange={(id) => {
+                setProduct(id);
+                setUnit(SINGLE);
+              }}
+              error={problem("product")}
+            />
+          </FormGridItem>
+          {(cartons.data ?? []).length === 0 ? null : (
+            <FormGridItem span={12}>
+              <Field label="Faturadaki birim" error={problem("productUnit")}>
+                {(props) => (
+                  <Select
+                    {...props}
+                    label="Faturadaki birim"
+                    value={unit}
+                    onChange={setUnit}
+                    options={[
+                      { value: SINGLE, label: "Tek ürün" },
+                      ...(cartons.data ?? []).map((code) => ({
+                        value: code.productUnit as string,
+                        label: `${code.unit ?? ""}, içinde ${quantity(code.factor)}`,
+                      })),
+                    ]}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          )}
+        </>
+      )}
+    </ActionDialog>
+  );
+};
+
+/** A line of the document: its quantity, price and discount as the supplier wrote them. */
+const LineDialog = ({
+  line,
+  onClose,
+  onDone,
+  receiving,
+}: {
+  readonly receiving: string;
+  readonly line: Line | Extra;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const isNew = !("line" in line);
+  const [count, setCount] = useState<number | null>(
+    isNew ? line.received : line.quantity
+  );
+  const [unitPrice, setUnitPrice] = useState<number | null>(line.unitPrice);
+  const [discount, setDiscount] = useState<number | null>(
+    isNew ? 0 : line.discountRate
+  );
+  const [vatRate, setVatRate] = useState(String(line.vatRate));
+  const rates = [...new Set([...VAT_RATES, line.vatRate])].sort(
+    (a, b) => a - b
+  );
+  return (
+    <ActionDialog
+      title={line.name}
+      submitLabel="Kaydet"
+      fields={["quantity", "unitPrice"]}
+      onClose={onClose}
+      check={() => ({
+        ...(count === null || count === 0
+          ? { quantity: "Miktarı yazın." }
+          : {}),
+        ...(unitPrice === null ? { unitPrice: "Birim fiyatı yazın." } : {}),
+      })}
+      onSubmit={async () => {
+        await call("purchase.receiving.line", {
+          id: receiving,
+          ...(isNew ? { product: line.product } : { line: line.line }),
+          quantity: count,
+          unitPrice,
+          discountRate: discount ?? 0,
+          vatRate: Number(vatRate),
+        });
+        onDone();
+      }}
+    >
+      {(problem) => (
+        <>
+          <FormGridItem span={12}>
+            <QuantityField
+              isRequired
+              label="Belgedeki miktar"
+              value={count}
+              onChange={setCount}
+              error={problem("quantity")}
+            />
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <PriceField
+              isRequired
+              label="Birim fiyat (KDV hariç)"
+              value={unitPrice}
+              onChange={setUnitPrice}
+              error={problem("unitPrice")}
+            />
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <Field label="İskonto">
+              {(props) => (
+                <ScaledInput
+                  {...props}
+                  scaleDigits={2}
+                  minFractionDigits={0}
+                  min={0}
+                  max={10_000}
+                  prefix="%"
+                  value={discount}
+                  onChange={setDiscount}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <Field label="KDV oranı">
+              {(props) => (
+                <Select
+                  {...props}
+                  label="KDV oranı"
+                  value={vatRate}
+                  onChange={setVatRate}
+                  options={rates.map((rate) => ({
+                    value: String(rate),
+                    label: formatPercent(rate / 100),
+                  }))}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        </>
+      )}
+    </ActionDialog>
+  );
+};
+
+/** Kesinleştir: the goods go to the stock; labels of what came back to the shelf are printed. */
+const PostDialog = ({
+  compared,
+  onClose,
+  onDone,
+  receiving,
+}: {
+  readonly receiving: Receiving;
+  readonly compared: Compared;
+  readonly onClose: () => void;
+  readonly onDone: (hasLabels: boolean) => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [shelfLabels, setShelfLabels] = useState(true);
+  const [acceptExtras, setAcceptExtras] = useState(false);
+  const hasExtras = receiving.source === "file" && compared.extras.length > 0;
+  return (
+    <ActionDialog
+      title="Mal kabulü kesinleştir"
+      description={
+        compared.differences > 0 && receiving.source === "file"
+          ? `${formatNumber(compared.differences)} üründe belgeyle fark var. Stoğa okutulan miktar girer, belge tedarikçinin yazdığı gibi kalır.`
+          : "Okutulan ürünler stoğa girer. Kesinleşen mal kabul değiştirilmez, gerekirse iptal edilir."
+      }
+      submitLabel="Kesinleştir"
+      isDirty={false}
+      fields={["extras"]}
+      onClose={onClose}
+      check={() =>
+        hasExtras && !acceptExtras
+          ? {
+              extras:
+                "Belgede olmayan ürünleri kabul edin ya da okutmayı geri alın.",
+            }
+          : {}
+      }
+      onSubmit={async () => {
+        await call("purchase.receiving.post", {
+          id: receiving.id,
+          version: receiving.version,
+          shelfLabels,
+          acceptExtras,
+        });
+        toast.success("Ürünler stoğa girdi.");
+        onDone(shelfLabels);
+      }}
+    >
+      {(problem) => (
+        <>
+          <FormGridItem span={12}>
+            <Checkbox
+              label="Rafta kalmamış ürünlerin etiketini sıraya ekle"
+              checked={shelfLabels}
+              onChange={(event) => setShelfLabels(event.target.checked)}
+            />
+          </FormGridItem>
+          {hasExtras ? (
+            <FormGridItem span={12}>
+              <Checkbox
+                label={`Belgede olmayan ${formatNumber(compared.extras.length)} ürünü maliyetsiz al`}
+                checked={acceptExtras}
+                onChange={(event) => setAcceptExtras(event.target.checked)}
+                {...(problem("extras") === undefined
+                  ? {}
+                  : { error: problem("extras") as string })}
+              />
+            </FormGridItem>
+          ) : null}
+        </>
+      )}
+    </ActionDialog>
+  );
+};
+
+type Dialog =
+  | { readonly kind: "quick"; readonly code: string }
+  | { readonly kind: "lot"; readonly code: string; readonly product: string }
+  | { readonly kind: "hand" | "post" | "cancel" }
+  | { readonly kind: "map"; readonly line: Line }
+  | { readonly kind: "line"; readonly line: Line | Extra };
+
+/** A delivery: its goods are read, compared with the document and taken into the stock. */
+const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
+  const navigation = useNavigation<Route>();
+  const open = useOpen<Route>();
+  const { call, print } = useEngine();
+  const ask = useAsk();
+  const printLabels = usePrintLabels();
+  const { isBusy, run } = useRun();
+  const [tab, setTab] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const load = useLoad(
+    () =>
+      Promise.all([
+        call<Receiving>("purchase.receiving:get", id),
+        call<Compared>("purchase.receiving.compare", { id }),
+        call<readonly Reading[]>("purchase.receiving.scans", { id }),
+      ]).then(([receiving, compared, readings]) => ({
+        receiving,
+        compared,
+        readings,
+      })),
+    [id]
+  );
+  const { data } = load;
+  const close = (): void => setDialog(null);
+  const changed = (): void => {
+    close();
+    load.reload();
+  };
+  const back = {
+    label: "Mal kabul",
+    onClick: () => navigation.navigate({ view: "receivings" }),
+  };
+  if (data === null)
+    return (
+      <RecordPage
+        title="Mal kabul"
+        back={back}
+        isLoading={load.isLoading}
+        error={load.error}
+        onRetry={load.reload}
+        tabs={[{ id: "scan", label: "Okutma", content: null }]}
+      />
+    );
+  const { compared, readings, receiving } = data;
+  const isOpen =
+    receiving.status === "scanning" || receiving.status === "checked";
+  const isByHand = receiving.source === "manual";
+  const read = async (code: string): Promise<string> => {
+    const { refusal, value } = await ask<Said>("purchase.receiving.scan", {
+      id,
+      code,
+    });
+    if (refusal === null) {
+      load.reload();
+      return `${value.name}: ${quantity(value.total, value.unit)}`;
+    }
+    const { product, reason } = (refusal.details ?? {}) as {
+      reason?: string;
+      product?: string;
+    };
+    if (reason === "unknownCode") setDialog({ kind: "quick", code });
+    if (
+      (reason === "lotMissing" || reason === "expiryMissing") &&
+      product !== undefined
+    )
+      setDialog({ kind: "lot", code, product });
+    throw new Error(refusal.message);
+  };
+  const takeBack = async (scan: string): Promise<void> => {
+    await run(
+      "purchase.receiving.unscan",
+      { id, scan },
+      { done: "Okutma geri alındı." }
+    );
+    load.reload();
+  };
+  const fill = async (): Promise<void> => {
+    const answer = await run<{ filled: number; waiting: number }>(
+      "purchase.receiving.fill",
+      { id }
+    );
+    if (answer !== undefined)
+      toast[answer.waiting > 0 ? "warning" : "success"](
+        answer.waiting > 0
+          ? `${formatNumber(answer.filled)} ürün tamamlandı. ${formatNumber(answer.waiting)} ürünün lotunu okutun.`
+          : `${formatNumber(answer.filled)} ürün belgedeki miktarla tamamlandı.`
+      );
+    load.reload();
+  };
+  const removeLine = async (line: string): Promise<void> => {
+    await run(
+      "purchase.receiving.line",
+      { id, line, remove: true },
+      { done: "Satır çıkarıldı.", onUndone: load.reload }
+    );
+    load.reload();
+  };
+  const posted = async (hasLabels: boolean): Promise<void> => {
+    changed();
+    if (!hasLabels) return;
+    const { rows } = await call<Page<{ id: string; reason: string }>>(
+      "labels.queue:list",
+      { filters: { printed: false }, limit: 1_000 }
+    );
+    const own = rows.filter(({ reason }) => reason === "receiving");
+    if (own.length > 0)
+      toast.info(
+        `${formatNumber(own.length)} raf etiketi basılmayı bekliyor.`,
+        {
+          action: {
+            label: "Etiketleri bas",
+            onClick: () =>
+              void printLabels(
+                own.map((row) => row.id),
+                load.reload
+              ),
+          },
+        }
+      );
+  };
+  const { label, tone } = statusOf(RECEIVING_STATUSES, receiving.status);
+  const scanTab = {
+    id: "scan",
+    label: "Okutma",
+    count: readings.filter(({ isUndone }) => isUndone === 0).length,
+    frame: "cards" as const,
+    content: (
+      <>
+        <ContentCard title="Gelen ürünleri okutun">
+          <ScanBox
+            label="Barkod"
+            hint="Koli barkodu içindeki kadar sayar; karekod lotu ve son tarihi kendisi yazar."
+            onCode={read}
+          />
+        </ContentCard>
+        <TableCard
+          title="Son okutmalar"
+          toolbar={
+            <>
+              <WriteButton
+                variant={UIVariant.SECONDARY}
+                onClick={() => setDialog({ kind: "hand" })}
+              >
+                Elle ekle
+              </WriteButton>
+              {isByHand ? null : (
+                <WriteButton
+                  variant={UIVariant.SECONDARY}
+                  isLoading={isBusy}
+                  onClick={() => void fill()}
+                >
+                  Hepsi geldi
+                </WriteButton>
+              )}
+            </>
+          }
+        >
+          <DataTable<Reading>
+            label="Son okutmalar"
+            rows={[...readings]}
+            getRowKey={({ scan }) => scan}
+            emptyMessage="Henüz ürün okutulmadı."
+            columns={[
+              {
+                key: "name",
+                label: "Ürün",
+                isAlwaysVisible: true,
+                render: ({ name, product }) => (
+                  <Reference text={name} onOpen={open("product", product)} />
+                ),
+              },
+              {
+                key: "lot",
+                label: "Lot",
+                render: ({ lotNo, serialNo }) =>
+                  [lotNo, serialNo].filter(Boolean).join(" · ") || "–",
+              },
+              {
+                key: "expires",
+                label: "Son tarih",
+                render: ({ expiresOn }) =>
+                  expiresOn === null ? "–" : formatDate(expiresOn),
+              },
+              {
+                key: "quantity",
+                label: "Miktar",
+                isNumeric: true,
+                isAlwaysVisible: true,
+                render: (row) => quantity(row.quantity, row.unit),
+              },
+              {
+                key: "undo",
+                srLabel: "Okutmayı geri al",
+                align: "end",
+                render: ({ isUndone, name, scan }) =>
+                  isUndone === 1 ? (
+                    "Geri alındı"
+                  ) : (
+                    <WriteButton
+                      size={UISize.SMALL}
+                      variant={UIVariant.GHOST}
+                      aria-label={`Okutmayı geri al: ${name}`}
+                      onClick={() => void takeBack(scan)}
+                    >
+                      Geri al
+                    </WriteButton>
+                  ),
+              },
+            ]}
+          />
+        </TableCard>
+      </>
+    ),
+  };
+  return (
+    <>
+      <RecordPage
+        testId="receiving"
+        title={`Mal kabul · ${receiving.supplier_name}`}
+        status={{ label, tone }}
+        meta={[
+          receiving.number ?? "Belgesiz",
+          formatDate(receiving.date),
+          formatMoney(compared.totals.payable),
+        ].join(" · ")}
+        back={back}
+        nextStep={
+          isOpen
+            ? {
+                label: "Kesinleştir",
+                isWrite: true,
+                onClick: () => setDialog({ kind: "post" }),
+              }
+            : {
+                label: "Fişi yazdır",
+                onClick: () =>
+                  void print({ output: OUTPUT.receivingSlip, record: id }),
+              }
+        }
+        actions={
+          isOpen
+            ? [
+                {
+                  id: "print",
+                  label: "Fişi yazdır",
+                  onSelect: () =>
+                    void print({ output: OUTPUT.receivingSlip, record: id }),
+                },
+              ]
+            : []
+        }
+        secondaryActions={
+          receiving.status === "cancelled"
+            ? []
+            : [
+                {
+                  id: "cancel",
+                  label: "İptal et",
+                  isWrite: true,
+                  isDanger: true,
+                  onSelect: () => setDialog({ kind: "cancel" }),
+                },
+              ]
+        }
+        activeTabId={tab ?? (isOpen ? "scan" : "document")}
+        onTabChange={setTab}
+        tabs={[
+          ...(isOpen ? [scanTab] : []),
+          {
+            id: "document",
+            label: isByHand ? "Belge" : "Belge ve fark",
+            count: compared.lines.length + compared.extras.length,
+            frame: "cards",
+            content: (
+              <>
+                {isOpen && compared.unmapped > 0 ? (
+                  <Alert tone="warning">
+                    {`${formatNumber(compared.unmapped)} satırın ürünü belli değil. Satırın ürününü bir kez seçin, sonraki faturalarda hatırlanır.`}
+                  </Alert>
+                ) : null}
+                <ContentCard title="Belge">
+                  <FormGrid>
+                    <Fact
+                      label="Tedarikçi"
+                      value={receiving.supplier_name}
+                      onOpen={open("supplier", receiving.supplier)}
+                    />
+                    <Fact label="Belge no" value={receiving.number} />
+                    <Fact label="Tarih" value={formatDate(receiving.date)} />
+                    <Fact
+                      label="Ara toplam"
+                      value={formatMoney(compared.totals.subtotal)}
+                    />
+                    <Fact
+                      label="KDV"
+                      value={formatMoney(compared.totals.vat)}
+                    />
+                    <Fact
+                      label="Toplam"
+                      value={formatMoney(compared.totals.payable)}
+                    />
+                  </FormGrid>
+                </ContentCard>
+                <TableCard title="Ürünler">
+                  <DataTable<Line>
+                    label="Belgedeki ürünler"
+                    rows={[...compared.lines]}
+                    getRowKey={({ line }) => line}
+                    emptyMessage={
+                      isByHand
+                        ? "Okutulan ürünler kesinleşince buraya yazılır."
+                        : "Belgede ürün yok."
+                    }
+                    columns={[
+                      {
+                        key: "name",
+                        label: "Ürün",
+                        isAlwaysVisible: true,
+                        render: ({ name, product }) => (
+                          <Reference
+                            text={name}
+                            onOpen={open("product", product)}
+                          />
+                        ),
+                      },
+                      {
+                        key: "expected",
+                        label: "Belgede",
+                        isNumeric: true,
+                        render: (row) => quantity(row.expected, row.unit),
+                      },
+                      {
+                        key: "received",
+                        label: "Gelen",
+                        isNumeric: true,
+                        isAlwaysVisible: true,
+                        render: (row) => quantity(row.received, row.unit),
+                      },
+                      {
+                        key: "state",
+                        label: "Durum",
+                        isAlwaysVisible: true,
+                        render: ({ state }) => (
+                          <StatusBadge tone={STATES[state].tone}>
+                            {STATES[state].label}
+                          </StatusBadge>
+                        ),
+                      },
+                      {
+                        key: "price",
+                        label: "Birim fiyat",
+                        isMoney: true,
+                        render: ({ unitPrice }) => price(unitPrice),
+                      },
+                      {
+                        key: "amount",
+                        label: "Tutar",
+                        isMoney: true,
+                        render: ({ amount }) => formatMoney(amount),
+                      },
+                      ...(isOpen
+                        ? [
+                            {
+                              key: "actions",
+                              srLabel: "Satır işlemleri",
+                              align: "end" as const,
+                              render: (line: Line) => (
+                                <div className="retail-chosen__actions">
+                                  {line.supplierName === null ? null : (
+                                    <WriteButton
+                                      size={UISize.SMALL}
+                                      variant={
+                                        line.state === "unmapped"
+                                          ? UIVariant.SECONDARY
+                                          : UIVariant.GHOST
+                                      }
+                                      aria-label={`Ürünü seç: ${line.name}`}
+                                      onClick={() =>
+                                        setDialog({ kind: "map", line })
+                                      }
+                                    >
+                                      Ürünü seç
+                                    </WriteButton>
+                                  )}
+                                  <WriteButton
+                                    size={UISize.SMALL}
+                                    variant={UIVariant.GHOST}
+                                    aria-label={`Düzenle: ${line.name}`}
+                                    onClick={() =>
+                                      setDialog({ kind: "line", line })
+                                    }
+                                  >
+                                    Düzenle
+                                  </WriteButton>
+                                  <WriteButton
+                                    size={UISize.SMALL}
+                                    variant={UIVariant.GHOST}
+                                    aria-label={`Çıkar: ${line.name}`}
+                                    onClick={() => void removeLine(line.line)}
+                                  >
+                                    Çıkar
+                                  </WriteButton>
+                                </div>
+                              ),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                </TableCard>
+                {compared.extras.length === 0 ? null : (
+                  <TableCard
+                    title={
+                      isByHand ? "Okutulan ürünler" : "Belgede olmayan ürünler"
+                    }
+                  >
+                    <DataTable<Extra>
+                      label="Belgede olmayan ürünler"
+                      rows={[...compared.extras]}
+                      getRowKey={({ product }) => product}
+                      columns={[
+                        {
+                          key: "name",
+                          label: "Ürün",
+                          isAlwaysVisible: true,
+                          render: ({ name, product }) => (
+                            <Reference
+                              text={name}
+                              onOpen={open("product", product)}
+                            />
+                          ),
+                        },
+                        {
+                          key: "received",
+                          label: "Gelen",
+                          isNumeric: true,
+                          isAlwaysVisible: true,
+                          render: (row) => quantity(row.received, row.unit),
+                        },
+                        {
+                          key: "price",
+                          label: "Birim fiyat",
+                          isMoney: true,
+                          render: ({ unitPrice }) => price(unitPrice),
+                        },
+                        ...(isOpen
+                          ? [
+                              {
+                                key: "add",
+                                srLabel: "Fiyatını yaz",
+                                align: "end" as const,
+                                render: (line: Extra) => (
+                                  <WriteButton
+                                    size={UISize.SMALL}
+                                    variant={UIVariant.SECONDARY}
+                                    aria-label={`Belgeye ekle: ${line.name}`}
+                                    onClick={() =>
+                                      setDialog({ kind: "line", line })
+                                    }
+                                  >
+                                    {isByHand
+                                      ? "Alış fiyatını yaz"
+                                      : "Belgeye ekle"}
+                                  </WriteButton>
+                                ),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </TableCard>
+                )}
+              </>
+            ),
+          },
+        ]}
+      />
+      {dialog?.kind === "quick" ? (
+        <QuickProductDialog
+          code={dialog.code}
+          onClose={close}
+          onDone={() => {
+            close();
+            read(dialog.code).then(
+              (said) => toast.success(`${said}.`),
+              (error: unknown) => toast.error(sayError(error))
+            );
+          }}
+        />
+      ) : null}
+      {dialog?.kind === "lot" ? (
+        <HandDialog
+          receiving={id}
+          code={dialog.code}
+          product={dialog.product}
+          onClose={close}
+          onDone={changed}
+        />
+      ) : null}
+      {dialog?.kind === "hand" ? (
+        <HandDialog receiving={id} onClose={close} onDone={changed} />
+      ) : null}
+      {dialog?.kind === "map" ? (
+        <MapDialog
+          receiving={id}
+          line={dialog.line}
+          onClose={close}
+          onDone={changed}
+        />
+      ) : null}
+      {dialog?.kind === "line" ? (
+        <LineDialog
+          receiving={id}
+          line={dialog.line}
+          onClose={close}
+          onDone={changed}
+        />
+      ) : null}
+      {dialog?.kind === "post" ? (
+        <PostDialog
+          receiving={receiving}
+          compared={compared}
+          onClose={close}
+          onDone={(hasLabels) => {
+            setTab("document");
+            void posted(hasLabels);
+          }}
+        />
+      ) : null}
+      {dialog?.kind === "cancel" ? (
+        <ReasonDialog
+          title="Mal kabulü iptal et"
+          description={
+            isOpen
+              ? "Okutulan ürünler stoğa girmez."
+              : "Giren ürünler stoktan çıkar ve belge iptal edilir."
+          }
+          submitLabel="İptal et"
+          onClose={close}
+          onSubmit={async (reason) => {
+            await call("purchase.receiving.cancel", {
+              id,
+              version: receiving.version,
+              reason,
+            });
+            toast.success("Mal kabul iptal edildi.");
+            changed();
+          }}
+        />
+      ) : null}
+    </>
+  );
+};
+
+export { ReceivingPage };

@@ -488,12 +488,26 @@ describe("a receipt by hand", () => {
     expect(shop.onHand(drug.id)).toBe(ONE);
     expect(shop.onHand(cheese.id)).toBe(3 * ONE);
     expect(owed(shop, supplier.id)).toBe(-back.payable);
+    const papers = () =>
+      shop
+        .call<{ type: string; status: string; receiving: string | null }[]>(
+          "purchase.documents",
+          { supplier: supplier.id }
+        )
+        .map(({ status, type }) => `${type} ${status}`)
+        .sort();
+    expect(papers()).toEqual([
+      "purchase_invoice cancelled",
+      "purchase_invoice final",
+      "purchase_return final",
+    ]);
     shop.call("purchase.return.cancel", {
       document: back.document,
       reason: "Vazgeçildi",
     });
     expect(shop.onHand(drug.id)).toBe(2 * ONE);
     expect(owed(shop, supplier.id)).toBe(0);
+    expect(papers()).toContain("purchase_return cancelled");
     expect(
       shop.refused("purchase.return.cancel", { document: "yok", reason: "x" })
         .code

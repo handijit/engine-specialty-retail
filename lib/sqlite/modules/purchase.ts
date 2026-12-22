@@ -1,4 +1,8 @@
-import { OUTPUT, RECEIVING } from "@handijitcom/engine-specialty-retail";
+import {
+  OUTPUT,
+  RECEIVING,
+  sheetLines,
+} from "@handijitcom/engine-specialty-retail";
 import { readReceivedInvoice } from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
@@ -33,7 +37,6 @@ import { withoutVat, withVat } from "../purchase";
 import { DOCUMENT_SOURCE } from "../sources";
 import type { AskedLine, Purchases } from "../purchase";
 import type { Scan } from "../scan";
-import { sheetLines } from "../sheet-lines";
 import { hit } from "../world";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
@@ -1089,6 +1092,25 @@ const purchaseModule = (
           receivings.update(id, version, { status: "cancelled" });
           return service.get(id);
         },
+      }),
+      "purchase.documents": operation({
+        input: z.object({ supplier: IN.id }),
+        run: ({ supplier }) =>
+          read.all(
+            `SELECT d.id AS document, d.type AS type, COALESCE(NULLIF(d.external_ref, ''), d.number) AS number,
+                d.date AS date, d.payable_amount AS payable, r.id AS receiving, b.id AS returnList,
+                CASE WHEN r.status IN ('scanning', 'checked') THEN 'draft'
+                  WHEN r.status = 'cancelled' OR EXISTS (SELECT 1 FROM commercialdocument_event e
+                    WHERE e.document_id = d.id AND e.kind IN ('cancelled', 'rejected')) THEN 'cancelled'
+                  ELSE d.status END AS status
+              FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
+              LEFT JOIN retail_receiving r ON r.document_id = d.id
+              LEFT JOIN retail_return_list b ON b.document_id = d.id
+              WHERE a.contact_id = ? AND d.deleted_at IS NULL
+                AND d.type IN ('purchase_order', 'purchase_invoice', 'purchase_return')
+              ORDER BY d.date DESC, d.created_at DESC LIMIT 500`,
+            supplier
+          ),
       }),
       "purchase.netCost": operation({
         input: z.object({

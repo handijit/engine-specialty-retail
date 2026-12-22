@@ -206,6 +206,19 @@ describe("the settings' lists of the catalogue", () => {
   });
 });
 
+describe("a product without a group", () => {
+  it("goes to Diğer, the same one for all of them", () => {
+    const shop = openShop();
+    const groups = ["Simit", "Poğaça"].map(
+      (name) => shop.save("catalog.product", { name, sale_price: ONE }).group
+    );
+    expect(groups[0]).toBe(groups[1]);
+    expect(shop.rows("catalog.group")).toMatchObject([
+      { name: "Diğer", product_count: 2 },
+    ]);
+  });
+});
+
 describe("a scanned code", () => {
   it("is a barcode, a carton with its pieces, or nothing", () => {
     const shop = openShop();
@@ -215,8 +228,13 @@ describe("a scanned code", () => {
     expect(
       add({ code: "18690000000002", unit: "koli", factor: 24 * ONE })
     ).toEqual([
-      { code: "8690000000005", unit: null, factor: ONE },
-      { code: "18690000000002", unit: "Koli", factor: 24 * ONE },
+      { code: "8690000000005", unit: null, factor: ONE, productUnit: null },
+      {
+        code: "18690000000002",
+        unit: "Koli",
+        factor: 24 * ONE,
+        productUnit: expect.any(String) as string,
+      },
     ]);
     add({ code: "28690000000009", unit: "koli", factor: 24 * ONE });
     add({ code: "8690000000012" });
@@ -361,7 +379,7 @@ describe("the catalogue's operations", () => {
     ).toEqual([]);
   });
 
-  it("finds products, people and pieces from Ctrl+K", () => {
+  it("finds products, suppliers and pieces from Ctrl+K", () => {
     const shop = openShop();
     shop.product({ name: "Yıldız makarna" });
     shop.supplier("Yıldız Toptan");
@@ -372,7 +390,7 @@ describe("the catalogue's operations", () => {
       shop
         .call<{ kind: string }[]>("shell.search", { text })
         .map(({ kind }) => kind);
-    expect(kinds("yıldız").sort()).toEqual(["contact", "contact", "product"]);
+    expect(kinds("yıldız").sort()).toEqual(["product", "supplier"]);
     expect(kinds("T000001")).toEqual(["unit"]);
   });
 });

@@ -33,4 +33,6 @@ export {
 } from "./shared/records";
 export * from "./shared/records/index";
 export { REPORT_GROUPS, REPORTS } from "./shared/reports";
+export { sheetLines } from "./shared/sheet-lines";
+export type { SheetCell, SheetLine } from "./shared/sheet-lines";
 export { ENGINE_TERMS } from "./shared/terms";

@@ -37,7 +37,11 @@ const PRODUCT = defineRecord({
     name: PRODUCT_FIELDS.name,
     code: { ...PRODUCT_FIELDS.code, label: "Ürün kodu" },
     barcode: PRODUCT_FIELDS.barcode,
-    group: { ...PRODUCT_FIELDS.group, required: true },
+    group: {
+      ...PRODUCT_FIELDS.group,
+      required: false,
+      help: "Boş bırakılırsa Diğer grubuna yazılır.",
+    },
     unit: { ...PRODUCT_FIELDS.unit, options: UNIT_OPTIONS },
     tracking: {
       kind: "choice",

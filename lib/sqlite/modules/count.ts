@@ -329,6 +329,13 @@ const countModule = (
   return {
     ...record(COUNT_SESSION as never, service),
     ...operationTable(operations, "count", {
+      "count.shelves": operation({
+        input: IN.noInput,
+        run: () =>
+          read.all<{ id: string; name: string }>(
+            "SELECT id, code AS name FROM stock_location WHERE deleted_at IS NULL ORDER BY code"
+          ),
+      }),
       "count.session.open": operation({
         input: z
           .object({

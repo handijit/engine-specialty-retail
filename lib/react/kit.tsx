@@ -1,0 +1,419 @@
+import { isProgramRefusal } from "@handijitcom/app-kit";
+import type { ProgramRefusal } from "@handijitcom/app-kit";
+import {
+  useEngine,
+  useLoad,
+  sayError,
+} from "@handijitcom/app-kit/program-react";
+import {
+  ReadOnlyValue as Value,
+  StatusBadge,
+  toast,
+  Button,
+  Combobox,
+  UISize,
+  UIVariant,
+  Field,
+  formatMoney,
+  formatNumber,
+  FormGridItem,
+  ScaledInput,
+} from "@handijitcom/ui";
+import type { ListPage } from "@handijitcom/app-kit/react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { useRef, useState } from "react";
+
+import type { Rows } from "./use-rows";
+import { useSettled } from "./use-settled";
+
+/** 1 in `Qty4` and one lira in `Price4`. */
+const ONE = 10_000;
+
+/** A record list's page as `<record>:list` answers it. */
+type Page<Row> = { readonly rows: readonly Row[]; readonly total: number };
+
+type Status = {
+  readonly value: string;
+  readonly label: string;
+  readonly tone: ComponentProps<typeof StatusBadge>["tone"];
+};
+
+/** A `Price4` as an amount; "–" for none. */
+const price = (value: number | null | undefined): string =>
+  value === null || value === undefined
+    ? "–"
+    : formatMoney(Math.round(value / 100));
+
+/** A `Qty4` with its unit: "12,5 kg". */
+const quantity = (value: number, unit?: string | null): string =>
+  `${formatNumber(value / ONE, 4)}${unit ? ` ${unit}` : ""}`;
+
+const statusOf = (statuses: readonly Status[], value: string): Status =>
+  statuses.find((status) => status.value === value) as Status;
+
+const labelOf = (
+  options: readonly { readonly value: string; readonly label: string }[],
+  value: string | null
+): string => options.find((option) => option.value === value)?.label ?? "–";
+
+/** A record's status in the colour its definition gives it. */
+const Badge = ({
+  of,
+  value,
+}: {
+  readonly of: readonly Status[];
+  readonly value: string;
+}): ReactElement => {
+  const { label, tone } = statusOf(of, value);
+  return <StatusBadge tone={tone}>{label}</StatusBadge>;
+};
+
+type Asked<T> =
+  | { readonly value: T; readonly refusal: null }
+  | { readonly value: null; readonly refusal: ProgramRefusal };
+
+/** Asks the engine and keeps a refusal whole: what the page does next depends on its facts. */
+const useAsk = (): (<T>(
+  channel: string,
+  input?: unknown
+) => Promise<Asked<T>>) => {
+  const { client } = useEngine();
+  return async <T,>(channel: string, input?: unknown): Promise<Asked<T>> => {
+    const answer: unknown = await client.call<T>(channel, input);
+    return isProgramRefusal(answer)
+      ? { value: null, refusal: answer }
+      : { value: answer as T, refusal: null };
+  };
+};
+
+type RunOptions = {
+  /** What is said when it is done ("Fiyatlar değişti."). */
+  readonly done?: string;
+  /** Offers "Geri al" in the message; what is read again after it. */
+  readonly onUndone?: () => void;
+};
+
+/**
+ * Runs a write from a button: one at a time, its refusal said in a message, its result returned
+ * (undefined when it was refused), "Geri al" beside the done message when it can be undone.
+ */
+const useRun = (): {
+  readonly isBusy: boolean;
+  readonly run: <T>(
+    channel: string,
+    input?: unknown,
+    options?: RunOptions
+  ) => Promise<T | undefined>;
+} => {
+  const { call } = useEngine();
+  const [isBusy, setBusy] = useState(false);
+  const running = useRef(false);
+  const undo = async (onUndone: () => void): Promise<void> => {
+    try {
+      const { label } = await call<{ label: string }>("core.undo");
+      toast.success(`Geri alındı: ${label}.`);
+      onUndone();
+    } catch (error) {
+      toast.error(sayError(error));
+    }
+  };
+  return {
+    isBusy,
+    run: async <T,>(
+      channel: string,
+      input?: unknown,
+      { done, onUndone }: RunOptions = {}
+    ) => {
+      if (running.current) return undefined;
+      running.current = true;
+      setBusy(true);
+      try {
+        const answer = await call<T>(channel, input);
+        if (done !== undefined)
+          toast.success(
+            done,
+            onUndone === undefined
+              ? {}
+              : {
+                  action: {
+                    label: "Geri al",
+                    onClick: () => void undo(onUndone),
+                  },
+                }
+          );
+        return answer;
+      } catch (error) {
+        toast.error(sayError(error));
+        return undefined;
+      } finally {
+        running.current = false;
+        setBusy(false);
+      }
+    },
+  };
+};
+
+/** The line under a list that shows only its first rows, with the way to the next ones. */
+const listFooter = ({
+  more,
+  rows,
+  total,
+}: Rows<unknown>): Pick<ComponentProps<typeof ListPage>, "footer"> => ({
+  footer: {
+    count:
+      rows.length === total
+        ? `${formatNumber(total)} kayıt`
+        : `${formatNumber(total)} kayıttan ilk ${formatNumber(rows.length)} tanesi`,
+    ...(more === undefined
+      ? rows.length < total
+        ? { hint: "Aradığınızı bulmak için yukarıdan arayın." }
+        : {}
+      : {
+          hint: (
+            <Button
+              variant={UIVariant.GHOST}
+              size={UISize.SMALL}
+              onClick={more}
+            >
+              Daha fazla göster
+            </Button>
+          ),
+        }),
+  },
+});
+
+type Option = { readonly id: string; readonly name: string };
+
+type RecordPickerProps = {
+  readonly label: string;
+  /** The record's channels ("catalog.product"). */
+  readonly channel: string;
+  readonly filters?: Readonly<Record<string, unknown>>;
+  readonly value: string | null;
+  /** The chosen row whole: a screen reads its unit or its price too. */
+  readonly onChange: (
+    id: string | null,
+    row: (Option & Readonly<Record<string, unknown>>) | null
+  ) => void;
+  readonly searchPlaceholder: string;
+  readonly emptyMessage: string;
+  readonly isRequired?: boolean;
+  readonly error?: string | undefined;
+  readonly hint?: string;
+  readonly placeholder?: string;
+};
+
+/** Picks a record by typing: the engine searches, twenty rows at a time. */
+const RecordPicker = ({
+  channel,
+  emptyMessage,
+  error,
+  filters,
+  hint,
+  isRequired = false,
+  label,
+  onChange,
+  placeholder = "Seçin",
+  searchPlaceholder,
+  value,
+}: RecordPickerProps): ReactElement => {
+  const { call } = useEngine();
+  const [typed, setTyped] = useState("");
+  const search = useSettled(typed);
+  const [chosen, setChosen] = useState<Option | null>(null);
+  const list = useLoad(
+    () =>
+      call<Page<Option>>(`${channel}:list`, {
+        ...(search === "" ? {} : { search }),
+        ...(filters === undefined ? {} : { filters }),
+        limit: 20,
+      }),
+    [channel, search, JSON.stringify(filters)]
+  );
+  const known = useLoad(
+    () =>
+      value === null || chosen?.id === value
+        ? Promise.resolve(null)
+        : call<Option>(`${channel}:get`, value),
+    [channel, value]
+  );
+  const rows = list.data?.rows ?? [];
+  const shown = chosen?.id === value ? chosen : known.data;
+  const options = [
+    ...(value !== null && shown !== null && !rows.some(({ id }) => id === value)
+      ? [shown]
+      : []),
+    ...rows,
+  ];
+  return (
+    <Field
+      label={label}
+      isRequired={isRequired}
+      {...(error === undefined ? {} : { error })}
+      {...(hint === undefined ? {} : { hint })}
+    >
+      {(props) => (
+        <Combobox
+          {...props}
+          label={label}
+          labels={{ placeholder, searchPlaceholder, emptyMessage }}
+          options={options.map(({ id, name }) => ({ value: id, label: name }))}
+          value={value}
+          onSearch={setTyped}
+          isLoading={list.isLoading}
+          onChange={(id) => {
+            const row = options.find((each) => each.id === id) ?? null;
+            setChosen(row);
+            onChange(id, row as never);
+          }}
+        />
+      )}
+    </Field>
+  );
+};
+
+type OwnedPicker = Omit<
+  RecordPickerProps,
+  "channel" | "label" | "searchPlaceholder" | "emptyMessage"
+> & { readonly label?: string };
+
+const ProductPicker = ({
+  label = "Ürün",
+  ...props
+}: OwnedPicker): ReactElement => (
+  <RecordPicker
+    {...props}
+    label={label}
+    channel="catalog.product"
+    searchPlaceholder="Ürün adı, kodu ya da barkodu"
+    emptyMessage="Bu adla ürün yok."
+  />
+);
+
+const SUPPLIERS = { kind: ["supplier"] } as const;
+
+const SupplierPicker = (props: OwnedPicker): ReactElement => (
+  <RecordPicker
+    {...props}
+    label="Tedarikçi"
+    channel="party.contact"
+    filters={SUPPLIERS}
+    searchPlaceholder="Tedarikçinin adı ya da telefonu"
+    emptyMessage="Bu adla tedarikçi yok."
+  />
+);
+
+/** A `Qty4` typed with up to four decimals, with its unit after it. */
+const QuantityField = ({
+  error,
+  hint,
+  isRequired = false,
+  label = "Miktar",
+  onChange,
+  unit,
+  value,
+}: {
+  readonly value: number | null;
+  readonly onChange: (value: number | null) => void;
+  readonly label?: string;
+  readonly unit?: string | null | undefined;
+  readonly isRequired?: boolean;
+  readonly error?: string | undefined;
+  readonly hint?: string;
+}): ReactElement => (
+  <Field
+    label={label}
+    isRequired={isRequired}
+    {...(error === undefined ? {} : { error })}
+    {...(hint === undefined ? {} : { hint })}
+  >
+    {(props) => (
+      <ScaledInput
+        {...props}
+        scaleDigits={4}
+        minFractionDigits={0}
+        min={0}
+        value={value}
+        onChange={onChange}
+        {...(unit ? { suffix: unit } : {})}
+      />
+    )}
+  </Field>
+);
+
+/** A `Price4` typed as an amount. */
+const PriceField = ({
+  error,
+  hint,
+  isRequired = false,
+  label,
+  onChange,
+  value,
+}: {
+  readonly label: string;
+  readonly value: number | null;
+  readonly onChange: (value: number | null) => void;
+  readonly isRequired?: boolean;
+  readonly error?: string | undefined;
+  readonly hint?: string;
+}): ReactElement => (
+  <Field
+    label={label}
+    isRequired={isRequired}
+    {...(error === undefined ? {} : { error })}
+    {...(hint === undefined ? {} : { hint })}
+  >
+    {(props) => (
+      <ScaledInput
+        {...props}
+        scaleDigits={4}
+        minFractionDigits={2}
+        min={0}
+        value={value}
+        onChange={onChange}
+        suffix="TL"
+      />
+    )}
+  </Field>
+);
+
+/** A read-only value in the page's grid. */
+const Fact = ({
+  label,
+  onOpen,
+  span = 4,
+  value,
+}: {
+  readonly label: string;
+  readonly value: ReactNode;
+  readonly onOpen?: (() => void) | undefined;
+  readonly span?: 3 | 4 | 6 | 12;
+}): ReactElement => (
+  <FormGridItem span={span}>
+    <Value
+      label={label}
+      value={value === null || value === "" ? "–" : value}
+      {...(onOpen === undefined ? {} : { onOpen })}
+    />
+  </FormGridItem>
+);
+
+export type { Page, Status };
+export {
+  Badge,
+  Fact,
+  labelOf,
+  listFooter,
+  ONE,
+  price,
+  PriceField,
+  ProductPicker,
+  quantity,
+  QuantityField,
+  RecordPicker,
+  statusOf,
+  SUPPLIERS,
+  SupplierPicker,
+  useAsk,
+  useRun,
+};

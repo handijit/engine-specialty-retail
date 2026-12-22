@@ -114,7 +114,7 @@ describe("the label queue", () => {
         units: [piece.id],
         copies: 3,
       })
-    ).toEqual({ added: 2 });
+    ).toMatchObject({ added: 2 });
     expect(shop.refused("labels.enqueue", {}).code).toBe("INVALID");
     const [first] = shop.rows("labels.queue", { filters: { kind: ["unit"] } });
     expect(first).toMatchObject({ product_code: "T000001", copies: 3 });

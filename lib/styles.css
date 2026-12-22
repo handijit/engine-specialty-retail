@@ -5,3 +5,27 @@
 @import "@handijitcom/app-kit/program.css";
 @import "@handijitcom/ui/calendar.css";
 @import "@handijitcom/report/styles.css";
+
+/* A few controls beside each other that go to the next line when they do not fit. */
+.retail-chosen__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+  align-items: center;
+}
+
+/* The line over a table while its rows are chosen. */
+.retail-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-md);
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* The scan box and what the last code was, under each other. */
+.retail-scan {
+  display: grid;
+  gap: var(--gap-sm);
+  max-width: 560px;
+}

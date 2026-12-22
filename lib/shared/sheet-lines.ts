@@ -12,13 +12,18 @@ type SheetLine = {
   readonly quantity: number;
   /** `Price4` without VAT; null when the column is missing or the cell is empty. */
   readonly unitPrice: number | null;
+  /** `Price4` the consumer pays, or the file's only price; null when it has none. */
+  readonly price: number | null;
   /** `Pct2`. */
   readonly discountRate: number;
   /** `Pct2`; null when the sheet does not say. */
   readonly vatRate: number | null;
 };
 
-type Column = "code" | "name" | "quantity" | "unitPrice" | "discount" | "vat";
+type Column =
+  "code" | "name" | "quantity" | "unitPrice" | "salePrice" | "discount" | "vat";
+/** What a file has to say about every product in it. */
+type Needed = "quantity" | "price";
 
 /** The words a heading says a column with. */
 const HEADINGS: Readonly<Record<Column, readonly string[]>> = {
@@ -26,6 +31,12 @@ const HEADINGS: Readonly<Record<Column, readonly string[]>> = {
   name: ["ürün", "ürün adı", "ad", "açıklama", "mal hizmet", "cinsi"],
   quantity: ["miktar", "adet", "mik", "miktarı"],
   unitPrice: ["birim fiyat", "birim fiyatı", "fiyat", "alış fiyatı"],
+  salePrice: [
+    "satış fiyatı",
+    "perakende satış fiyatı",
+    "perakende fiyat",
+    "psf",
+  ],
   discount: ["iskonto", "iskonto %", "isk", "indirim", "iskonto oranı"],
   vat: ["kdv", "kdv %", "kdv oranı"],
 };
@@ -75,14 +86,17 @@ const scaledOf = (
   return parseDecimalText(text, digits)?.value ?? null;
 };
 
-/** The lines of a sheet; null when it has no code or name beside a quantity. */
+/** The lines of a sheet; null when it has no code or name beside what is needed. */
 const sheetLines = (
-  sheet: readonly (readonly SheetCell[])[]
+  sheet: readonly (readonly SheetCell[])[],
+  needed: Needed = "quantity"
 ): readonly SheetLine[] | null => {
   const at = sheet.slice(0, HEADING_ROWS).findIndex((row) => {
     const found = columnsOf(row);
     return (
-      found.quantity !== undefined &&
+      (needed === "quantity"
+        ? found.quantity
+        : (found.salePrice ?? found.unitPrice)) !== undefined &&
       (found.code !== undefined || found.name !== undefined)
     );
   });
@@ -93,15 +107,18 @@ const sheetLines = (
   return sheet.slice(at + 1).flatMap((row) => {
     const code = String(cell(row, "code") ?? "").trim();
     const name = String(cell(row, "name") ?? "").trim();
-    const quantity = scaledOf(cell(row, "quantity"), 4);
-    if ((code === "" && name === "") || quantity === null || quantity <= 0)
-      return [];
+    const unitPrice = scaledOf(cell(row, "unitPrice"), 4);
+    const price = scaledOf(cell(row, "salePrice"), 4) ?? unitPrice;
+    const quantity = scaledOf(cell(row, "quantity"), 4) ?? 0;
+    const said = needed === "quantity" ? quantity : (price ?? 0);
+    if ((code === "" && name === "") || said <= 0) return [];
     return [
       {
         code,
         name,
         quantity,
-        unitPrice: scaledOf(cell(row, "unitPrice"), 4),
+        unitPrice,
+        price,
         discountRate: scaledOf(cell(row, "discount"), 2) ?? 0,
         vatRate: scaledOf(cell(row, "vat"), 2),
       },

@@ -120,6 +120,7 @@ const catalogModule = (
     const codes = (card?.codes ?? []).filter(({ kind }) => kind !== EQUIVALENT);
     return {
       ...draft,
+      groupId: draft.groupId ?? inGroup(undefined),
       tracking: (tracking === "box" ? "serial" : tracking) as never,
       expiryKind: tracking === "lot" || tracking === "box" ? "use_by" : "none",
       issueRule: tracking === "lot" || tracking === "box" ? "fefo" : "fifo",
@@ -439,6 +440,8 @@ const catalogModule = (
                 ) as { name: string }
               ).name,
         factor: unit?.factor ?? 10_000,
+        /** The carton on the card, for a supplier's line sold by it. */
+        productUnit: unit?.id ?? null,
       };
     });
   };

@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { createGoods } from "../../lib/sqlite/goods";
-import { sheetLines } from "../../lib/sqlite/sheet-lines";
+import { sheetLines } from "@handijitcom/engine-specialty-retail";
 import { invoiceXml } from "../support/invoice";
 import { ONE, openShop } from "../support/shop";
 import type { Row, Shop } from "../support/shop";
@@ -72,7 +72,7 @@ describe("every record", () => {
 });
 
 describe("the search", () => {
-  it("finds a count, a receipt, an order, a piece and a person", () => {
+  it("finds a count, a receipt, an order, a return list, a piece and a supplier", () => {
     const shop = openShop();
     const supplier = shop.supplier("Yılmaz Toptan");
     shop.save("party.contact", { name: "Yılmaz Can", kind: "customer" });
@@ -97,6 +97,7 @@ describe("the search", () => {
         },
       ],
     });
+    shop.save("expiry.return-list", { supplier: supplier.id });
     const find = (query: string) =>
       shop
         .call<{ kind: string; title: string }[]>("shell.search", {
@@ -104,10 +105,10 @@ describe("the search", () => {
         })
         .map(({ kind, title }) => `${kind}: ${title}`);
     expect(find("yılmaz").sort()).toEqual([
-      "contact: Yılmaz Can",
-      "contact: Yılmaz Toptan",
       "purchase_order: Taslak sipariş",
       "receiving: Taslak mal kabul",
+      "return_list: IL00001",
+      "supplier: Yılmaz Toptan",
     ]);
     expect(find("SY000")).toContain("count_session: SY00001");
     expect(find("YZ-1")).toContain("unit: YZ-1");
@@ -565,6 +566,23 @@ describe("the rest of the paths", () => {
         [null, 3],
       ])
     ).toMatchObject([{ code: "8690", name: "" }]);
+  });
+
+  it("reads a price list: the consumer's price, or the only one it has", () => {
+    const priced = (...sheet: (string | number)[][]) =>
+      sheetLines(sheet, "price")?.map(({ code, price }) => [code, price]);
+    expect(
+      priced(
+        ["Barkod", "Birim fiyat", "Satış fiyatı"],
+        ["8690", 10, "1.012,50 TL"],
+        ["8691", 7, ""],
+        ["8692", "", ""]
+      )
+    ).toEqual([
+      ["8690", 1_012.5 * ONE],
+      ["8691", 7 * ONE],
+    ]);
+    expect(priced(["Barkod", "Miktar"], ["8690", 1])).toBeUndefined();
   });
 
   it("takes the cheaper of two suppliers and what is on the way", () => {

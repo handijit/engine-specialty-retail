@@ -30,7 +30,7 @@ import { money } from "../labels";
 import type { Labels } from "../labels";
 import type { Prices } from "../prices";
 import type { Purchases, ReturnLine } from "../purchase";
-import { lotQuantity } from "../world";
+import { hit, lotQuantity } from "../world";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
 const ONE = 10_000;
@@ -209,6 +209,26 @@ const expiryModule = (
       lists.remove(id, version);
     },
   };
+  world.registry.sources.push({
+    module: "expiry",
+    find: (search, limit) =>
+      service
+        .list({
+          search,
+          filters: {},
+          sort: { field: "no", direction: "desc" },
+          offset: 0,
+          limit,
+        })
+        .rows.map((row) =>
+          hit(
+            "return_list",
+            row.id,
+            row.no as string,
+            row.supplier_name as string
+          )
+        ),
+  });
   const openList = (id: string): ListRow => {
     const list = lists.require(id);
     if (list.status !== "draft")

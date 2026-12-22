@@ -222,6 +222,12 @@ const replenishModule = (
     types: ["purchase_order"],
     row: (document) => ({
       status: orderStatus(document),
+      supplier: (
+        read.one(
+          "SELECT contact_id AS id FROM party_account WHERE id = ?",
+          document.accountId as string
+        ) as { id: string }
+      ).id,
       delivery_date: document.deliveryDate,
     }),
     filters: {

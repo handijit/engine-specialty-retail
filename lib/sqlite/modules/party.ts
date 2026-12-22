@@ -4,11 +4,6 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { hit } from "../world";
 import type { RetailWorld } from "../world";
 
-const KIND_NAMES: Readonly<Record<string, string>> = {
-  customer: "Müşteri",
-  supplier: "Tedarikçi",
-};
-
 /** `party`: the people of `domain-party`; a purchase needs its supplier. */
 const partyModule = ({
   contacts,
@@ -21,18 +16,14 @@ const partyModule = ({
       contacts
         .list({
           search,
-          filters: {},
+          // Of the people only a supplier has a page.
+          filters: { kind: ["supplier"] },
           sort: { field: "name", direction: "asc" },
           offset: 0,
           limit,
         })
         .rows.map((row) =>
-          hit(
-            "contact",
-            row.id,
-            row.name as string,
-            KIND_NAMES[row.kind as string] as string
-          )
+          hit("supplier", row.id, row.name as string, "Tedarikçi")
         ),
   });
   return record(CONTACT as never, contacts);
