@@ -262,15 +262,14 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     keywords: "veresiye alacak vade geciken",
     source: ({ as_of: day }) => ({
       sql: `SELECT o.movement_id AS id, c.name AS name, c.name_sort AS name_sort, c.search AS account_search,
-          COALESCE(c.phone, '') AS phone, m.date AS day, u.due_on AS due_on, o.currency AS currency,
-          CAST(julianday(?) - julianday(m.date) AS INTEGER) AS days, o.open_amount AS amount,
-          CASE WHEN julianday(?1) - julianday(m.date) <= 30 THEN '0–30 gün'
-            WHEN julianday(?1) - julianday(m.date) <= 60 THEN '31–60 gün'
-            WHEN julianday(?1) - julianday(m.date) <= 90 THEN '61–90 gün' ELSE '90 günden eski' END AS age
-        FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id AND m.side = 'debit'
-        JOIN party_account a ON a.id = o.account_id JOIN party_contact c ON c.id = a.contact_id
-        LEFT JOIN party_item_due u ON u.movement_id = m.id AND u.deleted_at IS NULL
-        WHERE m.date <= ?1`,
+          COALESCE(c.phone, '') AS phone, o.date AS day, u.due_on AS due_on, o.currency AS currency,
+          CAST(julianday(?) - julianday(o.date) AS INTEGER) AS days, o.open_amount AS amount,
+          CASE WHEN julianday(?1) - julianday(o.date) <= 30 THEN '0–30 gün'
+            WHEN julianday(?1) - julianday(o.date) <= 60 THEN '31–60 gün'
+            WHEN julianday(?1) - julianday(o.date) <= 90 THEN '61–90 gün' ELSE '90 günden eski' END AS age
+        FROM party_open_item o JOIN party_account a ON a.id = o.account_id JOIN party_contact c ON c.id = a.contact_id
+        LEFT JOIN party_item_due u ON u.movement_id = o.movement_id AND u.deleted_at IS NULL
+        WHERE o.side = 'debit' AND o.date <= ?1`,
       params: [day as string],
     }),
     rowKey: "id",

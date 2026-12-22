@@ -75,7 +75,7 @@ const dashboardModule = ({
       overdue: count(
         `SELECT COUNT(DISTINCT a.contact_id) AS n FROM party_open_item o
           JOIN party_item_due u ON u.movement_id = o.movement_id AND u.deleted_at IS NULL AND u.due_on < ?
-          JOIN party_movement m ON m.id = o.movement_id AND m.side = 'debit' JOIN party_account a ON a.id = o.account_id`,
+          JOIN party_account a ON a.id = o.account_id WHERE o.side = 'debit'`,
         today
       ),
     };
