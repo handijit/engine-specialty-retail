@@ -336,19 +336,22 @@ const PayDialog = ({
   title,
   total,
 }: PayDialogProps): ReactElement => {
-  const { call } = useEngine();
+  const { call, has } = useEngine();
+  const hasIdCheck = has("idcheck");
   const discardPapers = useDiscardPapers();
   const [requestId] = useState<string>(() => newId());
   const load = useLoad(
     () =>
       Promise.all([
         call<readonly PayType[]>("pos.types"),
-        call<IdAsked>("idcheck.required", {
-          operation: operation === "sale" ? "sale" : "purchase",
-          amount: total,
-        }),
+        hasIdCheck
+          ? call<IdAsked>("idcheck.required", {
+              operation: operation === "sale" ? "sale" : "purchase",
+              amount: total,
+            })
+          : null,
       ]),
-    [total, operation]
+    [hasIdCheck, total, operation]
   );
   const types = (load.data?.[0] ?? []).filter(
     ({ id, kind }) =>

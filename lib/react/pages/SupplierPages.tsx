@@ -375,7 +375,8 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
 }) => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
-  const { call, term } = useEngine();
+  const { call, has, term } = useEngine();
+  const hasTerms = has("replenish");
   const { run } = useRun();
   const { menu } = useProgram();
   const { hasGold } = useSector();
@@ -390,13 +391,15 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     () =>
       Promise.all([
         call<Supplier>("party.contact:get", id),
-        call<Page<Term>>("replenish.supplier-term:list", {
-          filters: { supplier: [id] },
-          limit: 1_000,
-        }),
+        hasTerms
+          ? call<Page<Term>>("replenish.supplier-term:list", {
+              filters: { supplier: [id] },
+              limit: 1_000,
+            })
+          : null,
         call<readonly Paper[]>("purchase.documents", { supplier: id }),
       ]).then(([supplier, terms, papers]) => ({ supplier, terms, papers })),
-    [id, round]
+    [hasTerms, id, round]
   );
   const { accounts, balances } = useAccounts(id, round);
   // A goldsmith's wholesalers are on Cariler with everybody else.
@@ -557,32 +560,36 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
               />
             ),
           },
-          {
-            id: "terms",
-            label: "Alış koşulları",
-            count: terms.total,
-            frame: "cards",
-            content: (
-              <TableCard
-                title="Alış koşulları"
-                toolbar={
-                  <WriteButton
-                    type="button"
-                    variant={UIVariant.SECONDARY}
-                    onClick={() => setDialog("term")}
-                  >
-                    Yeni alış koşulu
-                  </WriteButton>
-                }
-              >
-                <TermsTable
-                  rows={terms.rows}
-                  supplier={id}
-                  onChanged={load.reload}
-                />
-              </TableCard>
-            ),
-          },
+          ...(terms === null
+            ? []
+            : [
+                {
+                  id: "terms",
+                  label: "Alış koşulları",
+                  count: terms.total,
+                  frame: "cards" as const,
+                  content: (
+                    <TableCard
+                      title="Alış koşulları"
+                      toolbar={
+                        <WriteButton
+                          type="button"
+                          variant={UIVariant.SECONDARY}
+                          onClick={() => setDialog("term")}
+                        >
+                          Yeni alış koşulu
+                        </WriteButton>
+                      }
+                    >
+                      <TermsTable
+                        rows={terms.rows}
+                        supplier={id}
+                        onChanged={load.reload}
+                      />
+                    </TableCard>
+                  ),
+                },
+              ]),
           {
             id: "documents",
             label: "Belgeler",

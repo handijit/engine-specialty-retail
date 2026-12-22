@@ -34,3 +34,29 @@ it("lists every operation of the data process, and the screens call only listed 
 it("asks before what is typed in a dialog is dropped", () => {
   expect(auditDialogs({ pages: PAGES })).toEqual([]);
 });
+
+/** The screens a module has to itself: opened only from a menu item of its own. */
+const OWN_PAGES: Readonly<Record<string, readonly string[]>> = {
+  claims: ["ClaimPages", "InstitutionPages", "PeriodPages"],
+  cooler: ["CoolersPage"],
+  expiry: ["ReturnPages", "product-dialogs"],
+  idcheck: [],
+  promotions: ["CampaignPages"],
+  repairs: ["JobPages"],
+  replenish: ["ReplenishPages"],
+};
+
+it("asks whether the program has a module before a shared screen calls it", () => {
+  const unasked = Object.entries(OWN_PAGES).flatMap(([module, own]) =>
+    Object.entries(PAGES)
+      .filter(
+        ([path, source]) =>
+          !own.some((page) => path.endsWith(`/${page}.tsx`)) &&
+          new RegExp(`"${module}\\.[a-z]`).test(source) &&
+          !source.includes(`has("${module}")`)
+      )
+      .map(([path]) => `${path}: ${module}`)
+  );
+  // The patient's own tabs are there only with the prescriptions (`hasClaims`).
+  expect(unasked).toEqual(["../lib/react/pages/PeoplePages.tsx: claims"]);
+});
