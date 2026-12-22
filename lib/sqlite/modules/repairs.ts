@@ -298,7 +298,7 @@ const repairsModule = (
           dueOn: IN.day.nullable().default(null),
           fee: z.number().int().min(0).max(1e13).nullable().default(null),
         }),
-        undo: "Tamir ve emanet kaydı açıldı",
+        write: true,
         run: (input) => {
           if (input.dueOn !== null && input.dueOn < clock.today())
             refuse("INVALID", "Teslim günü bugünden önce olamaz.", {
@@ -364,7 +364,7 @@ const repairsModule = (
           to: z.enum(["workshop", "ready"]),
           workshop: IN.id.nullable().optional(),
         }),
-        undo: "Aşama değişti",
+        write: true,
         run: ({ job, to, version, workshop }) => {
           const order = needStatus(
             job,

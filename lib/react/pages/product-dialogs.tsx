@@ -1,4 +1,8 @@
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  sayError,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import {
   DateField,
   Field,
@@ -200,7 +204,10 @@ const ScrapDialog = ({
           action: {
             label: "Geri al",
             onClick: () =>
-              void call("stock.movement.reverse", { source }).then(onDone),
+              void call("stock.movement.reverse", { source }).then(
+                onDone,
+                (error: unknown) => toast.error(sayError(error))
+              ),
           },
         });
         onDone();

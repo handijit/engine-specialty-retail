@@ -635,7 +635,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
       void run(
         "repairs.advance",
         { job: id, version: job.version, to },
-        { done, onUndone: load.reload }
+        { done }
       ).then(load.reload),
   });
   const ready = { label: "Hazır", ...advance("ready", "Hazır yazıldı.") };
