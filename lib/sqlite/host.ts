@@ -52,7 +52,7 @@ import { createScan } from "./scan";
 import { ENGINE } from "./schema";
 import { createTill } from "./till";
 import type { RetailSampleScript } from "./sample-script";
-import { installSetup } from "./sector-setup";
+import { hasOwnProducts, installSetup } from "./sector-setup";
 import type { RetailSetupScript } from "./sector-setup";
 import { createUsages } from "./usages";
 import { createWorld } from "./world";
@@ -156,10 +156,7 @@ const createRetailDataHost = ({
         ...idcheckModule(world, { idCheck }),
         ...shellModule(world, {
           sources: world.registry.sources,
-          hasRecords: () =>
-            world.read.one(
-              "SELECT 1 FROM product_product WHERE deleted_at IS NULL LIMIT 1"
-            ) !== undefined,
+          hasRecords: () => hasOwnProducts(world),
           scan,
         }),
         ...dashboardModule(world),

@@ -16,8 +16,21 @@ type RetailSetupScript = (
   context: { readonly today: string }
 ) => void;
 
-/** Whether the file has its ready lists. */
+/** Written with the ready lists: how many products are among them (a jeweller's coins and scrap). */
 const SETUP_SETTING = "shell.setup";
+
+const countProducts = ({ read }: Pick<RetailWorld, "read">): number =>
+  (
+    read.one(
+      "SELECT COUNT(*) AS count FROM product_product WHERE deleted_at IS NULL"
+    ) as { count: number }
+  ).count;
+
+/** Whether the file has a product the program did not write itself: it is then no new file. */
+const hasOwnProducts = (
+  world: Pick<RetailWorld, "read"> & { readonly settings: SettingStore }
+): boolean =>
+  countProducts(world) > Number(world.settings.read(SETUP_SETTING) ?? 0);
 
 /**
  * Writes the sector's ready lists once, when a new file is opened: before the first start asks
@@ -39,6 +52,7 @@ const installSetup = (
   if (script === undefined || settings.entry(SETUP_SETTING).version !== null)
     return;
   context.transaction(() => {
+    const before = countProducts({ read });
     // A file that was in use before the program had ready lists keeps its own.
     if (read.one("SELECT 1 FROM product_group LIMIT 1") === undefined)
       script(
@@ -56,11 +70,11 @@ const installSetup = (
         },
         { today: clock.today() }
       );
-    settings.save(SETUP_SETTING, true);
+    settings.save(SETUP_SETTING, countProducts({ read }) - before);
   });
   // Nobody's work: "Geri al" never offers it.
   undo.clear();
 };
 
 export type { RetailSetupScript };
-export { installSetup };
+export { hasOwnProducts, installSetup };

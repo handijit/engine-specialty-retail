@@ -11,8 +11,9 @@ import { expect, it, onTestFinished } from "vitest";
 import { openShop } from "../support/shop";
 
 const SETUP: RetailSetupScript = (call, context) => {
-  const { group } = createSectorWriter(call, context);
+  const { group, save } = createSectorWriter(call, context);
   group("Manav", { vat_rate: 100, parent: group("Gıda") });
+  save("catalog.product", { name: "Poşet", group: group("Gıda") });
   // An operation answers its value, a record its row.
   expect(call("core.settings.save", { key: "expiry.days", value: 30 })).toBe(1);
 };
@@ -31,6 +32,10 @@ it("gives a new file its ready lists before anything is asked", () => {
   expect(names()).toEqual(["Gıda", "Manav"]);
   expect(shop.call("shell.firstRun")).toMatchObject({ due: true });
   expect(shop.call("core.undo.peek")).toBeNull();
+  // A product of the shop's own makes it a file in use.
+  const own = shop.save("catalog.product", { name: "Kendi ürünüm" });
+  expect(shop.call("shell.firstRun")).toMatchObject({ due: false });
+  shop.call("catalog.product:remove", { id: own.id, version: own.version });
   // The sample uses them and leaves them.
   shop.call("sample.load");
   expect(names()).toEqual(["Gıda", "Manav"]);
