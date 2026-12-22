@@ -4,8 +4,10 @@ import type { Reader } from "./kit";
 
 /** A purchase document's own movements: goods received or sent back. */
 const DOCUMENT_SOURCE = "commercialdocument.document";
-/** A stock movement written by hand; what it paid of a debt carries it too. */
+/** A stock movement written by hand. */
 const HAND_SOURCE = "retail.movement";
+/** Scrap given for a debt: the goods and what they paid carry the same source. */
+const SCRAP_SOURCE = "retail.scrap_payment";
 /** The stock movements of an approved count carry it as their source. */
 const COUNT_SOURCE = "retail.count";
 
@@ -36,6 +38,8 @@ const FROM: Readonly<Record<string, string>> = {
     COALESCE(r.id, b.id, d.id) AS id
     FROM commercialdocument_document d LEFT JOIN retail_receiving r ON r.document_id = d.id
     LEFT JOIN retail_return_list b ON b.document_id = d.id WHERE d.id = ?`,
+  [SCRAP_SOURCE]:
+    "SELECT 'Borca verilen hurda' AS label, NULL AS view, ? AS id",
 };
 
 /** The papers behind a page of movements; one made by hand has none. */
@@ -67,4 +71,5 @@ export {
   movementDocuments,
   PERIOD_SOURCE,
   SALE_SOURCE,
+  SCRAP_SOURCE,
 };

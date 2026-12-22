@@ -237,6 +237,35 @@ describe("money outside a sale", () => {
     ).toContain("kendi satışından");
   });
 
+  it("changes currency on the way at the two rates given", () => {
+    const shop = openJeweller();
+    const [lira] = readDay(shop).tills;
+    const dollar = shop.save("treasury.account", {
+      name: "Dolar çekmecesi",
+      kind: "cash",
+      currency: "USD",
+    });
+    shop.call("treasury.expense", {
+      account: dollar.id,
+      amount: 100_00,
+      kind: "income",
+      rate: 40 * 1_000_000,
+      description: "Kasaya konan",
+    });
+    shop.call("treasury.transfer", {
+      from: dollar.id,
+      to: lira?.accountId,
+      amount: 60_00,
+      toAmount: tl(2_400),
+      fromRate: 40 * 1_000_000,
+      toRate: 1_000_000,
+    });
+    expect([shop.held("Dolar çekmecesi"), shop.held("Kasa")]).toEqual([
+      40_00,
+      tl(2_400),
+    ]);
+  });
+
   it("owed by the card company and the meal cards is paid out to the bank", () => {
     const shop = openCounter();
     const tea = shop.stocked({ name: "Çay" });

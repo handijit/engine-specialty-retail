@@ -15,7 +15,7 @@ import { z } from "zod";
 
 import type { PeopleAccounts } from "../account";
 import { IN, refuse } from "../kit";
-import { HAND_SOURCE } from "../sources";
+import { SCRAP_SOURCE } from "../sources";
 import { hit } from "../world";
 import type { RetailWorld } from "../world";
 
@@ -223,8 +223,8 @@ const partyModule = (
             ledger.get(movement as MovementId) ??
             refuse("NOT_FOUND", "Hareket bulunamadı.");
           // Scrap given for a debt comes back to its warehouse with the debt.
-          if (row.sourceType === HAND_SOURCE)
-            stock.reverse({ type: HAND_SOURCE, id: row.sourceId as string });
+          if (row.sourceType === SCRAP_SOURCE)
+            stock.reverse({ type: SCRAP_SOURCE, id: row.sourceId as string });
           else if (row.sourceType !== null)
             refuse("WRONG_STATUS", "Bu hareket kendi belgesinden geri alınır.");
           return {

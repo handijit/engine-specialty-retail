@@ -620,17 +620,6 @@ const stockModule = (
         input: z.object({ source: z.string().regex(/^SH/) }),
         write: true,
         run: ({ source }) => {
-          if (
-            read.one(
-              "SELECT 1 FROM party_movement WHERE source_type = ? AND source_id = ?",
-              HAND_SOURCE,
-              source
-            ) !== undefined
-          )
-            refuse(
-              "WRONG_STATUS",
-              "Borç için verilen hurda, kişinin hesap dökümünden geri alınır."
-            );
           const undone = stock.reverse({ type: HAND_SOURCE, id: source });
           if (undone.length === 0)
             refuse("NOT_FOUND", "Geri alınacak hareket yok.");

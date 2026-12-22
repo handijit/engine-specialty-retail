@@ -6,6 +6,7 @@ import {
   omit,
 } from "@handijitcom/engine-specialty-retail";
 import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
+import { newId } from "@handijitcom/data";
 import { lineAmount, mulDiv } from "@handijitcom/decimal";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
 import type {
@@ -25,7 +26,7 @@ import type { Gold } from "../gold";
 import type { GoodsMoves } from "../goods";
 import { IN, refuse } from "../kit";
 import type { Sales } from "../sales";
-import { SALE_SOURCE } from "../sources";
+import { SALE_SOURCE, SCRAP_SOURCE } from "../sources";
 import type { Till } from "../till";
 import type { RetailWorld } from "../world";
 
@@ -298,7 +299,7 @@ const billingModule = (
           });
           if (gold.cardOf(head)?.kind !== "scrap")
             refuse("INVALID", "Hurda kartı seçin.", { field: "product" });
-          const source = goods.handSource();
+          const source = { type: SCRAP_SOURCE, id: newId() };
           goods.leave(source, [
             {
               head,

@@ -279,8 +279,11 @@ const registerOutputs = (
       "receipt-80": templates.receiptRoll,
       "A5-landscape": templates.receipt,
     },
-    title: (movement) =>
-      `${OUTPUT_NAMES[OUTPUT.receipt] as string} ${receiptOf(movement).number}`,
+    // Money taken and money paid are two papers of one output.
+    title: (movement) => {
+      const { kind, number } = receiptOf(movement);
+      return `${kind === "payment" ? "Tediye makbuzu" : (OUTPUT_NAMES[OUTPUT.receipt] as string)} ${number}`;
+    },
     data: (movement, company) =>
       receiptPrintData(receiptOf(movement), { company }),
     frozen: () => true,

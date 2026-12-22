@@ -8,7 +8,12 @@ import type {
 } from "@handijitcom/domain-party";
 import { customerStatement } from "@handijitcom/domain-party/sqlite";
 
-import { DOCUMENT_SOURCE, PERIOD_SOURCE, SALE_SOURCE } from "./sources";
+import {
+  DOCUMENT_SOURCE,
+  PERIOD_SOURCE,
+  SALE_SOURCE,
+  SCRAP_SOURCE,
+} from "./sources";
 import type { RetailWorld } from "./world";
 
 /** A person's account in one currency, as a page and a slip say it. */
@@ -67,6 +72,15 @@ const createAccounts = ({
   const sources = new Map([
     [SALE_SOURCE, named("sale", "Satış")],
     [DOCUMENT_SOURCE, purchase],
+    [
+      SCRAP_SOURCE,
+      (documentId) => ({
+        document: "scrap",
+        documentId,
+        number: "",
+        label: "Hurda teslimi",
+      }),
+    ],
   ]);
 
   const openDebts: PeopleAccounts["openDebts"] = (account) =>

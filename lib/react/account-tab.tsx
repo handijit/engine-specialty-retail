@@ -196,21 +196,20 @@ const AccountTab = ({
     params: { currency, ...range },
   };
   const openerOf = (line: StatementLine): (() => void) | undefined => {
-    const { document, documentId, id } = line;
+    const { document, documentId } = line;
     switch (document) {
       case "sale":
       case "invoice":
       case "receiving":
       case "return-list":
         return () => navigation.navigate({ view: document, id: documentId });
+      // Scrap given for the debt has no receipt; it is taken back from here.
       case "movement":
+      case "scrap":
         return () => setUndone(line);
       case "collection":
       case "payment":
-        // Scrap given for the debt has no receipt; it is taken back from here.
-        return documentId.startsWith("SH")
-          ? () => setUndone({ ...line, id })
-          : () => void print({ output: "receipt", record: documentId });
+        return () => void print({ output: "receipt", record: documentId });
       default:
         return undefined;
     }

@@ -252,3 +252,103 @@ describe("gold as money", () => {
     ).toMatchObject({ details: { reason: "rateMissing" } });
   });
 });
+
+describe("what the shop owes its maker", () => {
+  const owing = () => {
+    const shop = openJeweller();
+    const maker = shop.save("party.contact", {
+      name: "Usta Atölye",
+      kind: "supplier",
+    });
+    const scrap = shop.gold("scrap");
+    const [rule] = shop.rows("idcheck.rule");
+    shop.save("idcheck.rule", { threshold: tl(500_000) }, rule as Row);
+    shop.funds(200_000);
+    shop.call("pos.buyback", {
+      requestId: request(),
+      items: [{ product: scrap.id, gross: 20 * ONE }],
+      payments: [cash(108_088)],
+    });
+    shop.call("party.movement.post", {
+      contact: maker.id,
+      kind: "gold_debt",
+      amount: 18_320,
+    });
+    const owed = () =>
+      shop
+        .call<{ balance: number; currency: string }[]>("party.account.state", {
+          contact: maker.id,
+        })
+        .find(({ currency }) => currency === "HAS-G")?.balance;
+    return { shop, maker, scrap, owed };
+  };
+
+  it("is paid with scrap by its fine gold, and both come back together", () => {
+    const { maker, owed, scrap, shop } = owing();
+    const given = { contact: maker.id, product: scrap.id, gross: 10 * ONE };
+    const paid = shop.call<{ movement: string; fine: number }>(
+      "billing.pay.scrap",
+      given
+    );
+    expect(paid.fine).toBe(91_600);
+    expect(owed()).toBe(-9_160);
+    expect(shop.onHand(scrap.id)).toBe(10 * ONE);
+
+    const { rows } = shop.call<{ rows: Row[] }>("party.account.statement", {
+      contact: maker.id,
+      currency: "HAS-G",
+    });
+    expect(rows.at(-1)).toMatchObject({
+      id: paid.movement,
+      document: "scrap",
+      label: "Hurda teslimi",
+    });
+    shop.call("party.movement.reverse", {
+      movement: paid.movement,
+      reason: "Vazgeçildi",
+    });
+    expect([owed(), shop.onHand(scrap.id)]).toEqual([-18_320, 20 * ONE]);
+    expect(
+      shop.refused("billing.pay.scrap", {
+        ...given,
+        product: shop.gold("coin").id,
+      }).fields
+    ).toMatchObject([{ field: "product", message: "Hurda kartı seçin." }]);
+  });
+
+  it("is paid in lira and in the maker's own currency at the day's rate", () => {
+    const { maker, shop } = owing();
+    shop.call("party.movement.post", {
+      contact: maker.id,
+      kind: "labour",
+      currency: "TRY",
+      amount: tl(500),
+      note: "İşçilik",
+    });
+    const before = shop.held("Kasa");
+    const paid = shop.call<{ id: string; number: string }>("billing.pay", {
+      contact: maker.id,
+      amount: tl(300),
+      method: "cash",
+      note: "Ara ödeme",
+    });
+    expect(paid.number).toBeTruthy();
+    expect(shop.debt(maker)).toBe(tl(-200));
+    expect(shop.held("Kasa")).toBe(before - tl(300));
+    const slip = slipOf(shop, "receipt", paid);
+    expect(slip).toContain(`Tediye makbuzu ${paid.number}`);
+    expect(slip).toContain("Usta Atölye");
+    expect(
+      shop.refused("billing.pay", {
+        contact: maker.id,
+        amount: 100,
+        method: "eur",
+      }).details
+    ).toEqual({ reason: "rateMissing" });
+    shop.call("billing.collect.reverse", {
+      movement: paid.id,
+      reason: "Mükerrer",
+    });
+    expect(shop.debt(maker)).toBe(tl(-500));
+  });
+});
