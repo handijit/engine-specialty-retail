@@ -40,6 +40,15 @@ it("gives startProgram the page's channels, the guarded writes and the outputs' 
   expect(Object.keys(handlers ?? {}).sort()).toEqual(channels.sort());
 });
 
+it("looks for reminders every day, where the program has messages", () => {
+  const jobsOf = (of: typeof program): readonly string[] =>
+    retailProgramOptions(of)
+      .jobs({ request: () => Promise.resolve() } as never)
+      .map(({ id }) => id);
+  expect(jobsOf(program)).toEqual(["messaging.reminders.scan"]);
+  expect(jobsOf({ ...program, modules: ["core"] })).toEqual([]);
+});
+
 it("exposes one bridge, window.desktop", () => {
   exposeRetailProgramBridge();
   expect(contextBridge.exposeInMainWorld).toHaveBeenCalledWith(
