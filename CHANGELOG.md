@@ -22,7 +22,7 @@ All notable changes to this package are documented here. The format follows
   reminded of, controlled medicines, what is kept for a patient, the coolers' log.
 - Help topics and guided tours of the shared tasks; a sample shop with a till's history.
 - Every backup carries the attachments of the records; closing the program takes one.
-- Requires @handijitcom/engine-kit ^2.13.0, @handijitcom/app-kit ^8.4.1, @handijitcom/ui ^4.19.2,
+- Requires @handijitcom/engine-kit ^2.14.0, @handijitcom/app-kit ^8.4.1, @handijitcom/ui ^4.19.2,
   @handijitcom/data ^2.14.0, @handijitcom/tr-codes ^1.4.0, @handijitcom/domain-product ^3.5.0,
   @handijitcom/domain-treasury ^3.8.1, @handijitcom/domain-party ^1.12.0, @handijitcom/report ^1.6.4
   and @handijitcom/devices ^1.1.0.
