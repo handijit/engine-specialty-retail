@@ -93,7 +93,7 @@ const billingModule = (
       types: [...SALES_INVOICE_TYPES],
       row: (document) => ({
         contact: holderOf(document.accountId as string).id,
-        sale: document.origin?.id ?? null,
+        sale: document.origin?.type === SALE_SOURCE ? document.origin.id : null,
         lacks_e_document:
           document.finalizedAt !== null && document.eDocumentNumber === null,
       }),
@@ -104,10 +104,10 @@ const billingModule = (
       },
     }
   );
-  registry.saleGuards.push((cart) =>
+  registry.saleRules.push((cart) =>
     invoiceOf(cart, SALES_INVOICE) === null
       ? null
-      : "Bu satışın faturası var; iptal edilmez, iade alınır."
+      : { void: "Bu satışın faturası var; iptal edilmez, iade alınır." }
   );
 
   /** What an invoice's draft takes of a cart whose lines are said as they were sold. */
@@ -256,6 +256,7 @@ const billingModule = (
         undo: "Fatura taslağı hazırlandı",
         run: ({ sale }) => {
           const cart = needCart(sale, "sale", "Satış bulunamadı.");
+          world.checkSale(sale, "invoice");
           const isWhole = returnsOf(sale).length === 0;
           const terms = isWhole ? linesOf(cart) : remainingOf(cart);
           if (terms.lines.length === 0)
@@ -341,10 +342,12 @@ const billingModule = (
         input: z.object({ invoice: IN.id }),
         run: ({ invoice }) => {
           const document = needInvoice(invoice);
-          const cart = carts.get(document.origin?.id as string) as Cart;
+          // An institution's month is invoiced from its prescriptions, not from one sale.
+          const cart = carts.get(document.origin?.id as string);
           return {
             document,
-            sale: { id: cart.id, number: cart.receiptNo },
+            sale:
+              cart === null ? null : { id: cart.id, number: cart.receiptNo },
             contact: holderOf(document.accountId as string).id,
             related: invoices.related(invoice),
           };

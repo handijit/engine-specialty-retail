@@ -8,7 +8,7 @@ import type {
 } from "@handijitcom/domain-party";
 import { customerStatement } from "@handijitcom/domain-party/sqlite";
 
-import { DOCUMENT_SOURCE, SALE_SOURCE } from "./sources";
+import { DOCUMENT_SOURCE, PERIOD_SOURCE, SALE_SOURCE } from "./sources";
 import type { RetailWorld } from "./world";
 
 /** A person's account in one currency, as a page and a slip say it. */
@@ -99,8 +99,11 @@ const createAccounts = ({
                 limit: 1_000,
               })
               .rows.filter(
-                ({ cancelledAt, finalizedAt }) =>
-                  finalizedAt !== null && cancelledAt === null
+                ({ cancelledAt, finalizedAt, origin }) =>
+                  finalizedAt !== null &&
+                  cancelledAt === null &&
+                  // An institution's month has its invoice on the debt's own line.
+                  origin?.type !== PERIOD_SOURCE
               )
               .map((invoice) => ({
                 id: invoice.id,

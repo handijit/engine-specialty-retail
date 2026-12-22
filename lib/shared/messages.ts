@@ -13,12 +13,40 @@ type MessageText = {
  * The program's ready texts (ORTAK section 13: the program sends nothing, the user presses Send
  * in WhatsApp). Every text also has {müşteri}, {firma} and {telefon}.
  */
-const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([]);
+const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
+  {
+    kind: "repairReady",
+    label: "Tamir hazır",
+    setting: "messaging.text.repairReady",
+    marks: ["ürün", "fişNo"],
+  },
+  {
+    kind: "refill",
+    label: "İlaç bitişi",
+    setting: "messaging.text.refill",
+    marks: ["tarih"],
+  },
+  {
+    kind: "documentExpiry",
+    label: "Rapor bitişi",
+    setting: "messaging.text.documentExpiry",
+    marks: ["tarih"],
+  },
+]);
+
+/** A cooler whose temperature is written down every day; tenths of a degree. */
+type Cooler = {
+  readonly name: string;
+  readonly min: number;
+  readonly max: number;
+};
 
 /** The settings of the engine by what they decide. */
 const SETTING = Object.freeze({
   /** The value (kuruş) a count's difference may reach without a reason. */
   countLimit: "limit.countDifference",
+  /** The grams (`Qty4`) a repaired piece may come back lighter or heavier by without a warning. */
+  repairTolerance: "repairs.tolerance",
   /** What a line or a sale may be reduced by without a reason (`Pct2`). */
   discountLimit: "limit.discount",
   /** Each person's own discount limit, by their id. */
@@ -31,6 +59,11 @@ const SETTING = Object.freeze({
   shelfLabel: "labels.size.shelf",
   discountLabel: "labels.size.discount",
   unitLabel: "labels.size.unit",
+  usageLabel: "labels.size.usage",
+  /** The coolers with their limits in tenths of a degree (`Cooler`). */
+  coolers: "cooler.list",
+  /** How many days before a medicine or a report runs out its patient is on the list. */
+  reminderDays: "messaging.reminderDays",
   /** How a scanner is told from a person typing (`ScannerSettings`). */
   scanner: "hardware.scanner",
   /** The label printer's system name; empty: the preview and the system's print dialog. */
@@ -44,11 +77,20 @@ const LABEL_SIZES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   [SETTING.shelfLabel]: ["60x40", "40x30", "80x40", "100x50"],
   [SETTING.discountLabel]: ["60x40", "40x30", "80x40"],
   [SETTING.unitLabel]: ["72x10", "60x12"],
+  [SETTING.usageLabel]: ["60x40", "40x30"],
 });
 
 /** Every setting's value until the user changes it. */
 const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
+  "messaging.text.repairReady":
+    "Merhaba {müşteri}, {fişNo} numaralı {ürün} hazır. Fişinizle gelip alabilirsiniz. {firma}, {telefon}",
+  // No medicine is named in a message (health data).
+  "messaging.text.refill":
+    "Merhaba {müşteri}, eczanemizden aldığınız ürünün {tarih} tarihinde bitmesi bekleniyor. Devamı için bize uğrayabilir ya da arayabilirsiniz. {firma}, {telefon}",
+  "messaging.text.documentExpiry":
+    "Merhaba {müşteri}, eczanemizde kayıtlı raporunuzun süresi {tarih} tarihinde doluyor. {firma}, {telefon}",
   [SETTING.countLimit]: 50_000,
+  [SETTING.repairTolerance]: 2_000,
   [SETTING.discountLimit]: 1_000,
   [SETTING.staffLimits]: {},
   [SETTING.groupVat]: {},
@@ -56,10 +98,13 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   [SETTING.shelfLabel]: "60x40",
   [SETTING.discountLabel]: "60x40",
   [SETTING.unitLabel]: "72x10",
+  [SETTING.usageLabel]: "60x40",
+  [SETTING.coolers]: [{ name: "Buzdolabı", min: 20, max: 80 }],
+  [SETTING.reminderDays]: 7,
   [SETTING.scanner]: { ...SCANNER_DEFAULTS },
   [SETTING.labelPrinter]: "",
   [SETTING.drawer]: { host: "", port: 9_100 },
 });
 
-export type { MessageText };
+export type { Cooler, MessageText };
 export { LABEL_SIZES, MESSAGE_TEXTS, SETTING, SETTING_DEFAULTS };

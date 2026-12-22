@@ -34,12 +34,17 @@ import type {
   ContactRecordService,
   PartyStore,
 } from "@handijitcom/domain-party/sqlite";
-import type { ProductEvent, VariantId } from "@handijitcom/domain-product";
+import type {
+  ProductEvent,
+  ProductInput,
+  VariantId,
+} from "@handijitcom/domain-product";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
 import type { ProductService } from "@handijitcom/domain-product/sqlite";
 import { instantToZonedTime } from "@handijitcom/date";
-import type { Rate6 } from "@handijitcom/decimal";
-import type { WarehouseId } from "@handijitcom/domain-stock";
+import { uniqueKey } from "@handijitcom/data";
+import type { Pct2, Rate6 } from "@handijitcom/decimal";
+import type { MovementId, WarehouseId } from "@handijitcom/domain-stock";
 import type { MovementKindDefinition } from "@handijitcom/domain-treasury";
 import {
   createStockService,
@@ -106,6 +111,8 @@ type VariantHead = {
   readonly unit: string;
   /** The decimals its quantity is written with: 0 for a piece, 3 for a kilogram. */
   readonly decimals: number;
+  /** A service is sold and never in stock. */
+  readonly kind: "stock" | "service";
   readonly tracking: "none" | "lot" | "serial";
   readonly expiryKind: string;
   readonly groupId: string | null;
@@ -122,17 +129,17 @@ type PriceChanged = {
   readonly after: number | null;
 };
 
-/** A receipt of goods that was made final. */
-type Received = {
-  readonly receivingId: string;
-  readonly documentId: string;
-  readonly boxes: readonly {
-    readonly variantId: string;
-    readonly gtin: string;
-    readonly serialNo: string;
-    readonly lotNo: string;
-    readonly expiresOn: string | null;
-  }[];
+/** Why a finished sale may not be voided, given back or invoiced on its own page. */
+type SaleRule = {
+  readonly void?: string | null;
+  readonly return?: string;
+  readonly invoice?: string;
+};
+
+type ServiceCard = {
+  readonly code: string;
+  readonly name: string;
+  readonly vatRate: number;
 };
 
 /** What keeps the day from being closed, and the page that has it. */
@@ -144,12 +151,12 @@ type Registry = {
   readonly productListeners: ((event: ProductEvent) => void)[];
   /** Told of a price the day's table changed for the whole product (an official list). */
   readonly priceListeners: ((change: PriceChanged) => void)[];
-  /** Told when goods came in for good, with the boxes read (a notice list of a sector). */
-  readonly receivedListeners: ((received: Received) => void)[];
+  /** Told of the stock's movements when they are written, their undoing among them. */
+  readonly movementListeners: ((movements: readonly MovementId[]) => void)[];
   /** What Ctrl+K finds. */
   readonly sources: SearchSource[];
-  /** Why a finished sale may not be voided from its own page; null when it may. */
-  readonly saleGuards: ((cart: string) => string | null)[];
+  /** What another module keeps a finished sale from; null when it has no say. */
+  readonly saleRules: ((cart: string) => SaleRule | null)[];
   /** What must be finished before the day is closed. */
   readonly dayBlockers: (() => readonly DayBlocker[])[];
   /** The record services other records name (a reference's text in an export). */
@@ -201,12 +208,16 @@ type RetailWorld = EngineWorld & {
   readonly rateOf: (currency: string) => Rate6 | null;
   /** The company's wall time now, `YYYY-MM-DDTHH:MM`. */
   readonly wall: () => string;
+  /** Refuses what another module keeps a finished sale from. */
+  readonly checkSale: (cart: string, action: keyof SaleRule) => void;
+  /** The card a service is sold with (a repair, a fee), made when it is first needed. */
+  readonly serviceCard: (card: ServiceCard) => VariantHead;
   /** Who works here, by name; empty for nobody. */
   readonly staffName: (staff: string | null) => string;
 };
 
 const HEAD_SQL = `SELECT v.id AS variantId, p.id AS productId, p.code AS code, p.name AS name,
-    u.symbol AS unit, u.decimals AS decimals, p.tracking AS tracking, p.expiry_kind AS expiryKind, p.group_id AS groupId,
+    u.symbol AS unit, u.decimals AS decimals, p.tracking AS tracking, p.kind AS kind, p.expiry_kind AS expiryKind, p.group_id AS groupId,
     p.vat_rate AS vatRate, v.sale_price AS salePrice, v.purchase_price AS purchasePrice,
     (SELECT b.code FROM product_barcode b WHERE b.variant_id = v.id AND b.deleted_at IS NULL
       ORDER BY b.product_unit_id IS NOT NULL, b.created_at, b.id LIMIT 1) AS barcode
@@ -229,6 +240,15 @@ const CONTACT_PAPERS = [
     name: "emanet ve borç",
     sql: "SELECT 1 FROM retail_item_debt WHERE contact_id = ? AND deleted_at IS NULL",
   },
+  {
+    name: "tamir kaydı",
+    sql: `SELECT 1 FROM workorder_work_order o JOIN party_account a ON a.id = o.customer_account_id
+      WHERE a.contact_id = ? AND o.deleted_at IS NULL`,
+  },
+  {
+    name: "reçete",
+    sql: "SELECT 1 FROM retail_claim WHERE ?1 IN (patient_contact_id, institution_contact_id) AND deleted_at IS NULL",
+  },
 ] as const;
 
 const SHOP_CODE = "MAĞAZA";
@@ -249,6 +269,7 @@ const TILL_KINDS: readonly MovementKindDefinition[] = (
     ["purchase", "Alım", "out"],
     ["purchase_return", "Alım iadesi", "in"],
     ["change", "Para üstü", "any"],
+    ["claim_period", "Kuruma faturalanan", "out"],
   ] as const
 ).map(([id, label, sign]) => ({
   id,
@@ -259,8 +280,14 @@ const TILL_KINDS: readonly MovementKindDefinition[] = (
   pnl: true,
 }));
 
-/** What a jeweller's account is written with beside the package's kinds. */
-const PARTY_KINDS = ["gold_debt", "labour", "wastage"] as const;
+/** What an account is written with beside the package's kinds. */
+const PARTY_KINDS = [
+  "gold_debt",
+  "labour",
+  "wastage",
+  "claim_deduction",
+  "exam_fee",
+] as const;
 
 /**
  * One open file's services, made once and handed to every module: engine-kit's world, the
@@ -282,9 +309,9 @@ const createWorld = (
   const registry: Registry = {
     productListeners: [],
     priceListeners: [],
-    receivedListeners: [],
+    movementListeners: [],
     dayBlockers: [],
-    saleGuards: [],
+    saleRules: [],
     sources: [],
     services: new Map(),
   };
@@ -355,7 +382,14 @@ const createWorld = (
       cards.remove(row, previous);
     },
   };
-  const stock = createStockService(facts, { negativeStock: () => "allow" });
+  const stock = createStockService(facts, {
+    negativeStock: () => "allow",
+    onEvent: (event) => {
+      if (event.type === "stock.movement.posted")
+        for (const listener of registry.movementListeners)
+          listener(event.movementIds);
+    },
+  });
   const product = createProductService(data, {
     flags: PRODUCT_FLAGS.map(({ value }) => value),
     onEvent: (event) => {
@@ -420,6 +454,11 @@ const createWorld = (
   });
 
   const missing = (): never => refuse("NOT_FOUND", "Ürün bulunamadı.");
+  const variantOf = (id: string): VariantHead =>
+    read.one<VariantHead>(
+      `${HEAD_SQL} AND p.id = ? ORDER BY v.created_at, v.id LIMIT 1`,
+      id
+    ) ?? missing();
   return {
     ...engine,
     program,
@@ -472,11 +511,27 @@ const createWorld = (
     },
     shop,
     scrapStore,
-    variantOf: (id) =>
-      read.one<VariantHead>(
-        `${HEAD_SQL} AND p.id = ? ORDER BY v.created_at, v.id LIMIT 1`,
-        id
-      ) ?? missing(),
+    variantOf,
+    serviceCard: ({ code, name, vatRate }) =>
+      variantOf(
+        read.one<{ id: string }>(
+          `SELECT id FROM product_product
+            WHERE code_key = ? AND kind = 'service' AND deleted_at IS NULL`,
+          uniqueKey(code)
+        )?.id ??
+          product.products.save({
+            code,
+            name,
+            kind: "service",
+            vatRate: vatRate as Pct2,
+          } as ProductInput)
+      ),
+    checkSale: (cart, action) => {
+      for (const rule of registry.saleRules) {
+        const text = rule(cart)?.[action];
+        if (text) refuse("WRONG_STATUS", text);
+      }
+    },
     headOf: (id) =>
       read.one<VariantHead>(`${HEAD_SQL} AND v.id = ?`, id) ?? missing(),
     accountOf: (contact, currency = "TRY") =>
@@ -524,6 +579,8 @@ export type {
   PriceChanged,
   Registry,
   RetailWorld,
+  SaleRule,
+  ServiceCard,
   StoredRow,
   VariantHead,
   WorldOptions,

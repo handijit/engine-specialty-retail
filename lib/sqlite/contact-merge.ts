@@ -22,6 +22,8 @@ const CONTACT_COLUMNS: readonly (readonly [RetailTableName, string])[] = [
   ["line_usage", "contact_id"],
   ["claim", "institution_contact_id"],
   ["claim", "patient_contact_id"],
+  ["patient_report", "patient_contact_id"],
+  ["job", "workshop_contact_id"],
 ];
 
 type PeriodRow = StoredRow & {

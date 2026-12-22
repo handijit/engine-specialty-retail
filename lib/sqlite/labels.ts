@@ -4,10 +4,14 @@ import type { LabelData } from "@handijitcom/print";
 import { SETTING } from "@handijitcom/engine-specialty-retail";
 import { mulDiv } from "@handijitcom/decimal";
 
+import { companyLetterhead } from "@handijitcom/engine-kit/sqlite";
+
 import { said } from "./goods";
+import { refuse } from "./kit";
 import { labelTemplate } from "./label-templates";
 import type { LabelKind } from "./label-templates";
 import type { Prices } from "./prices";
+import type { UsageLine, Usages } from "./usages";
 import type {
   PriceChanged,
   RetailWorld,
@@ -60,10 +64,15 @@ type Labels = {
   ) => void;
   /** The labels of the rows, a sheet per kind, each on the size the settings give it. */
   readonly draw: (rows: readonly LabelRow[]) => readonly LabelSheet[];
+  /** The usage labels of medicines on a sale or a prescription. */
+  readonly drawUsage: (
+    usages: readonly { readonly type: UsageLine; readonly line: string }[]
+  ) => readonly LabelSheet[];
   readonly markPrinted: (rows: readonly LabelRow[]) => void;
 };
 
 const LIRA = 10_000;
+const ONE = 10_000;
 const MAX_COPIES = 999;
 
 const SIZE_SETTING = {
@@ -89,7 +98,7 @@ const dayOf = (day: string): string => day.split("-").reverse().join(".");
 /** The label queue and the labels drawn from it. */
 const createLabels = (
   world: RetailWorld,
-  { prices }: { readonly prices: Prices }
+  { prices, usages }: { readonly prices: Prices; readonly usages: Usages }
 ): Labels => {
   const { clock, data, read, settings, stylesheet } = world;
   const queue = world.store<LabelRow>("label_queue");
@@ -254,12 +263,72 @@ const createLabels = (
       ];
     });
 
+  const TIMINGS = {
+    "": "",
+    before_meal: ", aç karnına",
+    after_meal: ", tok karnına",
+    with_meal: ", yemekle",
+  } as const;
+  const usageData = (type: UsageLine, line: string): LabelData => {
+    const usage =
+      usages.of(type, line) ??
+      refuse("NOT_FOUND", "Önce ilacın nasıl kullanılacağını yazın.");
+    const { customer, name } = read.one(
+      type === "pos.cart_line"
+        ? `SELECT l.name AS name, t.customer_name AS customer FROM pos_cart_line l
+            JOIN pos_cart t ON t.id = l.cart_id WHERE l.id = ?`
+        : `SELECT p.name AS name, c.name AS customer FROM retail_claim_line l
+            JOIN retail_claim r ON r.id = l.claim_id JOIN party_contact c ON c.id = r.patient_contact_id
+            JOIN product_variant v ON v.id = l.variant_id JOIN product_product p ON p.id = v.product_id
+            WHERE l.id = ?`,
+      line
+    ) as { name: string; customer: string };
+    const { days, dose, instructions, timesPerDay, timing } = usage;
+    const each =
+      dose === null
+        ? ""
+        : ` ${(dose / ONE).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`;
+    return {
+      patient: customer,
+      name,
+      dose:
+        timesPerDay === null
+          ? ""
+          : `Günde ${String(timesPerDay)} kez${each}${TIMINGS[timing]}`,
+      instructions: [days === null ? "" : `${String(days)} gün`, instructions]
+        .filter(Boolean)
+        .join(", "),
+      firm: companyLetterhead(data).name,
+    };
+  };
+  const drawUsage: Labels["drawUsage"] = (asked) => {
+    const template = labelTemplate(
+      "usage",
+      settings.read(SETTING.usageLabel) as string
+    );
+    return [
+      {
+        title: "Kullanım etiketi",
+        widthMm: template.widthMm,
+        heightMm: template.heightMm,
+        html: renderLabelsHtml(
+          template,
+          asked.map(({ line, type }) => ({
+            data: usageData(type, line),
+            copies: 1,
+          })),
+          { css: stylesheet }
+        ),
+      },
+    ];
+  };
+
   const markPrinted = (rows: readonly LabelRow[]): void => {
     const at = data.now();
     for (const { id, version } of rows)
       queue.update(id, version, { printed_at: at });
   };
-  return { draw, enqueue, forget, markPrinted, priceChanged, queue };
+  return { draw, drawUsage, enqueue, forget, markPrinted, priceChanged, queue };
 };
 
 export type { LabelRow, Labels, LabelSheet };

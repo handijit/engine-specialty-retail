@@ -1,7 +1,7 @@
 import type { LabelItem, LabelTemplate } from "@handijitcom/print";
 
 /** A kind of label the engine draws. */
-type LabelKind = "shelf" | "discount" | "unit";
+type LabelKind = "shelf" | "discount" | "unit" | "usage";
 
 /** `60x40` as millimetres. */
 const sizeOf = (size: string): readonly [number, number] => {
@@ -162,8 +162,40 @@ const unitLabel = (size: string): LabelTemplate => {
   };
 };
 
-const labelTemplate = (kind: LabelKind, size: string): LabelTemplate =>
-  kind === "unit" ? unitLabel(size) : priceLabel(size, kind);
+/** What goes on a medicine's box: whose it is, how it is taken, until when. */
+const usageLabel = (size: string): LabelTemplate => {
+  const [widthMm, heightMm] = sizeOf(size);
+  const line = (
+    id: string,
+    top: number,
+    height: number,
+    points: number,
+    more: Pick<Text, "bold" | "maxLines"> = {}
+  ): LabelItem =>
+    text({
+      id,
+      text: `{${id}}`,
+      at: [EDGE, heightMm * top, widthMm - 2 * EDGE, heightMm * height],
+      fontSize: Math.round((points * heightMm) / 4) / 10,
+      ...more,
+    });
+  return {
+    widthMm,
+    heightMm,
+    items: [
+      line("patient", 0.04, 0.12, 8),
+      line("name", 0.17, 0.2, 9, { bold: true, maxLines: 2 }),
+      line("dose", 0.4, 0.16, 12, { bold: true }),
+      line("instructions", 0.58, 0.22, 8, { maxLines: 2 }),
+      line("firm", 0.84, 0.12, 7),
+    ],
+  };
+};
+
+const labelTemplate = (kind: LabelKind, size: string): LabelTemplate => {
+  if (kind === "unit") return unitLabel(size);
+  return kind === "usage" ? usageLabel(size) : priceLabel(size, kind);
+};
 
 export type { LabelKind };
 export { labelTemplate };

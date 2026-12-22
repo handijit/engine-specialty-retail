@@ -439,8 +439,10 @@ const createSales = (
       line
     );
   const goodsPort: NonNullable<PosServiceOptions["goods"]> = {
-    post: ({ cart, lines }) => {
+    post: ({ cart, lines: all }) => {
       const source = { type: SALE_SOURCE, id: cart.id };
+      const lines = all.filter((line) => headOfLine(line).kind !== "service");
+      if (lines.length === 0) return;
       if (cart.kind === "sale") {
         goods.leave(
           source,
@@ -508,7 +510,9 @@ const createSales = (
       );
     },
     reverse: ({ cart }) => {
-      stock.reverse({ type: SALE_SOURCE, id: cart.id });
+      // A service left nothing to bring back.
+      const source = { type: SALE_SOURCE, id: cart.id };
+      if (stock.movementsOf(source).length > 0) stock.reverse(source);
     },
   };
 

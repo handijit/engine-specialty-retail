@@ -13,22 +13,28 @@ import { createAccounts } from "./account";
 import { RETAIL_MIGRATION_CHAIN } from "./chain";
 import { dayLock } from "./day-lock";
 import { createGold } from "./gold";
+import { createCheckout } from "./checkout";
+import { createClaims } from "./claims";
 import { createGoods } from "./goods";
 import { createIdCheck, createIdentities } from "./idcheck";
 import { createLabels } from "./labels";
 import { billingModule } from "./modules/billing";
 import { catalogModule } from "./modules/catalog";
+import { claimsModule } from "./modules/claims";
+import { coolerModule } from "./modules/cooler";
 import { coreModule } from "./modules/core";
 import { countModule } from "./modules/count";
 import { dashboardModule } from "./modules/dashboard";
 import { expiryModule } from "./modules/expiry";
 import { idcheckModule, installIdRule } from "./modules/idcheck";
 import { labelsModule } from "./modules/labels";
+import { messagingModule } from "./modules/messaging";
 import { partyModule } from "./modules/party";
 import { posModule } from "./modules/pos";
 import { pricingModule } from "./modules/pricing";
 import { installRestrictions, promotionsModule } from "./modules/promotions";
 import { purchaseModule } from "./modules/purchase";
+import { repairsModule } from "./modules/repairs";
 import { replenishModule } from "./modules/replenish";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
@@ -36,6 +42,7 @@ import { staffModule } from "./modules/staff";
 import { stockModule } from "./modules/stock";
 import { transferModule } from "./modules/transfer";
 import { treasuryModule } from "./modules/treasury";
+import { installNotices } from "./notices";
 import { registerOutputs } from "./outputs";
 import { createPrices } from "./prices";
 import { createPurchases } from "./purchase";
@@ -44,6 +51,7 @@ import { createSales } from "./sales";
 import { createScan } from "./scan";
 import { ENGINE } from "./schema";
 import { createTill } from "./till";
+import { createUsages } from "./usages";
 import { createWorld } from "./world";
 import type { RetailWorld } from "./world";
 
@@ -91,7 +99,8 @@ const createRetailDataHost = ({
       const prices = createPrices(world, { gold });
       const scan = createScan(world);
       const goods = createGoods(world);
-      const labels = createLabels(world, { prices });
+      const usages = createUsages(world);
+      const labels = createLabels(world, { prices, usages });
       const purchases = createPurchases(world, { goods });
       const promotions = createPromotionService(
         { ...world.data, now: world.clock.now },
@@ -109,7 +118,9 @@ const createRetailDataHost = ({
         restrictions,
         till,
       });
-      registerOutputs(world, { accounts, identities, sales });
+      const checkout = createCheckout(world, { sales, till });
+      const claims = createClaims(world, { checkout, sales, scan });
+      registerOutputs(world, { accounts, claims, identities, sales });
       const operations = {
         ...coreModule(world),
         ...partyModule(world, { accounts }),
@@ -124,7 +135,18 @@ const createRetailDataHost = ({
         ...expiryModule(world, { goods, labels, prices, purchases }),
         ...replenishModule(world, { purchases }),
         ...billingModule(world, { sales, till }),
-        ...posModule(world, { accounts, identities, sales, scan, till }),
+        ...posModule(world, {
+          accounts,
+          checkout,
+          identities,
+          sales,
+          scan,
+          usages,
+        }),
+        ...repairsModule(world, { checkout, sales }),
+        ...claimsModule(world, { claims, till, usages }),
+        ...coolerModule(world),
+        ...messagingModule(world),
         ...promotionsModule(world, { promotions, restrictions }),
         ...idcheckModule(world, { idCheck }),
         ...shellModule(world, {
@@ -145,6 +167,7 @@ const createRetailDataHost = ({
       if (program.isModuleOn("purchase")) purchases.installSeries();
       if (program.isModuleOn("documents")) world.invoices.ensureSeries();
       if (program.isModuleOn("promotions")) installRestrictions(world);
+      if (program.isModuleOn("claims")) installNotices(world);
       if (program.isModuleOn("idcheck")) installIdRule(world);
       return operations;
     },

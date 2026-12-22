@@ -35,7 +35,7 @@ type Till = {
   readonly accountOf: (method: string, currency?: string) => Account;
   /** The tills that are counted at the day's end: lira's, and each other one in use. */
   readonly tills: () => readonly Account[];
-  /** The accounts of what is still to be paid out by a card company or an institution. */
+  /** The accounts of what a card company is still to pay out. */
   readonly claims: () => readonly Account[];
   /** The running day of the lira till, or null when none is open. */
   readonly session: () => string | null;
@@ -89,7 +89,11 @@ const createTill = ({ treasury }: Pick<RetailWorld, "treasury">): Till => {
           .filter(({ id, ownerType }) => id !== lira.id && ownerType === null),
       ];
     },
-    claims: () => treasury.listAccounts({ kind: "pos" }),
+    // What an institution owes leaves with its month's invoice, not with a payout.
+    claims: () =>
+      treasury
+        .listAccounts({ kind: "pos" })
+        .filter(({ ownerId }) => ownerId !== CLAIMS.institution?.id),
     session: () => {
       const [lira] = treasury
         .listAccounts({ kind: "cash" })

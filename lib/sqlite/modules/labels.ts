@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import { IN, refuse } from "../kit";
 import type { Labels } from "../labels";
+import { USAGE_LINES } from "../usages";
 import type { RetailWorld, StoredRow } from "../world";
 
 /** The most labels printed in one go. */
@@ -179,6 +180,15 @@ const labelsModule = (
             sheets,
           };
         },
+      }),
+      "labels.usage": operation({
+        input: z.object({
+          usages: z
+            .array(z.object({ type: z.enum(USAGE_LINES), line: IN.id }))
+            .min(1, "Etiketi basılacak ilacı seçin.")
+            .max(50),
+        }),
+        run: ({ usages }) => ({ sheets: labels.drawUsage(usages) }),
       }),
       "labels.discard": operation({
         input: z.object({ ids: z.array(IN.id).min(1).max(MAX_ROWS) }),

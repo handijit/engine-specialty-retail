@@ -5,60 +5,22 @@ import {
   reportColumn,
   reportFilter,
 } from "@handijitcom/report";
-import type {
-  ReportColumn,
-  ReportDefinition,
-  ReportFilter,
-  ReportGroup,
-} from "@handijitcom/report";
+import type { ReportDefinition, ReportGroup } from "@handijitcom/report";
 
-const TRY = { currency: "TRY" } as const;
-
-const PRODUCT_COLUMNS: readonly ReportColumn[] = [
-  reportColumn.code("code", "Kod"),
-  reportColumn.text("name", "Ürün", { sort: "name_sort", width: 34 }),
-];
-const GROUP_COLUMN = reportColumn.text("group_name", "Grup", {
-  sort: "group_sort",
-  width: 20,
-});
-const PRODUCT_FILTER: ReportFilter = {
-  ...reportFilter.account({
-    label: "Ürün",
-    column: "product_search",
-  }),
-  key: "product",
-};
-const quantity = (
-  key: string,
-  label: string,
-  options: Partial<ReportColumn> = {}
-): ReportColumn => ({
-  key,
-  label,
-  kind: "quantity",
-  unit: { field: "unit" },
-  sort: true,
-  ...options,
-});
-/** The product of a row, as every report names it, over `p`, `g` and `u`. */
-const PRODUCT_SQL = `p.code AS code, p.name AS name, p.name_sort AS name_sort, p.search AS product_search,
-  u.symbol AS unit, COALESCE(g.name, '–') AS group_name, COALESCE(g.name_sort, '') AS group_sort`;
-const PRODUCT_JOIN = `JOIN product_product p ON p.id = v.product_id JOIN product_unit u ON u.id = p.base_unit_id
-  LEFT JOIN product_group g ON g.id = p.group_id`;
-/** Qty4 x Price4 as Kurus. */
-const worth = (amount: string, price: string): string =>
-  `CAST(ROUND(CAST(${amount} AS REAL) * ${price} / 1000000) AS INTEGER)`;
-
-/** A document that stands: its cancellation is an event of its own, the row stays final. */
-const STANDING_SQL = `d.status = 'final' AND d.deleted_at IS NULL AND NOT EXISTS (
-  SELECT 1 FROM commercialdocument_event e WHERE e.document_id = d.id AND e.kind IN ('cancelled', 'rejected'))`;
-
-const BY_GROUP = {
-  key: "group",
-  label: "Gruba göre",
-  columns: ["group_name"],
-} as const;
+import {
+  BY_GROUP,
+  GROUP_COLUMN,
+  PRODUCT_COLUMNS,
+  PRODUCT_FILTER,
+  PRODUCT_JOIN,
+  PRODUCT_SQL,
+  quantity,
+  STANDING_SQL,
+  TRY,
+  worth,
+} from "./report-parts";
+import { SALE_REPORTS } from "./reports-sale";
+import { SECTOR_REPORTS } from "./reports-sector";
 
 /** What left without being sold, and what a count found. */
 const LOSS_KINDS = Object.freeze([
@@ -69,6 +31,7 @@ const LOSS_KINDS = Object.freeze([
 
 /** The engine's reports (Raporlar): the screen, printout and Excel of each come from it. */
 const REPORTS: readonly ReportDefinition[] = Object.freeze([
+  ...SALE_REPORTS,
   defineReport({
     id: "stock.value",
     group: "stock",
@@ -307,14 +270,23 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
     filters: [PRODUCT_FILTER],
     sort: { key: "name", direction: "asc" },
   }),
+  ...SECTOR_REPORTS,
 ]);
 
 /** Raporlar's headings: the modules that have reports, in order. */
 const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
+  { id: "pos", label: "Satış" },
+  { id: "treasury", label: "Kasa ve gün sonu" },
+  { id: "party", label: "Borç ve alacak" },
+  { id: "promotions", label: "Kampanya" },
+  { id: "claims", label: "Reçete ve kurum" },
+  { id: "idcheck", label: "Altın ve kimlik" },
+  { id: "repairs", label: "Tamir ve emanet" },
   { id: "stock", label: "Stok" },
   { id: "purchase", label: "Alış" },
   { id: "expiry", label: "Son kullanma" },
   { id: "replenish", label: "Sipariş" },
+  { id: "cooler", label: "Sıcaklık" },
 ]);
 
 export { LOSS_KINDS, REPORT_GROUPS, REPORTS };

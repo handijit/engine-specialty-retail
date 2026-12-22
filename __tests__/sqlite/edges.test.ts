@@ -235,16 +235,12 @@ describe("the parties of the documents", () => {
 });
 
 describe("a receipt of goods", () => {
-  it("tells the notice lists which boxes came", () => {
+  it("turns the boxes that came into a notice to make", () => {
     const shop = openShop();
     shop.product({ name: "İlaç", barcode: CODE, tracking: "box" });
-    const heard: object[] = [];
-    shop.engine.registry.receivedListeners.push((received) =>
-      heard.push(...received.boxes)
-    );
     receiveBox(shop, "S1");
-    expect(heard).toEqual([
-      expect.objectContaining({ serialNo: "S1", expiresOn: "2027-01-31" }),
+    expect(shop.rows("claims.notice")).toMatchObject([
+      { kind: "purchase", box_count: 1, status: "pending" },
     ]);
   });
 

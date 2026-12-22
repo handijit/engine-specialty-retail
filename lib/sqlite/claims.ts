@@ -1,0 +1,516 @@
+import { OUTPUT } from "@handijitcom/engine-specialty-retail";
+import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
+import { allocate, mulDiv } from "@handijitcom/decimal";
+import type { PaymentInput } from "@handijitcom/domain-pos";
+import { z } from "zod";
+
+import { paymentInput } from "./checkout";
+import type { Checkout } from "./checkout";
+import { IN, refuse } from "./kit";
+import type { Sales } from "./sales";
+import type { Scan } from "./scan";
+import type { RetailWorld, StoredRow, VariantHead } from "./world";
+
+const ONE = 10_000;
+/** What the institution collects through the pharmacy for the doctor's visit; no sale of its own. */
+const EXAM_CARD = {
+  code: "MUAYENE",
+  name: "Muayene katılım payı",
+  vatRate: 0,
+};
+
+type ClaimRow = StoredRow & {
+  readonly no: string;
+  readonly cart_id: string | null;
+  readonly institution_contact_id: string;
+  readonly patient_contact_id: string;
+  readonly kind: string;
+  readonly external_ref: string;
+  readonly claim_on: string;
+  readonly auth_no: string;
+  readonly status: "draft" | "approved" | "rejected" | "cancelled";
+  readonly period: string | null;
+  readonly group_code: string;
+  readonly seq_no: number | null;
+  readonly patient_share: number;
+  readonly price_difference: number;
+  readonly exam_fee: number;
+  readonly institution_share: number;
+  readonly check_status: "unchecked" | "ok" | "issue";
+};
+type ClaimLineRow = StoredRow & {
+  readonly claim_id: string;
+  readonly seq: number;
+  readonly variant_id: string;
+  readonly qty: number;
+  readonly serials_json: string;
+  readonly lot_id: string | null;
+  readonly dosage: string;
+  readonly report_no: string;
+  readonly equivalent_given: number;
+  readonly retail_amount: number;
+  readonly institution_amount: number;
+  readonly patient_amount: number;
+};
+type PeriodRow = StoredRow & {
+  readonly institution_contact_id: string;
+  readonly period: string;
+  readonly group_code: string;
+  readonly status: "open" | "checked" | "finalized";
+  readonly document_id: string | null;
+  readonly finalize_ref: string;
+};
+
+const money = z.number().int().min(0).max(1e13);
+/** What MEDULA answered, written down by hand. */
+const approvalInput = z.object({
+  authNo: z.string().trim().min(1, "Takip numarasını yazın.").max(40),
+  patientShare: money,
+  priceDifference: money.default(0),
+  examFee: money.default(0),
+  institutionShare: money,
+  group: z.string().trim().max(10).default(""),
+  seqNo: z.number().int().min(1).max(1e6).nullable().default(null),
+  /** Each medicine's own amounts; left out, the totals are shared by price. */
+  lines: z
+    .array(z.object({ line: IN.id, institution: money, patient: money }))
+    .default([]),
+});
+type Approval = z.output<typeof approvalInput>;
+const completeInput = z.object({
+  claim: IN.id,
+  version: IN.version,
+  requestId: IN.id,
+  approval: approvalInput.optional(),
+  staff: IN.id.nullable().default(null),
+  payments: z.array(paymentInput).max(20).default([]),
+});
+
+type Claims = {
+  readonly need: (id: string) => ClaimRow;
+  readonly linesOf: (claim: string) => readonly ClaimLineRow[];
+  /** A medicine onto a prescription: read box by box, or picked with a quantity. */
+  readonly add: (
+    claim: string,
+    asked:
+      | { readonly text: string }
+      | { readonly product: string; readonly quantity: number }
+  ) => string;
+  readonly approve: (
+    claim: string,
+    version: number,
+    approval: Approval
+  ) => ClaimRow;
+  readonly complete: (input: z.output<typeof completeInput>) => {
+    readonly sale: string;
+    readonly change: number;
+  };
+  readonly cancel: (claim: string, version: number, reason: string) => ClaimRow;
+};
+
+const serialsOf = (line: Pick<ClaimLineRow, "serials_json">): string[] =>
+  JSON.parse(line.serials_json) as string[];
+const isFollowed = ({ tracking }: VariantHead): boolean =>
+  tracking === "serial";
+
+/** Prescriptions: read, answered by the institution, paid and given (ORTAK section 17). */
+const createClaims = (
+  world: RetailWorld,
+  {
+    checkout,
+    sales,
+    scan,
+  }: {
+    readonly checkout: Checkout;
+    readonly sales: Sales;
+    readonly scan: Scan;
+  }
+): Claims => {
+  const { clock, headOf, outputs, program, read, registry } = world;
+  const { pos } = sales;
+  const claims = world.store<ClaimRow>("claim");
+  const claimLines = world.store<ClaimLineRow>("claim_line");
+  const periods = world.store<PeriodRow>("claim_period");
+
+  const need: Claims["need"] = (id) =>
+    claims.get(id) ?? refuse("NOT_FOUND", "Reçete bulunamadı.");
+  const needDraft = (id: string): ClaimRow => {
+    const row = need(id);
+    return row.cart_id !== null || !["approved", "draft"].includes(row.status)
+      ? refuse("WRONG_STATUS", "Bu reçete tamamlanmış ya da kapanmış.")
+      : row;
+  };
+  const linesOf: Claims["linesOf"] = (claim) =>
+    claimLines.list({
+      where: "claim_id = ?",
+      params: [claim],
+      orderBy: "seq",
+    });
+
+  if (program.isModuleOn("claims"))
+    registry.saleRules.push((cart) =>
+      read.one("SELECT 1 FROM retail_claim WHERE cart_id = ? LIMIT 1", cart) ===
+      undefined
+        ? null
+        : {
+            void: "Bu satış bir reçetenin; reçeteyi kendi sayfasından iptal edin.",
+            return:
+              "Reçeteyle verilen ilaç ayrı iade alınmaz; reçeteyi iptal edin.",
+            invoice:
+              "Reçetenin faturası dönem sonunda kuruma kesilir; ayrı fatura kesilmez.",
+          }
+    );
+
+  // --- Lines ------------------------------------------------------------------------------
+  const inStock = (serial: string): boolean =>
+    read.one(
+      "SELECT 1 FROM stock_serial_state WHERE serial_id = ? AND status = 'in_stock'",
+      serial
+    ) !== undefined;
+  const add: Claims["add"] = (claim, asked) => {
+    const row = needDraft(claim);
+    if (row.status !== "draft")
+      refuse("WRONG_STATUS", "Onaylanan reçeteye ilaç eklenmez.");
+    let head: VariantHead;
+    let quantity = ONE;
+    let serial: string | null = null;
+    let lot: string | null = null;
+    if ("text" in asked) {
+      const scanned = scan(asked.text);
+      if (scanned === null)
+        return refuse("NOT_FOUND", "Bu kod kayıtlı bir ilaca ait değil.", {
+          field: "code",
+        });
+      head = scanned.variant;
+      lot = scanned.lotId;
+      if (scanned.expiresOn !== null && scanned.expiresOn < clock.today())
+        refuse(
+          "RESTRICTED",
+          `${head.name}: son kullanma tarihi geçmiş, verilemez.`,
+          { field: "code" }
+        );
+      if (isFollowed(head)) {
+        const box = read.one<{ id: string }>(
+          `SELECT id FROM stock_serial WHERE variant_id = ? AND serial_no = ? AND deleted_at IS NULL`,
+          head.variantId,
+          scanned.serialNo
+        );
+        if (box === undefined || !inStock(box.id))
+          return refuse(
+            "INVALID",
+            box === undefined
+              ? `${head.name}: bu kutu stokta yok. Önce mal kabulünü yapın.`
+              : `${head.name}: bu kutu satılmış ya da çıkmış.`,
+            { field: "code" }
+          );
+        if (linesOf(claim).some((line) => serialsOf(line).includes(box.id)))
+          refuse("CONFLICT", `${head.name}: bu kutu zaten okutuldu.`, {
+            field: "code",
+          });
+        serial = box.id;
+      }
+    } else {
+      head = world.variantOf(asked.product);
+      quantity = asked.quantity;
+      if (isFollowed(head))
+        refuse("INVALID", `${head.name}: kutunun karekodunu okutun.`, {
+          field: "code",
+        });
+    }
+    const lines = linesOf(claim);
+    const kept = lines.find(
+      ({ lot_id, variant_id }) =>
+        variant_id === head.variantId &&
+        lot_id === (serial === null ? lot : null)
+    );
+    const boxes = serial === null ? [] : [serial];
+    return kept === undefined
+      ? claimLines.insert({
+          claim_id: claim,
+          seq: (lines.at(-1)?.seq ?? 0) + 1,
+          variant_id: head.variantId,
+          qty: quantity,
+          serials_json: boxes,
+          lot_id: serial === null ? lot : null,
+        }).id
+      : claimLines.update(kept.id, kept.version, {
+          qty: kept.qty + quantity,
+          serials_json: [...serialsOf(kept), ...boxes],
+        }).id;
+  };
+
+  // --- The institution's answer -----------------------------------------------------------
+  const nextSeq = (
+    institution: string,
+    period: string,
+    group: string
+  ): number =>
+    (
+      read.one(
+        `SELECT COALESCE(MAX(seq_no), 0) + 1 AS n FROM retail_claim
+          WHERE institution_contact_id = ? AND period = ? AND group_code = ?
+            AND status = 'approved' AND deleted_at IS NULL`,
+        institution,
+        period,
+        group
+      ) as { n: number }
+    ).n;
+  const priceOf = ({ qty, variant_id }: ClaimLineRow): number =>
+    mulDiv(headOf(variant_id).salePrice ?? 0, qty, 100 * ONE);
+  const openPeriod = (institution: string, period: string, group: string) => {
+    const [row] = periods.list({
+      where: "institution_contact_id = ? AND period = ? AND group_code = ?",
+      params: [institution, period, group],
+    });
+    if (row === undefined)
+      periods.insert({
+        institution_contact_id: institution,
+        period,
+        group_code: group,
+      });
+    else if (row.status === "finalized")
+      refuse(
+        "WRONG_STATUS",
+        "Bu dönem sonlandırılmış; reçeteyi başka gruba yazın.",
+        { field: "group" }
+      );
+    else if (row.status === "checked")
+      periods.update(row.id, row.version, { status: "open" });
+  };
+  const approve: Claims["approve"] = (id, version, answer) => {
+    const row = needDraft(id);
+    const lines = linesOf(id);
+    if (lines.length === 0)
+      refuse("INVALID", "Reçeteye en az bir ilaç ekleyin.", { field: "code" });
+    const {
+      authNo,
+      examFee,
+      group,
+      institutionShare,
+      lines: given,
+      patientShare,
+      priceDifference,
+      seqNo,
+    } = answer;
+    if (priceDifference > patientShare)
+      refuse(
+        "INVALID",
+        "Fiyat farkı, hasta payının içindedir; ondan büyük olamaz.",
+        {
+          field: "priceDifference",
+        }
+      );
+    const total = patientShare + institutionShare;
+    if (total === 0)
+      refuse("INVALID", "Hasta payını ve kurum payını yazın.", {
+        field: "institutionShare",
+      });
+    const shares = new Map<string, { institution: number; patient: number }>();
+    if (given.length === 0) {
+      const prices = lines.map(priceOf);
+      const weights = prices.every((price) => price === 0)
+        ? lines.map(({ qty }) => qty)
+        : prices;
+      const whole = allocate(total, weights, "largestShare");
+      const paid = allocate(institutionShare, whole, "largestShare");
+      lines.forEach((line, n) => {
+        const institution = paid[n] as number;
+        shares.set(line.id, {
+          institution,
+          patient: (whole[n] as number) - institution,
+        });
+      });
+    } else {
+      for (const { institution, line, patient } of given)
+        shares.set(line, { institution, patient });
+      const sum = (of: "institution" | "patient"): number =>
+        lines.reduce(
+          (all, { id: line }) => all + (shares.get(line)?.[of] ?? 0),
+          0
+        );
+      if (
+        sum("patient") !== patientShare ||
+        sum("institution") !== institutionShare
+      )
+        refuse("INVALID", "İlaçların tutarları toplam paylara eşit değil.", {
+          field: "lines",
+        });
+    }
+    for (const line of lines) {
+      const { institution, patient } = shares.get(line.id) ?? {
+        institution: 0,
+        patient: 0,
+      };
+      claimLines.update(line.id, line.version, {
+        retail_amount: institution + patient,
+        institution_amount: institution,
+        patient_amount: patient,
+      });
+    }
+    const period = row.claim_on.slice(0, 7);
+    openPeriod(row.institution_contact_id, period, group);
+    const isSame = row.period === period && row.group_code === group;
+    return claims.update(id, version, {
+      status: "approved",
+      auth_no: authNo,
+      patient_share: patientShare,
+      price_difference: priceDifference,
+      exam_fee: examFee,
+      institution_share: institutionShare,
+      period,
+      group_code: group,
+      seq_no:
+        seqNo ??
+        (isSame ? row.seq_no : null) ??
+        nextSeq(row.institution_contact_id, period, group),
+      check_status: "unchecked",
+    });
+  };
+
+  // --- Giving the medicines ---------------------------------------------------------------
+  const complete: Claims["complete"] = ({
+    approval,
+    claim: id,
+    payments,
+    requestId,
+    staff,
+    version,
+  }) => {
+    needDraft(id);
+    const row =
+      approval === undefined ? need(id) : approve(id, version, approval);
+    if (row.status !== "approved")
+      refuse("WRONG_STATUS", "Önce takip numarasını ve payları yazın.");
+    const paid: PaymentInput[] = [
+      ...(row.institution_share > 0
+        ? [
+            {
+              method: "institution",
+              amount: row.institution_share as Kurus,
+            },
+          ]
+        : []),
+      ...checkout.payments(payments),
+    ];
+    const cart = checkout.sell({
+      requestId,
+      contact: row.patient_contact_id,
+      staff,
+      note: `Reçete ${row.no}`,
+      payments: paid,
+      fill: (cartId) => {
+        for (const line of linesOf(id)) {
+          const head = headOf(line.variant_id);
+          const boxes = serialsOf(line);
+          const pieces =
+            boxes.length === 0
+              ? [{ quantity: line.qty, serial: null }]
+              : boxes.map((serial) => ({ quantity: ONE, serial }));
+          const amounts = allocate(
+            line.retail_amount,
+            pieces.map(({ quantity }) => quantity),
+            "largestShare"
+          );
+          pieces.forEach(({ quantity, serial }, n) => {
+            pos.carts.addLine(cartId, {
+              item: { type: "product.variant", id: head.variantId },
+              name: head.name,
+              quantity: quantity as Qty4,
+              unit: head.unit,
+              unitDecimals: head.decimals,
+              unitPrice: mulDiv(
+                amounts[n] as number,
+                100 * ONE,
+                quantity
+              ) as Price4,
+              fixedAmount: amounts[n] as Kurus,
+              vatRate: head.vatRate as Pct2,
+              isSeparate: true,
+              unitRef:
+                serial === null ? null : { type: "stock.serial", id: serial },
+              priceBasis: { source: "claim", lotId: line.lot_id },
+            });
+          });
+        }
+        if (row.exam_fee > 0) {
+          const head = world.serviceCard(EXAM_CARD);
+          pos.carts.addLine(cartId, {
+            item: { type: "product.variant", id: head.variantId },
+            name: head.name,
+            quantity: ONE as Qty4,
+            unit: head.unit,
+            unitDecimals: head.decimals,
+            unitPrice: (row.exam_fee * 100) as Price4,
+            vatRate: 0 as Pct2,
+          });
+        }
+      },
+    });
+    claims.update(id, need(id).version, { cart_id: cart.id });
+    outputs.render({ output: OUTPUT.claimBack, record: id });
+    return {
+      sale: cart.id,
+      change: pos.payments
+        .list({ cartId: cart.id })
+        .reduce((sum, { change }) => sum + change, 0),
+    };
+  };
+
+  const cancel: Claims["cancel"] = (id, version, reason) => {
+    const row = need(id);
+    if (row.status === "cancelled")
+      refuse("WRONG_STATUS", "Bu reçete zaten iptal edilmiş.");
+    if (row.period !== null) {
+      const [period] = periods.list({
+        where: "institution_contact_id = ? AND period = ? AND group_code = ?",
+        params: [row.institution_contact_id, row.period, row.group_code],
+      });
+      if (period?.status === "finalized")
+        refuse("WRONG_STATUS", "Dönemi sonlandırılan reçete iptal edilmez.");
+      if (period?.status === "checked")
+        periods.update(period.id, period.version, { status: "open" });
+    }
+    if (row.cart_id !== null) {
+      const cart = pos.carts.get(row.cart_id) as NonNullable<
+        ReturnType<typeof pos.carts.get>
+      >;
+      // The day's own sale is voided; an older one goes back as a return, share by share.
+      if (checkout.isOfToday(cart))
+        pos.carts.void(cart.id, cart.version, reason);
+      else
+        pos.returns.create({
+          requestId: `${id}-iptal`,
+          saleId: cart.id,
+          reason,
+          lines: cart.lines.map((line) => ({
+            lineId: line.id,
+            quantity: line.quantity,
+          })),
+          payments: [
+            ...(row.institution_share > 0
+              ? [
+                  {
+                    method: "institution",
+                    amount: row.institution_share as Kurus,
+                  },
+                ]
+              : []),
+            ...(row.patient_share + row.exam_fee > 0
+              ? [
+                  {
+                    method: "cash",
+                    amount: (row.patient_share + row.exam_fee) as Kurus,
+                  },
+                ]
+              : []),
+          ],
+        });
+    }
+    return claims.update(id, version, { status: "cancelled", note: reason });
+  };
+
+  return { need, linesOf, add, approve, complete, cancel };
+};
+
+export type { Approval, ClaimLineRow, ClaimRow, Claims, PeriodRow };
+export { approvalInput, completeInput, createClaims, serialsOf };

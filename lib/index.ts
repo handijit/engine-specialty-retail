@@ -26,6 +26,7 @@ export {
   SETTING,
   SETTING_DEFAULTS,
 } from "./shared/messages";
+export type { Cooler } from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { RetailModule } from "./shared/modules";
 export { OUTPUT, OUTPUT_NAMES } from "./shared/outputs";

@@ -672,21 +672,6 @@ const purchaseModule = (
       status: "posted",
       posted_at: data.now(),
     });
-    const boxes = reads.flatMap(({ expires, gtin, lot, serial, variant }) =>
-      serial === ""
-        ? []
-        : [
-            {
-              variantId: variant,
-              gtin,
-              serialNo: serial,
-              lotNo: lot,
-              expiresOn: expires,
-            },
-          ]
-    );
-    for (const listen of registry.receivedListeners)
-      listen({ receivingId: row.id, documentId: document.id, boxes });
     return { ...service.get(row.id), number: document.number };
   };
 

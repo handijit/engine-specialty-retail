@@ -33,12 +33,14 @@ import {
 } from "@handijitcom/engine-specialty-retail";
 
 import type { PeopleAccounts } from "./account";
+import type { Claims } from "./claims";
 import type { Identities } from "./idcheck";
 import { refuse } from "./kit";
 import { goldText } from "./gold";
 import { said } from "./goods";
 import type { GoodsDetail, Sales } from "./sales";
 import { goldOf } from "./sales";
+import { registerSlips } from "./slips";
 import { SALE_SOURCE } from "./sources";
 import type { DayEndRow, ItemCount } from "./modules/treasury";
 import { TILL_KINDS } from "./world";
@@ -114,10 +116,12 @@ const registerOutputs = (
   world: RetailWorld,
   {
     accounts,
+    claims,
     identities,
     sales: { pos },
   }: {
     readonly accounts: PeopleAccounts;
+    readonly claims: Claims;
     readonly identities: Identities;
     readonly sales: Sales;
   }
@@ -167,10 +171,12 @@ const registerOutputs = (
       { document: whole as Kurus, own: ["own"] }
     );
   };
-  const openOf = (cart: string): number =>
+  const openOf = (id: string, type = SALE_SOURCE): number =>
     party.ledger
-      .sourceDebts({ sourceType: SALE_SOURCE, sourceId: cart })
+      .sourceDebts({ sourceType: type, sourceId: id })
       .reduce((sum, { movement }) => sum + movement.openAmount, 0);
+
+  registerSlips(world, { claims, lineOf, openOf });
 
   // --- The slips --------------------------------------------------------------------------------
   const cartOf = (id: string): Cart => pos.carts.get(id) as Cart;
@@ -347,7 +353,10 @@ const registerOutputs = (
             ? lineOf(
                 document.accountId as AccountId,
                 payable,
-                Math.min(openOf(document.origin?.id as string), payable)
+                Math.min(
+                  openOf(document.origin?.id as string, document.origin?.type),
+                  payable
+                )
               )
             : null,
       };

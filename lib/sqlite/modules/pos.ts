@@ -1,12 +1,7 @@
 import { paymentType, SALE } from "@handijitcom/engine-specialty-retail";
 import { allocate, mulDiv } from "@handijitcom/decimal";
-import type { Kurus, Pct2, Price4, Qty4, Rate6 } from "@handijitcom/decimal";
-import type {
-  Cart,
-  CartLine,
-  JsonObject,
-  PaymentInput,
-} from "@handijitcom/domain-pos";
+import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
+import type { Cart, CartLine, JsonObject } from "@handijitcom/domain-pos";
 import { readScan } from "@handijitcom/domain-pos";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
@@ -21,37 +16,25 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { PeopleAccounts } from "../account";
+import { goodsInput, paymentInput } from "../checkout";
+import type { Checkout } from "../checkout";
 import { goldText } from "../gold";
 import { identityInput } from "../idcheck";
 import type { Identities } from "../idcheck";
 import { IN, refuse } from "../kit";
 import { bullionIn, goldOf } from "../sales";
-import type { GoodsDetail, Sales } from "../sales";
+import type { Sales } from "../sales";
 import type { Scan } from "../scan";
-import type { Till } from "../till";
-import { SALE_SOURCE } from "../sources";
+import { usageInput } from "../usages";
+import type { Usages } from "../usages";
+import { CONTACT, SALE_SOURCE } from "../sources";
 import { hit } from "../world";
 import type { RetailWorld, StoredRow } from "../world";
 
 const ONE = 10_000;
-const CONTACT = "party.contact";
 
 const kurus = z.number().int().min(0).max(1e13);
 const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
-const goodsInput = z.object({
-  product: IN.id,
-  gross: IN.quantity,
-  loss: z.number().int().min(0).max(10_000).default(0),
-  source: z.enum(["scale", "manual"]).default("manual"),
-});
-const paymentInput = z.object({
-  method: z.string().min(1).max(40),
-  /** The currency's minor unit; of goods, the lira they are taken for. */
-  amount: z.number().int().positive("Tutar sıfırdan büyük olmalı.").max(1e13),
-  dueOn: IN.day.nullable().default(null),
-  reason: z.string().trim().max(300).nullable().default(null),
-  goods: goodsInput.nullable().default(null),
-});
 const returnInput = z.object({
   sale: IN.id,
   lines: z
@@ -78,28 +61,22 @@ const posModule = (
   world: RetailWorld,
   {
     accounts,
+    checkout,
     identities,
     sales,
     scan,
-    till,
+    usages,
   }: {
     readonly accounts: PeopleAccounts;
+    readonly checkout: Checkout;
     readonly identities: Identities;
     readonly sales: Sales;
     readonly scan: Scan;
-    readonly till: Till;
+    readonly usages: Usages;
   }
 ): OperationTable => {
-  const {
-    clock,
-    data,
-    operations,
-    outputs,
-    read,
-    record,
-    registry,
-    variantOf,
-  } = world;
+  const { clock, data, operations, read, record, registry, variantOf } = world;
+  const { payments, printed } = checkout;
   const { pos } = sales;
 
   // --- What a page shows ------------------------------------------------------------------
@@ -266,9 +243,7 @@ const posModule = (
         cart.status === "completed" &&
         cart.exchangeSaleId === null &&
         returns.length === 0 &&
-        (cart.sessionRef === null
-          ? cart.businessDay === clock.today()
-          : cart.sessionRef === till.session()),
+        checkout.isOfToday(cart),
       canReturn:
         cart.kind === "sale" &&
         cart.status === "completed" &&
@@ -278,34 +253,6 @@ const posModule = (
   };
 
   // --- Paying -----------------------------------------------------------------------------
-  const payments = (
-    input: readonly z.output<typeof paymentInput>[]
-  ): PaymentInput[] =>
-    input.map(({ amount, dueOn, goods, method, reason: why }) => {
-      const type = paymentType(method);
-      const currency = type?.currency;
-      const rate = currency === undefined ? null : world.rateOf(currency);
-      if (currency !== undefined && rate === null)
-        refuse(
-          "INVALID",
-          `${type?.label ?? ""}: önce günün fiyatını Fiyatlar'a yazın.`,
-          { field: "payments", details: { reason: "rateMissing" } }
-        );
-      if (dueOn !== null && dueOn < clock.today())
-        refuse("INVALID", "Ödeme tarihi bugünden önce olamaz.", {
-          field: "dueOn",
-        });
-      return {
-        method,
-        amount: amount as Kurus,
-        dueOn,
-        reason: why,
-        ...(currency === undefined ? {} : { currency, rate: rate as Rate6 }),
-        ...(goods === null
-          ? {}
-          : { detail: goods satisfies GoodsDetail as JsonObject }),
-      };
-    });
   const returnTerms = (
     { lines, sale }: z.output<typeof returnInput>,
     why: string
@@ -317,13 +264,6 @@ const posModule = (
       quantity: quantity as Qty4,
     })),
   });
-  const printed = (cart: Cart): void => {
-    outputs.render({
-      output: cart.kind === "purchase" ? "buyback-slip" : "sale-slip",
-      record: cart.id,
-    });
-  };
-
   /**
    * A whole sale's discount spread over its lines, or taken off them all: the VAT base of gold is
    * each line's own.
@@ -608,13 +548,30 @@ const posModule = (
         input: z.object({ ...cartVersion, reason }),
         write: true,
         run: ({ cart, reason: why, version }) => {
-          const kept = registry.saleGuards
-            .map((guard) => guard(cart))
-            .find((text) => text !== null);
-          if (kept) refuse("WRONG_STATUS", kept);
+          world.checkSale(cart, "void");
           const voided = pos.carts.void(cart, version, why);
           return { id: voided.id };
         },
+      }),
+      // How a medicine sold over the counter is taken: its label, and the day it runs out.
+      "pos.lineUsage.save": operation({
+        input: z.object({ line: IN.id, usage: usageInput }),
+        write: true,
+        run: ({ line, usage }) => {
+          const kept =
+            read.one<{ contact: string | null }>(
+              `SELECT t.customer_id AS contact FROM pos_cart_line l JOIN pos_cart t ON t.id = l.cart_id
+                WHERE l.id = ? AND l.deleted_at IS NULL`,
+              line
+            ) ?? refuse("NOT_FOUND", "Satır bulunamadı.");
+          return {
+            id: usages.save("pos.cart_line", line, usage, kept.contact),
+          };
+        },
+      }),
+      "pos.lineUsage.of": operation({
+        input: z.object({ line: IN.id }),
+        run: ({ line }) => usages.of("pos.cart_line", line),
       }),
       "pos.sale.detail": operation({
         input: z.object({ sale: IN.id }),
@@ -673,6 +630,7 @@ const posModule = (
         }),
         write: true,
         run: ({ payments: back, reason: why, requestId, staff, ...asked }) => {
+          world.checkSale(asked.sale, "return");
           const result = pos.returns.create({
             ...returnTerms(asked, why),
             requestId,

@@ -10,6 +10,12 @@ const COUNT_SOURCE = "retail.count";
 /** A sale, a purchase over the counter or a return: domain-pos's cart. */
 const SALE_SOURCE = "pos.cart";
 
+/** An institution's month: its one debt, and its invoice's origin. */
+const PERIOD_SOURCE = "retail.claim_period";
+
+/** A person of domain-party, as a cart and an attachment name them. */
+const CONTACT = "party.contact";
+
 /** What a stock movement came from, and the page that shows it. */
 type MovementDocument = {
   readonly label: string;
@@ -51,4 +57,11 @@ const movementDocuments =
     );
 
 export type { MovementDocument };
-export { COUNT_SOURCE, DOCUMENT_SOURCE, movementDocuments, SALE_SOURCE };
+export {
+  CONTACT,
+  COUNT_SOURCE,
+  DOCUMENT_SOURCE,
+  movementDocuments,
+  PERIOD_SOURCE,
+  SALE_SOURCE,
+};

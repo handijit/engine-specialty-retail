@@ -383,6 +383,18 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
     unique: [["line_type", "line_id"]],
   },
   // repairs
+  job: {
+    columns: {
+      work_order_id: ref("workorder_work_order"),
+      // What was handed in, as the slip names it.
+      piece: required,
+      workshop_contact_id: optionalRef("party_contact"),
+      fee: optionalScaled("kurus"),
+      cart_id: optionalRef("pos_cart"),
+    },
+    unique: [["work_order_id"]],
+    index: [["workshop_contact_id"]],
+  },
   job_measure: {
     class: "ledger",
     columns: {
@@ -417,8 +429,11 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
       exam_fee: scaled("kurus"),
       institution_share: scaled("kurus"),
       currency,
+      // Why it was turned down or given up.
+      note: text,
       check_status: choice(["unchecked", "ok", "issue"], "unchecked"),
     },
+    search: ["no", "external_ref", "auth_no"],
     unique: [["no"]],
     index: [
       ["institution_contact_id", "period", "group_code"],
@@ -432,15 +447,30 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
       seq: whole("$ >= 1"),
       variant_id: ref("product_variant"),
       qty: quantity,
+      // The boxes read (`stock_serial`), or the batch of goods without a data matrix.
+      serials_json: list,
+      lot_id: optionalRef("stock_lot"),
       dosage: text,
       report_no: text,
       equivalent_given: flag(),
       retail_amount: scaled("kurus"),
       institution_amount: scaled("kurus"),
       patient_amount: scaled("kurus"),
-      warnings_json: list,
     },
     unique: [["claim_id", "seq"]],
+  },
+  patient_report: {
+    columns: {
+      patient_contact_id: ref("party_contact"),
+      report_no: required,
+      diagnosis: text,
+      substances: text,
+      starts_on: optionalDay,
+      ends_on: day,
+      note: text,
+    },
+    search: ["report_no", "substances"],
+    index: [["patient_contact_id"], ["ends_on"]],
   },
   claim_period: {
     columns: {
@@ -450,17 +480,13 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
         spec: { type: "text" },
       },
       group_code: text,
-      status: choice(
-        ["open", "checked", "finalized", "delivered", "paid"],
-        "open"
-      ),
+      status: choice(["open", "checked", "finalized"], "open"),
       claim_count: optionalWhole(),
       total: optionalScaled("kurus"),
       institution_total: optionalScaled("kurus"),
       currency,
       document_id: optionalRef("commercialdocument_document"),
       finalize_ref: text,
-      paid_on: optionalDay,
     },
     unique: [["institution_contact_id", "period", "group_code"]],
   },
@@ -523,6 +549,9 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
     columns: {
       cooler: required,
       value_c10: signed(),
+      // Whether it was past the cooler's limits on that day: they may change later.
+      is_out: flag(),
+      day,
       measured_at: instant,
       staff_id: optionalRef("employee_staff"),
       note: text,
