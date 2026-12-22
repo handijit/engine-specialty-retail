@@ -14,7 +14,7 @@ const UNIT_HOLDS = Object.freeze([
 
 /** Where a piece is, read from its serial. */
 const UNIT_STATUSES = Object.freeze([
-  { value: "in_stock", label: "Stokta" },
+  { value: "in_stock", label: "Vitrinde" },
   { value: "sold", label: "Satıldı" },
   { value: "out", label: "Çıktı" },
 ] as const);

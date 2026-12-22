@@ -1,3 +1,4 @@
+import { today } from "@handijitcom/date";
 import {
   ReasonDialog,
   ProgramRecordDialog,
@@ -15,7 +16,8 @@ import {
 } from "@handijitcom/app-kit/react";
 import {
   CLAIM_KINDS,
-  CLAIM_STATUSES,
+  CLAIM_STAGES,
+  claimStageOf,
   NOTICE_KINDS,
   NOTICE_STATUSES,
 } from "@handijitcom/engine-specialty-retail";
@@ -88,6 +90,7 @@ type Claim = {
   readonly exam_fee: number;
   readonly institution_share: number;
   readonly status: string;
+  readonly is_completed: boolean;
   readonly note: string | null;
 };
 type Line = {
@@ -247,8 +250,8 @@ const ClaimList = ({
             {
               key: "status",
               label: "Durum",
-              render: ({ status }) => (
-                <Badge of={CLAIM_STATUSES} value={status} />
+              render: (row) => (
+                <Badge of={CLAIM_STAGES} value={claimStageOf(row)} />
               ),
             },
           ]}
@@ -260,7 +263,10 @@ const ClaimList = ({
           title="Yeni reçete"
           size="standard"
           fields={FIELDS}
-          {...(only === undefined ? {} : { initial: { institution: only } })}
+          initial={{
+            claim_on: today(),
+            ...(only === undefined ? {} : { institution: only }),
+          }}
           onClose={() => setAdding(false)}
           onSaved={({ id }) => navigation.navigate({ view: "claim", id })}
         />
@@ -874,11 +880,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
       <RecordPage
         testId="claim"
         title={claim.number}
-        status={
-          sale === null
-            ? statusOf(CLAIM_STATUSES, status)
-            : { label: "Tamamlandı", tone: "success" }
-        }
+        status={statusOf(CLAIM_STAGES, claimStageOf(claim))}
         meta={`${claim.patient_name} · ${claim.institution_name}`}
         back={back}
         {...(isOpen && lines.length > 0

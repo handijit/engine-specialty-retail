@@ -17,6 +17,7 @@ import {
   ExpenseDialog,
   ReverseMovementDialog,
   TransferDialog,
+  TreasuryTextsProvider,
 } from "@handijitcom/domain-treasury/react";
 import { CASH_ACCOUNT } from "@handijitcom/engine-specialty-retail";
 import {
@@ -72,8 +73,16 @@ const EDIT_FIELDS = [
 ] as const;
 
 type Moving = "expense" | "income" | "transfer";
+/** The windows carry the words of the buttons that open them. */
+const WORDS = {
+  screens: {
+    expense: { title: "Gider yaz", save: "Gideri kaydet" },
+    income: { title: "Gelir yaz" },
+    transfer: { title: "Para yatır ya da aktar", save: "Kaydet" },
+  },
+} as const;
 
-/** Gider, Gelir and Virman: money moved by hand, from the list or from one account's page. */
+/** Gider, Gelir and money between accounts: money moved by hand, from the list or from one account's page. */
 const MoneyDialog = ({
   accounts,
   from,
@@ -92,65 +101,69 @@ const MoneyDialog = ({
   const own = accounts.filter(
     ({ is_active, kind: type }) => is_active && type !== "pos"
   );
-  if (kind === "transfer")
-    return (
-      <TransferDialog
-        isOpen
-        today={today()}
-        accounts={own as never}
-        fromAccountId={(from ?? null) as never}
-        onClose={onClose}
-        port={{
-          transfer: async ({ fromAccountId, toAccountId, ...input }) => {
-            await call("treasury.transfer", {
-              ...input,
-              description: input.description ?? "",
-              from: fromAccountId,
-              to: toAccountId,
-            });
-            toast.success("Virman kaydedildi.");
-            onDone();
-          },
-        }}
-      />
-    );
   return (
-    <ExpenseDialog
-      kind={kind}
-      today={today()}
-      accounts={[...own].sort(
-        (a, b) =>
-          Number(b.id === from) - Number(a.id === from) ||
-          Number(b.currency === "TRY") - Number(a.currency === "TRY")
+    <TreasuryTextsProvider texts={WORDS}>
+      {kind === "transfer" ? (
+        <TransferDialog
+          isOpen
+          today={today()}
+          accounts={own as never}
+          fromAccountId={(from ?? null) as never}
+          onClose={onClose}
+          port={{
+            transfer: async ({ fromAccountId, toAccountId, ...input }) => {
+              await call("treasury.transfer", {
+                ...input,
+                description: input.description ?? "",
+                from: fromAccountId,
+                to: toAccountId,
+              });
+              toast.success("Para aktarıldı.");
+              onDone();
+            },
+          }}
+        />
+      ) : (
+        <ExpenseDialog
+          kind={kind}
+          today={today()}
+          accounts={[...own].sort(
+            (a, b) =>
+              Number(b.id === from) - Number(a.id === from) ||
+              Number(b.currency === "TRY") - Number(a.currency === "TRY")
+          )}
+          onClose={onClose}
+          onSaved={() => {
+            onClose();
+            onDone();
+          }}
+          port={{
+            save: async ({
+              accountId,
+              amount,
+              date,
+              description,
+              documentRef,
+              rate,
+            }) => {
+              await call("treasury.expense", {
+                account: accountId,
+                amount,
+                date,
+                kind,
+                description: [description, documentRef]
+                  .filter(Boolean)
+                  .join(" · "),
+                ...(rate === undefined ? {} : { rate }),
+              });
+              toast.success(
+                kind === "expense" ? "Gider kaydedildi." : "Gelir kaydedildi."
+              );
+            },
+          }}
+        />
       )}
-      onClose={onClose}
-      onSaved={() => {
-        onClose();
-        onDone();
-      }}
-      port={{
-        save: async ({
-          accountId,
-          amount,
-          date,
-          description,
-          documentRef,
-          rate,
-        }) => {
-          await call("treasury.expense", {
-            account: accountId,
-            amount,
-            date,
-            kind,
-            description: [description, documentRef].filter(Boolean).join(" · "),
-            ...(rate === undefined ? {} : { rate }),
-          });
-          toast.success(
-            kind === "expense" ? "Gider kaydedildi." : "Gelir kaydedildi."
-          );
-        },
-      }}
-    />
+    </TreasuryTextsProvider>
   );
 };
 

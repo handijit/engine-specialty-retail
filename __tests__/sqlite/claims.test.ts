@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { claimStageOf } from "@handijitcom/engine-specialty-retail";
 import { ONE } from "../support/shop";
 import type { Row } from "../support/shop";
 import { cash, tl } from "../support/till";
@@ -38,6 +39,11 @@ describe("a prescription", () => {
     const { claim, lines, sale } = shop.detail(row);
     expect(claim).toMatchObject({ number: "RC000001", status: "approved" });
     expect(sale).not.toBeNull();
+    // Approved and handed over: the list tells it from one still waiting for its boxes.
+    shop.claim();
+    expect(
+      shop.rows("claims.claim").map((each) => claimStageOf(each as never))
+    ).toEqual(["draft", "completed"]);
     expect(
       lines.map(({ institution, patient }) => [institution, patient])
     ).toEqual([

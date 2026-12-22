@@ -45,6 +45,19 @@ describe("the sample shop", () => {
     ).toEqual(expect.arrayContaining(["2026-12-17", "2026-11-12"]));
     for (const list of LISTS)
       expect([list, shop.rows(list).length > 0]).toEqual([list, true]);
+    // A phone in a report reads as it does on the screens.
+    for (const [id, filters] of [
+      ["party.debtors", { as_of: "2026-12-22" }],
+      ["claims.deposits", {}],
+    ] as const)
+      expect(
+        shop
+          .call<{ rows: { values: { phone: string } }[] }>(
+            "dashboard.report.page",
+            { id, request: { filters, limit: 50, grouping: null } }
+          )
+          .rows.map(({ values }) => values.phone)
+      ).toContain("0535 555 06 06");
     shop.call("sample.clear");
     expect(shop.call("dashboard.today")).toMatchObject({
       products: 0,

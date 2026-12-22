@@ -20,7 +20,6 @@ test("a person written twice becomes one", async () => {
   await button(page, "Diğer işlemler").click();
   await page.getByRole("menuitem", { name: "Birleştir", exact: true }).click();
   await said(page, "Aynı kişi olabilecek kayıtlar");
-  await page.screenshot({ path: process.env.SHOT ?? "/dev/null" });
   // The one found is taken with a press; nothing is typed.
   await button(dialog(page), /Bunu kullan|Kullan|Seç/).click();
   await button(dialog(page), "Birleştir").click();

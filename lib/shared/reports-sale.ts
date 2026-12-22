@@ -11,6 +11,7 @@ import { PAYMENT_TYPES } from "./payments";
 import {
   BY_GROUP,
   GROUP_COLUMN,
+  phoneSql,
   PRODUCT_COLUMNS,
   PRODUCT_FILTER,
   PRODUCT_JOIN,
@@ -262,7 +263,7 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     keywords: "veresiye alacak vade geciken",
     source: ({ as_of: day }) => ({
       sql: `SELECT o.movement_id AS id, c.name AS name, c.name_sort AS name_sort, c.search AS account_search,
-          COALESCE(c.phone, '') AS phone, o.date AS day, u.due_on AS due_on, o.currency AS currency,
+          ${phoneSql("c.phone")} AS phone, o.date AS day, u.due_on AS due_on, o.currency AS currency,
           CAST(julianday(?) - julianday(o.date) AS INTEGER) AS days, o.open_amount AS amount,
           CASE WHEN julianday(?1) - julianday(o.date) <= 30 THEN '0–30 gün'
             WHEN julianday(?1) - julianday(o.date) <= 60 THEN '31–60 gün'
@@ -303,7 +304,7 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
       sql: `SELECT json_extract(o.value, '$.ref.id') AS id, json_extract(o.value, '$.label') AS name,
           COUNT(DISTINCT c.id) AS sales, SUM(l.total) AS turnover, SUM(json_extract(s.value, '$.amount')) AS discount
         FROM pos_cart c, json_each(c.offers) o, json_each(o.value, '$.shares') s
-        JOIN pos_cart_line l ON l.id = json_extract(s.value, '$.lineId')
+        CROSS JOIN pos_cart_line l ON l.id = json_extract(s.value, '$.lineId')
         WHERE c.kind = 'sale' AND c.status = 'completed' AND c.offers <> '[]' AND c.business_day BETWEEN ? AND ?
         GROUP BY json_extract(o.value, '$.ref.id')`,
       params: [...periodDays(values)],

@@ -200,6 +200,11 @@ type RetailWorld = EngineWorld & {
   /** The card of a product's one variant; a missing product is refused. */
   readonly variantOf: (product: string) => VariantHead;
   readonly headOf: (variant: string) => VariantHead;
+  /** The heads of the products a condition over `p` and `v` picks, by name. */
+  readonly headsWhere: (
+    where: string,
+    params: readonly string[]
+  ) => readonly (VariantHead & { readonly brand: string })[];
   /** A person's account in a currency (default lira), opened when they have none yet. */
   readonly accountOf: (contact: string, currency?: string) => string;
   /** The person an account belongs to, as they are now. */
@@ -218,7 +223,7 @@ type RetailWorld = EngineWorld & {
 
 const HEAD_SQL = `SELECT v.id AS variantId, p.id AS productId, p.code AS code, p.name AS name,
     u.symbol AS unit, u.decimals AS decimals, p.tracking AS tracking, p.kind AS kind, p.expiry_kind AS expiryKind, p.group_id AS groupId,
-    p.vat_rate AS vatRate, v.sale_price AS salePrice, v.purchase_price AS purchasePrice,
+    p.brand AS brand, p.vat_rate AS vatRate, v.sale_price AS salePrice, v.purchase_price AS purchasePrice,
     (SELECT b.code FROM product_barcode b WHERE b.variant_id = v.id AND b.deleted_at IS NULL
       ORDER BY b.product_unit_id IS NOT NULL, b.created_at, b.id LIMIT 1) AS barcode
   FROM product_variant v JOIN product_product p ON p.id = v.product_id
@@ -549,6 +554,11 @@ const createWorld = (
     },
     headOf: (id) =>
       read.one<VariantHead>(`${HEAD_SQL} AND v.id = ?`, id) ?? missing(),
+    headsWhere: (where, params) =>
+      read.all(
+        `${HEAD_SQL} AND ${where} ORDER BY p.name_sort, p.id`,
+        ...params
+      ),
     accountOf: (contact, currency = "TRY") =>
       contacts.get(contact) === null
         ? refuse("NOT_FOUND", "Kişi bulunamadı.", { field: "contact" })

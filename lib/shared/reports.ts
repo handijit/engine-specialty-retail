@@ -7,6 +7,7 @@ import {
 } from "@handijitcom/report";
 import type { ReportDefinition, ReportGroup } from "@handijitcom/report";
 
+import { LOTS_IN_STOCK_SQL } from "./lots";
 import {
   BY_GROUP,
   GROUP_COLUMN,
@@ -63,7 +64,7 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
     source: ({ as_of: day, days }) => ({
       sql: `SELECT * FROM (SELECT v.id AS id, ${PRODUCT_SQL}, t.quantity AS quantity, t.value AS value,
           (SELECT MAX(d.date) FROM stock_daily d WHERE d.variant_id = v.id AND d.issued > 0) AS last_out,
-          (SELECT MIN(m.date) FROM stock_movement m WHERE m.variant_id = v.id) AS first_in
+          (SELECT MIN(d.date) FROM stock_daily d WHERE d.variant_id = v.id) AS first_in
         FROM stock_item_total t JOIN product_variant v ON v.id = t.variant_id ${PRODUCT_JOIN}
         WHERE t.quantity > 0 AND p.deleted_at IS NULL)
         WHERE COALESCE(last_out, first_in) <= date(?, '-' || ? || ' days')`,
@@ -225,12 +226,8 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
         q.quantity AS quantity, ${worth("q.quantity", "COALESCE(c.avg_cost, 0)")} AS value
       FROM stock_lot l JOIN product_variant v ON v.product_id = l.product_id AND v.deleted_at IS NULL
       ${PRODUCT_JOIN} LEFT JOIN stock_item_cost c ON c.variant_id = v.id
-      JOIN (SELECT lot, SUM(quantity) AS quantity FROM (
-          SELECT b.lot_key AS lot, b.quantity AS quantity FROM stock_balance b
-            JOIN stock_warehouse w ON w.id = b.warehouse_id AND w.kind <> 'virtual' WHERE b.lot_key <> ''
-          UNION ALL SELECT n.lot_id, 10000 FROM stock_serial n JOIN stock_serial_state s ON s.serial_id = n.id
-            WHERE n.lot_id IS NOT NULL AND s.status = 'in_stock') GROUP BY lot) q ON q.lot = l.id
-      WHERE l.deleted_at IS NULL AND l.expires_on IS NOT NULL AND q.quantity > 0`,
+      JOIN ${LOTS_IN_STOCK_SQL} q ON q.lot = l.id
+      WHERE l.deleted_at IS NULL AND l.expires_on IS NOT NULL`,
     rowKey: "id",
     columns: [
       reportColumn.day("expires_on", "Son tarih"),

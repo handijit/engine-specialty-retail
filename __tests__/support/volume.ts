@@ -16,6 +16,8 @@ type Volume = {
 /** Days the sales are spread over. */
 const DAYS = 1_460;
 const LAST = "2026-12-21";
+/** Lots a medicine came in. */
+const LOTS = 20;
 
 /** An id of its own for the `n`th row of a kind. */
 const idOf = (kind: number, n: string): string =>
@@ -121,36 +123,48 @@ const fillVolume = ({ boxes, directory, lines, sales }: Volume): void => {
   db.exec(`INSERT INTO stock_daily (date, warehouse_id, variant_id, net, issued, consumed)
     SELECT date, warehouse_id, variant_id, SUM(direction * quantity), SUM(quantity), 0
     FROM stock_movement WHERE id LIKE '00000000-0000-7005-%' GROUP BY date, warehouse_id, variant_id`);
-  // One lot to each medicine: a box's expiry day is its lot's.
-  const received = "id IN (SELECT lot_id FROM stock_serial)";
+  // A medicine comes in lots, one after the other over the years; only the last is not sold yet.
   copy(
     "stock_lot",
-    received,
-    "SELECT at AS n, product_id FROM temp.medicines",
+    "id IN (SELECT lot_id FROM stock_serial)",
+    `SELECT m.n, m.n % ${String(LOTS)} AS turn, g.at, g.product_id FROM temp.numbers m
+      JOIN temp.medicines g ON g.at = m.n / ${String(LOTS)} WHERE m.n < ${String(medicines * LOTS)}`,
     {
       id: idOf(8, "n.n"),
       product_id: "n.product_id",
+      lot_no: "'L' || n.turn",
+      lot_key: "'L' || n.turn",
+      expires_on: `date('${LAST}', CASE WHEN n.turn = ${String(LOTS - 1)} THEN n.at % 900
+        ELSE (n.turn - ${String(LOTS)}) * 60 END || ' days')`,
     }
   );
-  const box = `SELECT m.n, g.id, g.at FROM temp.numbers m
-    JOIN temp.medicines g ON g.at = m.n % ${String(medicines)} WHERE m.n < ${String(boxes)}`;
+  const box = `SELECT m.n, g.id, g.at * ${String(LOTS)} + m.n / ${String(medicines)} % ${String(LOTS)} AS lot,
+      m.n / ${String(medicines)} % ${String(LOTS)} AS turn
+    FROM temp.numbers m JOIN temp.medicines g ON g.at = m.n % ${String(medicines)}
+    WHERE m.n < ${String(boxes)}`;
   copy("stock_serial", "1", box, {
     id: idOf(6, "n.n"),
     variant_id: "n.id",
     serial_no: "'H' || n.n",
     serial_key: "'H' || n.n",
-    lot_id: idOf(8, "n.at"),
+    lot_id: idOf(8, "n.lot"),
   });
   copy("stock_serial_state", "status = 'in_stock'", box, {
     serial_id: idOf(6, "n.n"),
+    status: `CASE WHEN n.turn = ${String(LOTS - 1)} THEN t.status ELSE 'sold' END`,
   });
   copy("stock_movement", "serial_id IS NOT NULL AND kind = 'receipt'", box, {
     id: idOf(7, "n.n"),
     variant_id: "n.id",
     serial_id: idOf(6, "n.n"),
-    lot_id: idOf(8, "n.at"),
+    lot_id: idOf(8, "n.lot"),
+    date: `date('${LAST}', '-' || ((${String(LOTS - 1)} - n.turn) * 60 + n.n % 60) || ' days')`,
   });
-  const each = Math.floor(boxes / medicines);
+  db.exec(`INSERT INTO stock_daily (date, warehouse_id, variant_id, net, issued, consumed)
+    SELECT date, m.warehouse_id, variant_id, SUM(quantity * (status = 'in_stock')), SUM(quantity * (status = 'sold')), 0
+    FROM stock_movement m JOIN stock_serial_state s ON s.serial_id = m.serial_id
+    WHERE m.id LIKE '00000000-0000-7007-%' GROUP BY date, m.warehouse_id, variant_id`);
+  const each = Math.floor(boxes / medicines / LOTS);
   for (const table of ["stock_summary", "stock_item_total", "stock_balance"]) {
     db.exec(
       `DELETE FROM ${table} WHERE variant_id IN (SELECT id FROM temp.medicines)`

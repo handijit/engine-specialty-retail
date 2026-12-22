@@ -1,3 +1,4 @@
+import { today } from "@handijitcom/date";
 import {
   ReasonDialog,
   ProgramRecordDialog,
@@ -341,7 +342,10 @@ const TermDialog = ({
     title={row === null ? "Yeni alış koşulu" : "Alış koşulu"}
     fields={TERM_FIELDS}
     row={row}
-    {...(supplier === undefined ? {} : { initial: { supplier } })}
+    initial={{
+      valid_from: today(),
+      ...(supplier === undefined ? {} : { supplier }),
+    }}
     onClose={onClose}
     onSaved={onSaved}
   />

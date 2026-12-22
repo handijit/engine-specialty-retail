@@ -7,6 +7,19 @@ const CLAIM_STATUSES = Object.freeze([
   { value: "rejected", label: "Reddedildi", tone: "danger" },
   { value: "cancelled", label: "İptal", tone: "neutral" },
 ] as const);
+/** What the screens say: an approved prescription whose medicines were handed over is done. */
+const CLAIM_STAGES = Object.freeze([
+  ...CLAIM_STATUSES,
+  { value: "completed", label: "Tamamlandı", tone: "success" },
+] as const);
+/** The stage of a prescription, of `CLAIM_STAGES`. */
+const claimStageOf = ({
+  is_completed,
+  status,
+}: {
+  readonly is_completed: boolean;
+  readonly status: string;
+}): string => (is_completed ? "completed" : status);
 
 /** The colours a prescription comes in; a coloured one is kept apart. */
 const CLAIM_KINDS = Object.freeze([
@@ -93,6 +106,7 @@ const CLAIM = defineRecord({
       options: untoned(CLAIM_STATUSES),
       readOnly: true,
     },
+    is_completed: { kind: "boolean", label: "Tamamlandı", readOnly: true },
     note: { kind: "text", label: "Ret ya da iptal nedeni", readOnly: true },
   },
   title: "number",
@@ -279,6 +293,8 @@ export {
   CLAIM,
   CLAIM_KINDS,
   CLAIM_PERIOD,
+  CLAIM_STAGES,
+  claimStageOf,
   CLAIM_STATUSES,
   NOTICE,
   NOTICE_KINDS,

@@ -1,4 +1,5 @@
 import {
+  LOTS_IN_STOCK_SQL,
   OUTPUT,
   RETURN_LIST,
   SETTING,
@@ -85,19 +86,19 @@ const expiryModule = (
   const lines = world.store<LineRow>("return_list_line");
 
   // --- Lotlar -----------------------------------------------------------------------------
-  const lotsWhere = (where: string, ...params: string[]): LotRow[] =>
-    read.all<LotRow>(
-      `SELECT * FROM (SELECT t.id AS lot, t.lot_no AS lotNo, t.expires_on AS expiresOn,
-          v.id AS variant, ${lotQuantity("t.id")} AS quantity
-        FROM stock_lot t JOIN product_product p ON p.id = t.product_id
-        JOIN product_variant v ON v.product_id = p.id AND v.deleted_at IS NULL
-        WHERE t.deleted_at IS NULL AND ${where}) WHERE quantity > 0
-        ORDER BY expiresOn, lot LIMIT 5000`,
-      ...params
+  const LOT_COLUMNS = `t.id AS lot, t.lot_no AS lotNo, t.expires_on AS expiresOn, v.id AS variant`;
+  const LOT_PRODUCT = `JOIN product_product p ON p.id = t.product_id
+    JOIN product_variant v ON v.product_id = p.id AND v.deleted_at IS NULL`;
+  const lotOf = (id: string): LotRow => {
+    const row = read.one<LotRow>(
+      `SELECT ${LOT_COLUMNS}, ${lotQuantity("t.id")} AS quantity
+        FROM stock_lot t ${LOT_PRODUCT} WHERE t.id = ? AND t.deleted_at IS NULL`,
+      id
     );
-  const lotOf = (id: string): LotRow =>
-    lotsWhere("t.id = ?", id)[0] ??
-    refuse("NOT_FOUND", "Bu lottan stokta kalmamış.", { field: "lots" });
+    return row === undefined || row.quantity <= 0
+      ? refuse("NOT_FOUND", "Bu lottan stokta kalmamış.", { field: "lots" })
+      : row;
+  };
   /** The price a batch is sold for today when it is reduced. */
   const cutOf = (lot: LotRow): number | null => {
     const { basis, unitPrice } = quoteOf(lot);
@@ -353,7 +354,14 @@ const expiryModule = (
             .toISOString()
             .slice(0, 10);
           const only = groups.length === 0 ? "" : ` AND ${inGroups(groups)}`;
-          const rows = lotsWhere(`t.expires_on <= ?${only}`, until, ...groups);
+          const rows = read.all<LotRow>(
+            `SELECT ${LOT_COLUMNS}, q.quantity AS quantity
+              FROM ${LOTS_IN_STOCK_SQL} q JOIN stock_lot t ON t.id = q.lot ${LOT_PRODUCT}
+              WHERE t.deleted_at IS NULL AND t.expires_on <= ?${only}
+              ORDER BY t.expires_on, t.id LIMIT 5000`,
+            until,
+            ...groups
+          );
           return { days: ahead, rows: rows.map(shown) };
         },
       }),

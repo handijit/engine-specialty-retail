@@ -93,13 +93,13 @@ const useAccounts = (
   return { error: load.error, accounts, balances };
 };
 
-/** Güncel borç: what stands on each of the person's accounts, and until when. */
+/** Hesap durumu: what stands on each of the person's accounts, and until when. */
 const BalanceCard = ({
   accounts,
 }: {
   readonly accounts: readonly Account[];
 }): ReactElement => (
-  <ContentCard title="Güncel borç">
+  <ContentCard title="Hesap durumu">
     <div className="retail-chosen__actions">
       {accounts
         .filter(({ balance, currency }) => balance !== 0 || currency === "TRY")

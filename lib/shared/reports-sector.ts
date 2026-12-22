@@ -8,7 +8,13 @@ import {
 import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
 import { CARATS, COIN_GRAMS, finenessOf } from "./gold";
-import { GROUP_COLUMN, PRODUCT_SQL, PRODUCT_JOIN, TRY } from "./report-parts";
+import {
+  GROUP_COLUMN,
+  phoneSql,
+  PRODUCT_SQL,
+  PRODUCT_JOIN,
+  TRY,
+} from "./report-parts";
 import { CLAIM_KINDS, NOTICE_KINDS } from "./records/claims";
 import { JOB_KINDS, JOB_STATUSES } from "./records/repairs";
 
@@ -209,7 +215,7 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
     description: "Hastaya verilecek ve hastanın reçetesi beklenen ilaçlar.",
     keywords: "emanet borç eksik",
     source: `SELECT d.id AS id, d.opened_on AS day, h.name AS patient, h.search AS account_search,
-        COALESCE(h.phone, '') AS phone, p.name AS name, u.symbol AS unit, d.qty AS quantity, d.note AS note,
+        ${phoneSql("h.phone")} AS phone, p.name AS name, u.symbol AS unit, d.qty AS quantity, d.note AS note,
         CASE d.kind WHEN 'held_for_customer' THEN 'Emanet' ELSE 'Borç' END AS kind_name
       FROM retail_item_debt d JOIN party_contact h ON h.id = d.contact_id JOIN product_variant v ON v.id = d.variant_id
       JOIN product_product p ON p.id = v.product_id JOIN product_unit u ON u.id = p.base_unit_id

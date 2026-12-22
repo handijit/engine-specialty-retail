@@ -9,7 +9,8 @@ import {
 } from "@handijitcom/app-kit/react";
 import { today } from "@handijitcom/date";
 import {
-  CLAIM_STATUSES,
+  CLAIM_STAGES,
+  claimStageOf,
   PERIOD_STATUSES,
 } from "@handijitcom/engine-specialty-retail";
 import {
@@ -57,6 +58,7 @@ type Claim = {
   readonly patient_name: string;
   readonly institution_share: number;
   readonly status: string;
+  readonly is_completed: boolean;
 };
 type Detail = {
   readonly period: Period;
@@ -680,7 +682,7 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                       key: "status",
                       label: "Durum",
                       render: (row) => (
-                        <Badge of={CLAIM_STATUSES} value={row.status} />
+                        <Badge of={CLAIM_STAGES} value={claimStageOf(row)} />
                       ),
                     },
                   ]}

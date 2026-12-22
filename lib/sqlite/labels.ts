@@ -114,8 +114,8 @@ const createLabels = (
       lotId
     );
 
-  /** Puts a label in the queue; one that waits already is brought up to date instead. */
-  const enqueue = (asked: Asked): string => {
+  /** Writes a label over the one that waits already (`kept`), or as a new one. */
+  const put = (asked: Asked, kept: LabelRow | undefined): string => {
     const {
       copies = 1,
       kind,
@@ -132,7 +132,6 @@ const createLabels = (
       changed_on: clock.today(),
       copies: Math.min(Math.max(copies, 1), MAX_COPIES),
     };
-    const kept = waiting(asked);
     // A shelf label remembers the price on the shelf; a discount label is worked out anew.
     if (kept !== undefined)
       return queue.update(kept.id, kept.version, {
@@ -148,6 +147,8 @@ const createLabels = (
       lot_id: lotId,
     }).id;
   };
+
+  const enqueue = (asked: Asked): string => put(asked, waiting(asked));
 
   /** A changed price asks for a new shelf label; one that came back to the old asks for none. */
   const priceChanged = ({ after, before, variantId }: PriceChanged): void => {
@@ -165,13 +166,16 @@ const createLabels = (
       if (kept !== undefined) queue.remove(kept.id, kept.version);
       return;
     }
-    enqueue({
-      variantId,
-      kind: "shelf",
-      reason: kept?.reason ?? "price_change",
-      oldPrice: before,
-      newPrice: after,
-    });
+    put(
+      {
+        variantId,
+        kind: "shelf",
+        reason: kept?.reason ?? "price_change",
+        oldPrice: before,
+        newPrice: after,
+      },
+      kept
+    );
   };
 
   const forget: Labels["forget"] = (column, id) => {

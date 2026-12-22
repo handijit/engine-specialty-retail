@@ -318,11 +318,11 @@ const pricingModule = (
     );
 
   // --- Toplu değişiklik -------------------------------------------------------------------
-  const picked = (filter: z.output<typeof filterInput>): VariantHead[] => {
+  const picked = (
+    filter: z.output<typeof filterInput>
+  ): readonly VariantHead[] => {
     const { brand, groups, products } = filter;
-    const where = [
-      "p.deleted_at IS NULL AND v.deleted_at IS NULL AND p.status = 'active'",
-    ];
+    const where = ["p.status = 'active'"];
     const params: string[] = [];
     if (groups.length > 0) {
       where.push(inGroups(groups));
@@ -332,16 +332,10 @@ const pricingModule = (
       where.push(`p.id IN (${marks(products)})`);
       params.push(...products);
     }
-    const rows = read.all<{ id: string; brand: string }>(
-      `SELECT v.id AS id, p.brand AS brand FROM product_product p
-        JOIN product_variant v ON v.product_id = p.id
-        WHERE ${where.join(" AND ")} ORDER BY p.name_sort, p.id`,
-      ...params
-    );
     const key = uniqueKey(brand);
-    return rows
-      .filter((row) => key === "" || uniqueKey(row.brand) === key)
-      .map((row) => world.headOf(row.id));
+    return world
+      .headsWhere(where.join(" AND "), params)
+      .filter((head) => key === "" || uniqueKey(head.brand) === key);
   };
   const setPrice = ({ variantId }: VariantHead, price: number): void => {
     product.variants.setSalePrice(variantId, price as Price4);
@@ -555,7 +549,11 @@ const pricingModule = (
           const { changed, ...answer } = bulk(filter, change, step);
           if (changed.length === 0)
             refuse("INVALID", "Seçime uyan, fiyatı olan ürün yok.");
-          for (const { after, head } of changed) setPrice(head, after);
+          // In the order the products were written: neighbours lie on the same pages of the file.
+          for (const { after, head } of changed.toSorted((a, b) =>
+            a.head.variantId < b.head.variantId ? -1 : 1
+          ))
+            setPrice(head, after);
           return answer;
         },
       }),

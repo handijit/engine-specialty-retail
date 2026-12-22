@@ -56,7 +56,7 @@ const CLAIM_SELECT = `t.id, t.version, t.created_at, t.updated_at, t.deleted_at,
   NULLIF(t.prescriber, '') AS prescriber, NULLIF(t.facility, '') AS facility,
   NULLIF(t.diagnosis_codes, '') AS diagnosis, NULLIF(t.auth_no, '') AS auth_no,
   NULLIF(t.group_code, '') AS "group", t.seq_no, t.period, t.patient_share, t.price_difference, t.exam_fee,
-  t.institution_share, t.status, NULLIF(t.note, '') AS note`;
+  t.institution_share, t.status, t.cart_id IS NOT NULL AS is_completed, NULLIF(t.note, '') AS note`;
 
 /** A period's claims, over `d`. */
 const OF_PERIOD = `c.institution_contact_id = d.institution_contact_id AND c.period = d.period

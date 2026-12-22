@@ -1,4 +1,5 @@
 import {
+  LOTS_IN_STOCK_SQL,
   REPORT_GROUPS,
   REPORTS,
   SETTING,
@@ -12,7 +13,6 @@ import {
 } from "@handijitcom/report/sqlite";
 
 import { IN } from "../kit";
-import { lotQuantity } from "../world";
 import type { RetailWorld } from "../world";
 
 const DAY = 86_400_000;
@@ -46,8 +46,8 @@ const dashboardModule = ({
   /** The batches in stock that expire by a day; those past it are a part of them. */
   const expiring = (until: string): number =>
     count(
-      `SELECT COUNT(*) AS n FROM stock_lot t WHERE t.deleted_at IS NULL AND t.expires_on <= ?
-        AND ${lotQuantity("t.id")} > 0`,
+      `SELECT COUNT(*) AS n FROM ${LOTS_IN_STOCK_SQL} q JOIN stock_lot t ON t.id = q.lot
+        WHERE t.deleted_at IS NULL AND t.expires_on <= ?`,
       until
     );
 
