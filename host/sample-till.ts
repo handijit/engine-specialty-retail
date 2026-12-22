@@ -345,32 +345,73 @@ export const tillSample = (
       starts_on: shift(today, -300),
       ends_on: shift(today, 9),
     });
-    const claim = (name: string, boxes: readonly string[]): string => {
+    const claim = (
+      name: string,
+      boxes: readonly string[],
+      day = today
+    ): string => {
       const { id } = save("claims.claim", {
         patient: person(name),
         institution: sgk.id,
-        claim_on: today,
+        claim_on: day,
         kind: "normal",
       });
       for (const text of boxes)
         call("claims.claim.addLine", { claim: id, text });
       return id;
     };
-    const given = claim("Elif Kara", [boxOf(0, 1), boxOf(1, 1)]);
-    const { claim: row } = call<{ claim: Row }>("claims.claim.detail", {
-      claim: given,
+    const complete = (
+      id: string,
+      authNo: string,
+      [patientShare, institutionShare, examFee]: readonly [
+        number,
+        number,
+        number,
+      ]
+    ): void => {
+      const { claim: row } = call<{ claim: Row }>("claims.claim.detail", {
+        claim: id,
+      });
+      call("claims.claim.complete", {
+        claim: id,
+        version: row.version,
+        requestId: requestId(),
+        approval: {
+          authNo,
+          patientShare: tl(patientShare),
+          institutionShare: tl(institutionShare),
+          examFee: tl(examFee),
+        },
+        payments: [{ method: "cash", amount: tl(patientShare + examFee) }],
+      });
+    };
+    complete(
+      claim("Elif Kara", [boxOf(0, 1), boxOf(1, 1)]),
+      "3JX72K9",
+      [51.26, 205.04, 20]
+    );
+    // Last month's prescription, its month closed and invoiced to the institution.
+    const lastMonth = shift(`${today.slice(0, 7)}-01`, -3);
+    complete(
+      claim("Mehmet Demir", [boxOf(1, 2)], lastMonth),
+      "3HT40M2",
+      [37.58, 150.32, 20]
+    );
+    const month = (): Row & { readonly period: string } =>
+      call<{ rows: readonly (Row & { readonly period: string })[] }>(
+        "claims.period:list",
+        { limit: 50 }
+      ).rows.find(({ period }) =>
+        period.includes(lastMonth.slice(0, 7))
+      ) as never;
+    call("claims.period.check", {
+      period: month().id,
+      version: month().version,
     });
-    call("claims.claim.complete", {
-      claim: given,
-      version: row.version,
-      requestId: requestId(),
-      approval: {
-        authNo: "3JX72K9",
-        patientShare: tl(51.26),
-        institutionShare: tl(205.04),
-        examFee: tl(20),
-      },
-      payments: [{ method: "cash", amount: tl(71.26) }],
+    call("claims.period.finalize", {
+      period: month().id,
+      version: month().version,
+      reference: "SNL-1120",
     });
     claim("Hasan Çelik", [boxOf(2, 1)]);
     if (has("cooler"))

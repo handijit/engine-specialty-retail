@@ -387,6 +387,11 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       name: "Dönem",
       open: steps(at("Dönem sonu"), row(/SGK/)),
     },
+    {
+      name: "Faturalanan dönem",
+      open: steps(at("Dönem sonu"), tab(/^Faturalandı/), row(/SGK/)),
+      dialogs: [more("Kesinti yaz"), dialog("Ödeme geldi")],
+    },
     { name: "Kurumlar", open: { menu: "Kurumlar" } },
     { name: "Kurum", open: steps(at("Kurumlar"), row(/SGK/)) },
     {
