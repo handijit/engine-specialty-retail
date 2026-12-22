@@ -29,7 +29,13 @@ import {
 import type { FC } from "react";
 import { useState } from "react";
 
-import { Badge, Fact, listFooter, SupplierPicker, useAsk } from "../kit";
+import {
+  Badge,
+  Fact,
+  listFooter,
+  SupplierPicker,
+  refusalDetails,
+} from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
@@ -188,7 +194,6 @@ const NewReceivingPage: FC<{
 }> = ({ order, supplier: given }) => {
   const navigation = useNavigation<Route>();
   const { call } = useEngine();
-  const ask = useAsk();
   const { isReading, readSheet } = useSheet();
   const [source, setSource] = useState<Source>(
     order === undefined ? "xml" : "manual"
@@ -233,7 +238,7 @@ const NewReceivingPage: FC<{
     setBusy(true);
     const own = order === undefined ? supplier : (from.data?.supplier ?? null);
     try {
-      const { refusal, value } = await ask<{ id: string }>(
+      const { id } = await call<{ id: string }>(
         "purchase.receiving.start",
         source === "xml"
           ? {
@@ -251,13 +256,11 @@ const NewReceivingPage: FC<{
               ...(order === undefined ? {} : { order }),
             }
       );
-      if (refusal === null)
-        navigation.replace({ view: "receiving", id: value.id });
-      else if (refusal.details?.reason === "supplierMissing")
-        setMissing({ name: refusal.details.name as string });
-      else setError(refusal.message);
+      navigation.replace({ view: "receiving", id });
     } catch (failure) {
-      setError(sayError(failure));
+      const { name, reason } = refusalDetails(failure);
+      if (reason === "supplierMissing") setMissing({ name: name as string });
+      else setError(sayError(failure));
     } finally {
       setBusy(false);
     }

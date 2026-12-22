@@ -1,134 +1,51 @@
-import { defineTable } from "@handijitcom/data";
-import type { ColumnSpec, TableDefinition } from "@handijitcom/data";
-import {
-  COMMON_COLUMNS_SQL,
-  SEARCH_COLUMN_SQL,
-} from "@handijitcom/data/sqlite";
-import { settingTable } from "@handijitcom/engine-kit/sqlite";
+import { column, defineSchema } from "@handijitcom/engine-kit/sqlite";
 
 /** The engine's catalog short name and its tables' prefix (engine document section 1). */
 const ENGINE = Object.freeze({ name: "retail", prefix: "retail_" });
 
-const SETTING = settingTable(ENGINE.prefix);
+const {
+  text,
+  required,
+  instant,
+  optionalInstant,
+  day,
+  optionalDay,
+  list,
+  object,
+  anyId,
+  key,
+  flag,
+  whole,
+  optionalWhole,
+  scaled,
+  optionalScaled,
+  amount,
+  quantity,
+  ref,
+  childOf,
+  optionalRef,
+  choice,
+  signed,
+  currency,
+} = column;
 
-/**
- * One column written once: its SQL (`$` stands for its name) and its declaration for the store.
- * The table's SQL and its `defineTable` declaration are both made from it, so they never differ.
- */
-type Column = { readonly sql: string; readonly spec: ColumnSpec };
-
-const text: Column = {
-  sql: "TEXT NOT NULL DEFAULT ''",
-  spec: { type: "text" },
-};
-const required: Column = {
-  sql: "TEXT NOT NULL CHECK ($ <> '')",
-  spec: { type: "text" },
-};
-const instant: Column = { sql: "TEXT NOT NULL", spec: { type: "instant" } };
-const optionalInstant: Column = {
-  sql: "TEXT",
-  spec: { type: "instant", nullable: true },
-};
-const day: Column = {
-  sql: "TEXT NOT NULL CHECK (length($) = 10)",
-  spec: { type: "date" },
-};
-const optionalDay: Column = {
-  sql: "TEXT CHECK (length($) = 10)",
-  spec: { type: "date", nullable: true },
-};
-const list: Column = {
-  sql: "TEXT NOT NULL DEFAULT '[]'",
-  spec: { type: "json" },
-};
-const object: Column = {
-  sql: "TEXT NOT NULL DEFAULT '{}'",
-  spec: { type: "json" },
-};
-const anyId: Column = { sql: "TEXT NOT NULL", spec: { type: "id" } };
-/** The folded key of a text column, unique among live rows (its index is in `unique`). */
-const key = (of: string): Column => ({
-  sql: "TEXT NOT NULL",
-  spec: { type: "text", businessKey: of },
-});
-const flag = (isOn = false): Column => ({
-  sql: `INTEGER NOT NULL DEFAULT ${isOn ? 1 : 0} CHECK ($ IN (0,1))`,
-  spec: { type: "boolean" },
-});
-const whole = (check = "$ >= 0", initial?: number): Column => ({
-  sql: `INTEGER NOT NULL${initial === undefined ? "" : ` DEFAULT ${initial}`} CHECK (${check})`,
-  spec: { type: "integer" },
-});
-const optionalWhole = (check = "$ >= 0"): Column => ({
-  sql: `INTEGER CHECK (${check})`,
-  spec: { type: "integer", nullable: true },
-});
-const scaled = (
-  scale: NonNullable<ColumnSpec["scale"]>,
-  check = "$ >= 0"
-): Column => ({
-  sql: `INTEGER NOT NULL DEFAULT 0 CHECK (${check})`,
-  spec: { type: "integer", scale },
-});
-const optionalScaled = (scale: NonNullable<ColumnSpec["scale"]>): Column => ({
-  sql: "INTEGER CHECK ($ >= 0)",
-  spec: { type: "integer", scale, nullable: true },
-});
-/** An amount that is something: a tip, a deposit. */
-const amount: Column = {
-  sql: "INTEGER NOT NULL CHECK ($ > 0)",
-  spec: { type: "integer", scale: "kurus" },
-};
-const quantity: Column = {
-  sql: "INTEGER NOT NULL CHECK ($ > 0)",
-  spec: { type: "integer", scale: "qty4" },
-};
-const ref = (table: string, cascade = ""): Column => ({
-  sql: `TEXT NOT NULL REFERENCES ${table} (id)${cascade}`,
-  spec: { type: "id", references: table },
-});
-const childOf = (table: string): Column => ref(table, " ON DELETE CASCADE");
-const optionalRef = (table: string): Column => ({
-  sql: `TEXT REFERENCES ${table} (id)`,
-  spec: { type: "id", references: table, nullable: true },
-});
-const choice = (values: readonly string[], initial?: string): Column => ({
-  sql: `TEXT NOT NULL${initial === undefined ? "" : ` DEFAULT '${initial}'`} CHECK ($ IN (${values.map((value) => `'${value}'`).join(",")}))`,
-  spec: { type: "text" },
-});
-/** A number that may be below zero: a correction, a temperature. */
-const signed = (scale?: NonNullable<ColumnSpec["scale"]>): Column => ({
-  sql: "INTEGER NOT NULL",
-  spec: { type: "integer", ...(scale === undefined ? {} : { scale }) },
-});
-const currency: Column = {
-  sql: "TEXT NOT NULL DEFAULT 'TRY' CHECK (length($) BETWEEN 3 AND 8)",
-  spec: { type: "text" },
-};
 /** `HH:MM`, the company's clock. */
-const timeOfDay: Column = {
+const timeOfDay = {
   sql: "TEXT CHECK (length($) = 5)",
   spec: { type: "text", nullable: true },
-};
+} as const;
 /** `YYYY-MM`. */
-const optionalPeriod: Column = {
+const optionalPeriod = {
   sql: "TEXT CHECK (length($) = 7)",
   spec: { type: "text", nullable: true },
-};
+} as const;
 
-type Table = {
-  readonly class?: "main" | "ledger";
-  readonly columns: Readonly<Record<string, Column>>;
-  readonly search?: readonly string[];
-  /** Unique among live rows. */
-  readonly unique?: readonly (readonly string[])[];
-  readonly index?: readonly (readonly string[])[];
-  readonly checks?: readonly string[];
-};
-
-/** Section 3.1's tables in its order, by the module that writes them. */
-const TABLES = {
+/**
+ * Section 3.1's tables in its order, by the module that writes them, as one migration step. Until
+ * the engine is published this step may change; once a program has shipped, every change is a new
+ * step.
+ */
+const SCHEMA = defineSchema(ENGINE.prefix, {
   // catalog
   quick_key: {
     columns: {
@@ -603,72 +520,18 @@ const TABLES = {
     },
     index: [["cooler", "measured_at"]],
   },
-} as const satisfies Readonly<Record<string, Table>>;
-
-/** A table's `CREATE TABLE` with its indexes. */
-const sqlOf = (short: string, table: Table): string => {
-  const name = `${ENGINE.prefix}${short}`;
-  const lines = [
-    COMMON_COLUMNS_SQL,
-    ...Object.entries(table.columns).map(
-      ([column, { sql }]) => `${column} ${sql.replaceAll("$", column)}`
-    ),
-    ...(table.search === undefined ? [] : [SEARCH_COLUMN_SQL]),
-    ...(table.checks ?? []).map((check) => `CHECK (${check})`),
-  ];
-  // `_u1`, `_u2` for the unique ones, `_i1` for the rest: a name of its columns gets too long.
-  // A unique one may hold an expression (`IFNULL(lot_id, '')`): SQLite takes two NULLs as unlike.
-  const index = (kind: "i" | "u", columns: readonly string[], at: number) =>
-    `CREATE ${kind === "u" ? "UNIQUE " : ""}INDEX ${name}_${kind}${at + 1}_idx ON ${name} (${columns.join(", ")})${kind === "u" ? " WHERE deleted_at IS NULL" : ""}`;
-  return [
-    `CREATE TABLE ${name} (\n  ${lines.join(",\n  ")}\n)`,
-    ...(table.unique ?? []).map((columns, at) => index("u", columns, at)),
-    ...(table.index ?? []).map((columns, at) => index("i", columns, at)),
-  ]
-    .map((statement) => `${statement};`)
-    .join("\n");
-};
-
-const declared = (short: string, table: Table): TableDefinition =>
-  defineTable({
-    name: `${ENGINE.prefix}${short}`,
-    prefix: ENGINE.prefix,
-    class: table.class ?? "main",
-    columns: Object.fromEntries(
-      Object.entries(table.columns).map(([column, { spec }]) => [column, spec])
-    ),
-    ...(table.search === undefined ? {} : { search: table.search }),
-  });
-
-/**
- * The engine's tables (engine document section 3.1) as one migration step. Until the engine is
- * published this step may change; once a program has shipped, every change is a new step.
- */
-const RETAIL_SCHEMA_V1_SQL = [
-  SETTING.step,
-  ...Object.entries(TABLES).map(([short, table]) => sqlOf(short, table)),
-].join("\n\n");
+});
 
 /** The declarations of the tables by their short name, for the store. */
-const RETAIL_TABLE = Object.freeze({
-  setting: SETTING.table,
-  ...Object.fromEntries(
-    Object.entries(TABLES).map(([short, table]) => [
-      short,
-      declared(short, table),
-    ])
-  ),
-}) as Readonly<Record<RetailTableName, TableDefinition>>;
+const RETAIL_TABLE = SCHEMA.table;
 
 /** A table of the engine by its name without the prefix. */
-type RetailTableName = "setting" | keyof typeof TABLES;
+type RetailTableName = keyof typeof RETAIL_TABLE;
 
+const RETAIL_SCHEMA_V1_SQL = SCHEMA.sql;
 /** The declarations of the tables, for the undo stack, the sample and the backup. */
-const RETAIL_TABLES: readonly TableDefinition[] = Object.freeze(
-  Object.values(RETAIL_TABLE)
-);
-
-const SETTING_TABLE = SETTING.table;
+const RETAIL_TABLES = SCHEMA.tables;
+const SETTING_TABLE = RETAIL_TABLE.setting;
 
 export type { RetailTableName };
 export {

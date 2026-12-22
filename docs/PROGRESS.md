@@ -40,7 +40,6 @@ operations, outputs, reports, screens. Every table of section 3.1 is in the firs
 
 ## Pitfalls
 
-- A refusal's `details` do not reach the page through app-kit's `call`: `useAsk` (`lib/react/kit.tsx`).
 - The scanner's settings live in `ScannerProvider`, above the screens: a screen that loads them
   itself restarts listening in the middle of a scan.
 - In an end-to-end test a code is read with `scan` (`host/tests/drive.ts`), not Playwright's

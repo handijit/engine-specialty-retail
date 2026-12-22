@@ -123,6 +123,30 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
         code: barcodeOf(turn * 7 + 1),
       })
     );
+    // Rows of a supplier's price list: a tenth of them with a code of their own.
+    time(
+      "import of 1.000 products",
+      5_000,
+      () =>
+        shop.answer("catalog.product:import-commit", {
+          fileName: "liste.xlsx",
+          rows: Array.from({ length: 1_000 }, (_, row) => [
+            `Yeni ürün ${String(row)}`,
+            `Grup ${String(row % groups.length)}`,
+            "24",
+            "42,50",
+            row % 10 === 0 ? `T${String(row)}` : "",
+          ]),
+          mapping: {
+            name: 0,
+            group: 1,
+            opening_stock: 2,
+            sale_price: 3,
+            code: 4,
+          },
+        }),
+      1
+    );
     time("Bugün", 1_000, () => shop.call("dashboard.today"));
     time("expiry list", 1_000, () => shop.call("expiry.list", {}));
     time("order suggestion", 1_000, () => shop.call("replenish.suggest", {}));

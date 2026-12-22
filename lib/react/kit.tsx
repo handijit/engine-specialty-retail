@@ -1,5 +1,4 @@
-import { isProgramRefusal } from "@handijitcom/app-kit";
-import type { ProgramRefusal } from "@handijitcom/app-kit";
+import { ProgramRefusalError } from "@handijitcom/app-kit";
 import {
   useEngine,
   useLoad,
@@ -68,23 +67,13 @@ const Badge = ({
   return <StatusBadge tone={tone}>{label}</StatusBadge>;
 };
 
-type Asked<T> =
-  | { readonly value: T; readonly refusal: null }
-  | { readonly value: null; readonly refusal: ProgramRefusal };
-
-/** Asks the engine and keeps a refusal whole: what the page does next depends on its facts. */
-const useAsk = (): (<T>(
-  channel: string,
-  input?: unknown
-) => Promise<Asked<T>>) => {
-  const { client } = useEngine();
-  return async <T,>(channel: string, input?: unknown): Promise<Asked<T>> => {
-    const answer: unknown = await client.call<T>(channel, input);
-    return isProgramRefusal(answer)
-      ? { value: null, refusal: answer }
-      : { value: answer as T, refusal: null };
-  };
-};
+/** The facts a refusal carries beside its sentence; none for any other error. */
+const refusalDetails = (
+  error: unknown
+): Readonly<Partial<Record<string, string>>> =>
+  error instanceof ProgramRefusalError
+    ? (error.details as Readonly<Partial<Record<string, string>>>)
+    : {};
 
 type RunOptions = {
   /** What is said when it is done ("Fiyatlar değişti."). */
@@ -411,9 +400,9 @@ export {
   quantity,
   QuantityField,
   RecordPicker,
+  refusalDetails,
   statusOf,
   SUPPLIERS,
   SupplierPicker,
-  useAsk,
   useRun,
 };

@@ -50,8 +50,8 @@ import {
   ProductPicker,
   quantity,
   QuantityField,
+  refusalDetails,
   statusOf,
-  useAsk,
   useRun,
 } from "../kit";
 import type { Page } from "../kit";
@@ -631,7 +631,6 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
   const { call, print } = useEngine();
-  const ask = useAsk();
   const printLabels = usePrintLabels();
   const { isBusy, run } = useRun();
   const [tab, setTab] = useState<string | null>(null);
@@ -675,25 +674,20 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
     receiving.status === "scanning" || receiving.status === "checked";
   const isByHand = receiving.source === "manual";
   const read = async (code: string): Promise<string> => {
-    const { refusal, value } = await ask<Said>("purchase.receiving.scan", {
-      id,
-      code,
-    });
-    if (refusal === null) {
+    try {
+      const value = await call<Said>("purchase.receiving.scan", { id, code });
       load.reload();
       return `${value.name}: ${quantity(value.total, value.unit)}`;
+    } catch (error) {
+      const { product, reason } = refusalDetails(error);
+      if (reason === "unknownCode") setDialog({ kind: "quick", code });
+      if (
+        (reason === "lotMissing" || reason === "expiryMissing") &&
+        product !== undefined
+      )
+        setDialog({ kind: "lot", code, product });
+      throw error;
     }
-    const { product, reason } = (refusal.details ?? {}) as {
-      reason?: string;
-      product?: string;
-    };
-    if (reason === "unknownCode") setDialog({ kind: "quick", code });
-    if (
-      (reason === "lotMissing" || reason === "expiryMissing") &&
-      product !== undefined
-    )
-      setDialog({ kind: "lot", code, product });
-    throw new Error(refusal.message);
   };
   const takeBack = async (scan: string): Promise<void> => {
     await run(
