@@ -1,0 +1,242 @@
+{
+  "name": "@handijitcom/engine-specialty-retail",
+  "version": "0.1.0",
+  "description": "The Özel perakende engine of Han Dijit desktop programs: its modules on @handijitcom/engine-kit, the retail_ schema and the migration chain of the domain packages, records, operations and screens.",
+  "author": "Ahmet ilhan <ahmetilhan.dev@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/handijit/engine-specialty-retail.git"
+  },
+  "homepage": "https://github.com/handijit/engine-specialty-retail#readme",
+  "bugs": {
+    "url": "https://github.com/handijit/engine-specialty-retail/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./build/index.cjs",
+  "module": "./build/index.mjs",
+  "types": "./build/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./build/index.d.mts",
+        "default": "./build/index.mjs"
+      },
+      "require": {
+        "types": "./build/index.d.ts",
+        "default": "./build/index.cjs"
+      },
+      "default": "./build/index.mjs"
+    },
+    "./sqlite": {
+      "import": {
+        "types": "./build/sqlite.d.mts",
+        "default": "./build/sqlite.mjs"
+      },
+      "require": {
+        "types": "./build/sqlite.d.ts",
+        "default": "./build/sqlite.cjs"
+      },
+      "default": "./build/sqlite.mjs"
+    },
+    "./react": {
+      "import": {
+        "types": "./build/react.d.mts",
+        "default": "./build/react.mjs"
+      },
+      "require": {
+        "types": "./build/react.d.ts",
+        "default": "./build/react.cjs"
+      },
+      "default": "./build/react.mjs"
+    },
+    "./testing": {
+      "import": {
+        "types": "./build/testing.d.mts",
+        "default": "./build/testing.mjs"
+      },
+      "require": {
+        "types": "./build/testing.d.ts",
+        "default": "./build/testing.cjs"
+      },
+      "default": "./build/testing.mjs"
+    },
+    "./main": {
+      "import": {
+        "types": "./build/main.d.mts",
+        "default": "./build/main.mjs"
+      },
+      "require": {
+        "types": "./build/main.d.ts",
+        "default": "./build/main.cjs"
+      },
+      "default": "./build/main.mjs"
+    },
+    "./preload": {
+      "import": {
+        "types": "./build/preload.d.mts",
+        "default": "./build/preload.mjs"
+      },
+      "require": {
+        "types": "./build/preload.d.ts",
+        "default": "./build/preload.cjs"
+      },
+      "default": "./build/preload.mjs"
+    },
+    "./styles.css": "./build/styles.css",
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "sqlite": [
+        "./build/sqlite.d.ts"
+      ],
+      "react": [
+        "./build/react.d.ts"
+      ],
+      "testing": [
+        "./build/testing.d.ts"
+      ],
+      "main": [
+        "./build/main.d.ts"
+      ],
+      "preload": [
+        "./build/preload.d.ts"
+      ]
+    }
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "files": [
+    "build",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "prettier": "@handijitcom/config/prettier",
+  "scripts": {
+    "dev": "electron-vite dev host -- --use-mock-keychain",
+    "build": "sh ./scripts/prod-build.sh",
+    "lint": "eslint . --max-warnings 0 && prettier --check .",
+    "format": "prettier --write .",
+    "architecture": "depcruise lib --config .dependency-cruiser.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p host/tsconfig.json",
+    "test": "vitest run --coverage",
+    "test:host": "electron-vite build host && playwright test --config host/playwright.config.ts",
+    "dist:dir": "electron-vite build host && electron-builder --projectDir host --config electron-builder.config.mjs --dir --publish never",
+    "size": "node ./scripts/report-size.mjs",
+    "verify:build": "node ./scripts/verify-build.mjs",
+    "lint:package": "publint && attw --pack . --exclude-entrypoints styles.css",
+    "test:smoke": "sh ./scripts/smoke-test.sh",
+    "verify": "npm run lint && npm run architecture && npm run typecheck && npm run test && npm run build && npm run verify:build && npm run size && npm run lint:package && npm run test:smoke",
+    "prepublishOnly": "npm run verify"
+  },
+  "keywords": [
+    "engine",
+    "retail",
+    "sqlite",
+    "node-sqlite",
+    "electron",
+    "turkish",
+    "handijit"
+  ],
+  "peerDependencies": {
+    "@handijitcom/api-client": "^1.2.0",
+    "@handijitcom/app-kit": "^7.4.0",
+    "@handijitcom/data": "^2.7.0",
+    "@handijitcom/date": "^1.3.0",
+    "@handijitcom/doc-template": "^1.6.0",
+    "@handijitcom/document-theme": "^1.6.1",
+    "@handijitcom/electron": "^2.2.0",
+    "@handijitcom/engine-kit": "^2.3.0",
+    "@handijitcom/license": "^1.0.0",
+    "@handijitcom/print": "^1.4.0",
+    "@handijitcom/program-identity": "^2.0.3",
+    "@handijitcom/report": "^1.5.0",
+    "@handijitcom/tr": "^1.3.0",
+    "@handijitcom/ui": "^4.18.2",
+    "electron": ">=43.0.0 <46.0.0",
+    "react": "^19.0.0",
+    "react-bootstrap-icons": ">=1.11.0",
+    "zod": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@handijitcom/api-client": {
+      "optional": true
+    },
+    "@handijitcom/electron": {
+      "optional": true
+    },
+    "@handijitcom/license": {
+      "optional": true
+    },
+    "@handijitcom/program-identity": {
+      "optional": true
+    },
+    "@handijitcom/ui": {
+      "optional": true
+    },
+    "electron": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-bootstrap-icons": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@handijitcom/api-client": "^1.2.0",
+    "@handijitcom/app-kit": "^7.4.0",
+    "@handijitcom/config": "^1.5.0",
+    "@handijitcom/data": "^2.7.0",
+    "@handijitcom/date": "^1.3.0",
+    "@handijitcom/doc-template": "^1.6.0",
+    "@handijitcom/document-theme": "^1.6.1",
+    "@handijitcom/electron": "^2.2.0",
+    "@handijitcom/engine-kit": "^2.3.0",
+    "@handijitcom/license": "^1.0.0",
+    "@handijitcom/print": "^1.4.0",
+    "@handijitcom/program-identity": "^2.0.3",
+    "@handijitcom/qa": "^3.9.5",
+    "@handijitcom/report": "^1.5.0",
+    "@handijitcom/tr": "^1.3.0",
+    "@handijitcom/ui": "^4.18.2",
+    "@playwright/test": "^1.62.1",
+    "@rollup/plugin-typescript": "^12.4.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "dependency-cruiser": "^18.9.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
+    "electron-vite": "^6.0.0",
+    "eslint": "^10.17.0",
+    "jsdom": "^31.2.0",
+    "prettier": "^3.10.2",
+    "publint": "^0.3.25",
+    "react": "^19.3.1",
+    "react-bootstrap-icons": "^1.11.6",
+    "react-dom": "^19.3.1",
+    "rollup": "^4.70.2",
+    "rollup-plugin-dts": "^6.5.1",
+    "tslib": "^2.9.1",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
+}

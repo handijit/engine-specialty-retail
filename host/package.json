@@ -1,0 +1,11 @@
+{
+  "name": "engine-specialty-retail-host",
+  "productName": "Han Dijit Retail Host",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The engine's host program: every module on, a local licence. Not part of the npm package.",
+  "author": "Han Dijit",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./out/main/index.js"
+}

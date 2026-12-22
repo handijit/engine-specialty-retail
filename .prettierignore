@@ -1,0 +1,7 @@
+build/
+coverage/
+package-lock.json
+host/out/
+host/dist/
+host/test-results/
+host/qa-report/

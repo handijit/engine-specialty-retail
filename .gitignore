@@ -1,0 +1,16 @@
+node_modules/
+build/
+coverage/
+*.tgz
+*.log
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/settings.json
+.env
+.env.*
+!.env.example
+host/out/
+host/dist/
+host/test-results/
+host/qa-report/
