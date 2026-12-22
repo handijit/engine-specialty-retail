@@ -1,8 +1,4 @@
-import {
-  ALL_RECORDS,
-  isExported,
-  isImported,
-} from "@handijitcom/engine-specialty-retail";
+import { isExported, isImported } from "@handijitcom/engine-specialty-retail";
 import { transferOps } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 
@@ -16,13 +12,8 @@ const transferModule = ({
   program,
 }: RetailWorld): OperationTable =>
   transferOps(operations, {
-    exports: ALL_RECORDS.filter(isExported),
-    // A file is asked only for what the program keeps of a person and of a product.
-    imports: ALL_RECORDS.filter(isImported).map(
-      (record) =>
-        [program.contact, program.product].find(({ id }) => id === record.id) ??
-        record
-    ),
+    exports: program.records.filter(isExported),
+    imports: program.records.filter(isImported),
     ops,
     journal: context.journal,
     term: program.term,

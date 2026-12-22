@@ -10,7 +10,6 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
 import type { GuidedTour, SearchHit } from "@handijitcom/app-kit/react";
-import { ALL_RECORDS } from "@handijitcom/engine-specialty-retail";
 import type {
   MenuItemId,
   RetailProgramDefinition,
@@ -322,7 +321,7 @@ const RetailProgram: FC<RetailProgramProps> = ({
         <EngineProvider
           profile={program}
           terms={program.lookup}
-          records={ALL_RECORDS}
+          records={program.records}
         >
           <ProgramContext.Provider value={program}>
             <DevicesProvider bridge={bridge}>

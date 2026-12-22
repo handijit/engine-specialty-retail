@@ -8,6 +8,7 @@ import type {
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
 import { PAYMENT_TYPES } from "./payments";
 import type { PaymentId } from "./payments";
+import { ALL_RECORDS } from "./records";
 import { PRODUCT_FLAGS, productRecord } from "./records/catalog";
 import { CONTACT_KINDS, contactRecord, CURRENCIES } from "./records/party";
 import type { ContactProfile } from "./records/party";
@@ -71,6 +72,8 @@ type RetailProgramDefinition = Readonly<Required<RetailProgramSpec>> & {
   readonly contact: RecordDefinition;
   /** The product's record with this program's fields. */
   readonly product: RecordDefinition;
+  /** Every record of the engine, these two as the program has them: its windows and its files. */
+  readonly records: readonly RecordDefinition[];
   /** A word of the program; the key itself when it has none. */
   readonly term: (key: string) => string;
   /** The same for the screens: undefined when the program has none. */
@@ -103,6 +106,8 @@ const defineRetailProgram = ({
     }
   );
   const term = ENGINE_TERMS.of(terms);
+  const contact = contactRecord({ contactKinds, currencies });
+  const product = productRecord({ currencies, flags, isLoose });
   return Object.freeze({
     id,
     name,
@@ -114,8 +119,12 @@ const defineRetailProgram = ({
     payments,
     flags,
     isLoose,
-    contact: contactRecord({ contactKinds, currencies }),
-    product: productRecord({ currencies, flags, isLoose }),
+    contact,
+    product,
+    records: ALL_RECORDS.map(
+      (record) =>
+        [contact, product].find(({ id }) => id === record.id) ?? record
+    ),
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),
     term,

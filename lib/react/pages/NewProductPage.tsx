@@ -16,7 +16,7 @@ import type { FC } from "react";
 import { useMemo, useState } from "react";
 
 import type { Page } from "../kit";
-import { useProgram, useSector } from "../program-context";
+import { useProgram } from "../program-context";
 import type { Route } from "../routes";
 
 /** What a new card asks; the rest is written on its page when it is needed. */
@@ -38,32 +38,25 @@ const NEW_FIELDS = [
   "shelf",
 ] as const satisfies readonly (keyof typeof PRODUCT.fields)[];
 
-const GOLD_FIELDS = ["gold", "carat", "fineness", "price_key"] as const;
-
 /** Yeni ürün: a card whose barcode may have come from the scanner. */
 const NewProductPage: FC<{ readonly barcode?: string }> = ({ barcode }) => {
   const navigation = useNavigation<Route>();
   const isOnScreen = useOnScreen();
   const { call, client, term, terms } = useEngine();
-  const { hasGold } = useSector();
-  const { flags, menu } = useProgram();
+  const { flags, menu, product } = useProgram();
   const [round, setRound] = useState(0);
   const parts = useMemo(() => {
     const definition = {
       ...PRODUCT,
       fields: Object.fromEntries(
-        [
-          ...NEW_FIELDS.filter(
-            (key) =>
-              hasGold || !(GOLD_FIELDS as readonly string[]).includes(key)
-          ),
-          ...flags,
-        ].map((key) => [
-          key,
-          key === "barcode" && round === 0 && barcode !== undefined
-            ? { ...PRODUCT.fields.barcode, default: barcode }
-            : PRODUCT.fields[key],
-        ])
+        [...NEW_FIELDS.filter((key) => key in product.fields), ...flags].map(
+          (key) => [
+            key,
+            key === "barcode" && round === 0 && barcode !== undefined
+              ? { ...PRODUCT.fields.barcode, default: barcode }
+              : PRODUCT.fields[key],
+          ]
+        )
       ),
     } as unknown as AnyRecordDefinition;
     return {
@@ -78,7 +71,7 @@ const NewProductPage: FC<{ readonly barcode?: string }> = ({ barcode }) => {
           })
         ).rows.map(({ id, name }) => ({ value: id, label: name })),
     };
-  }, [barcode, call, client, flags, hasGold, round, terms]);
+  }, [barcode, call, client, flags, product, round, terms]);
   const hasPage = menu.includes("products");
   return (
     <RecordPage
