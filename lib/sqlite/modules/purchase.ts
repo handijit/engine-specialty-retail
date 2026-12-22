@@ -1,0 +1,1097 @@
+import { RECEIVING } from "@handijitcom/engine-specialty-retail";
+import { readReceivedInvoice } from "@handijitcom/domain-commercial-document";
+import type {
+  CommercialDocument,
+  DocumentLine,
+  LineInput,
+} from "@handijitcom/domain-commercial-document";
+import type {
+  AccountId,
+  ProductUnitId,
+  VariantId,
+} from "@handijitcom/domain-product";
+import type { Price4, Qty4 } from "@handijitcom/decimal";
+import { mulDiv } from "@handijitcom/decimal";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  allOf,
+  inClause,
+  operation,
+  operationTable,
+  readPage,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import { IN, refuse } from "../kit";
+import type { Labels } from "../labels";
+import { netCost } from "../prices";
+import { DOCUMENT_SOURCE, withoutVat, withVat } from "../purchase";
+import type { AskedLine, Purchases } from "../purchase";
+import type { Scan } from "../scan";
+import { sheetLines } from "../sheet-lines";
+import { hit } from "../world";
+import type { RetailWorld, StoredRow, VariantHead } from "../world";
+
+const ONE = 10_000;
+const KURUS = 100;
+
+type ReceivingRow = StoredRow & {
+  readonly document_id: string;
+  readonly source: "file" | "manual";
+  readonly status: "scanning" | "checked" | "posted" | "cancelled";
+  readonly posted_at: string | null;
+};
+type Read = {
+  readonly variant: string;
+  readonly lot: string;
+  readonly expires: string | null;
+  readonly serial: string;
+  readonly gtin: string;
+  readonly quantity: number;
+};
+
+const cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const invoiceNo = z.string().trim().max(40).default("");
+const startInput = z.discriminatedUnion("source", [
+  z.object({
+    source: z.literal("xml"),
+    xml: z.string().min(1).max(20_000_000),
+    supplier: IN.id.optional(),
+    /** Opens the supplier the invoice names when the file has none. */
+    createSupplier: z.boolean().default(false),
+  }),
+  z.object({
+    source: z.literal("sheet"),
+    sheet: z.array(z.array(cell).max(200)).max(20_000),
+    supplier: IN.id,
+    number: invoiceNo,
+    date: IN.day.optional(),
+  }),
+  z.object({
+    source: z.literal("manual"),
+    supplier: IN.id,
+    number: invoiceNo,
+    date: IN.day.optional(),
+    /** The order the goods come for: its lines are the document's. */
+    order: IN.id.optional(),
+  }),
+]);
+
+/** `purchase`: goods received against an invoice or by hand, and sent back. */
+const purchaseModule = (
+  world: RetailWorld,
+  {
+    labels,
+    purchases,
+    scan,
+  }: {
+    readonly labels: Labels;
+    readonly purchases: Purchases;
+    readonly scan: Scan;
+  }
+): OperationTable => {
+  const {
+    clock,
+    contacts,
+    data,
+    documents,
+    operations,
+    product,
+    read,
+    record,
+    registry,
+    stock,
+  } = world;
+  const receivings = world.store<ReceivingRow>("receiving");
+  const scans = world.store("receiving_scan");
+
+  // --- Kayıt ------------------------------------------------------------------------------
+  const FROM = `retail_receiving r JOIN commercialdocument_document d ON d.id = r.document_id
+    JOIN party_account a ON a.id = d.account_id JOIN party_contact c ON c.id = a.contact_id`;
+  const SELECT = `r.id, r.version, r.created_at, r.updated_at, r.deleted_at, r.source, r.status, r.posted_at,
+    COALESCE(d.external_ref, d.number) AS number, d.date AS date, c.name AS supplier_name,
+    c.id AS supplier, d.payable_amount AS payable, d.id AS document`;
+  const service: RecordService = {
+    list: ({ filters, limit, offset, search, sort }) =>
+      readPage(data.db, {
+        select: SELECT,
+        from: FROM,
+        where: allOf([
+          { sql: "r.deleted_at IS NULL", params: [] },
+          ...(search === ""
+            ? []
+            : [
+                {
+                  sql: `(instr(c.search, ?) > 0 OR instr(LOWER(COALESCE(d.external_ref, d.number, '')), ?) > 0)`,
+                  params: [search, search.toLowerCase()],
+                },
+              ]),
+          inClause("r.status", filters.status),
+        ]),
+        orderBy: `d.date ${sort.direction === "asc" ? "ASC" : "DESC"}, r.id DESC`,
+        offset,
+        limit,
+      }),
+    get: (id) =>
+      read.one(
+        `SELECT ${SELECT} FROM ${FROM} WHERE r.id = ? AND r.deleted_at IS NULL`,
+        id
+      ) ?? null,
+    save: () => refuse("INVALID", "Mal kabul, Mal kabul başlat ile açılır."),
+    remove: () => refuse("WRONG_STATUS", "Mal kabul silinmez; iptal edilir."),
+  };
+
+  // --- Ortak ------------------------------------------------------------------------------
+  const documentOf = (row: ReceivingRow): CommercialDocument =>
+    documents.get(row.document_id) as CommercialDocument;
+  const opened = (id: string): ReceivingRow => {
+    const row = receivings.require(id);
+    if (row.status !== "scanning" && row.status !== "checked")
+      refuse("WRONG_STATUS", "Bu mal kabul kapanmış.");
+    return row;
+  };
+  const headOfLine = (line: DocumentLine): VariantHead | null =>
+    line.item === null ? null : world.headOf(line.item.id);
+  const readsOf = (receiving: string): Read[] =>
+    read.all<Read>(
+      `SELECT variant_id AS variant, lot_no AS lot, expires_on AS expires, serial_no AS serial,
+          MAX(gtin) AS gtin, SUM(qty) AS quantity FROM retail_receiving_scan WHERE receiving_id = ?
+        GROUP BY variant_id, lot_no, expires_on, serial_no HAVING SUM(qty) > 0
+        ORDER BY MIN(scanned_at)`,
+      receiving
+    );
+  const receivedOf = (receiving: string): Map<string, number> => {
+    const found = new Map<string, number>();
+    for (const { quantity, variant } of readsOf(receiving))
+      found.set(variant, (found.get(variant) ?? 0) + quantity);
+    return found;
+  };
+  const expectedOf = (line: DocumentLine): number =>
+    mulDiv(line.quantity, purchases.factorOf(line), ONE);
+  /** The price a product was last bought for, without VAT: its supplier's term, else its card. */
+  const lastPrice = (head: VariantHead): number =>
+    withoutVat(head.purchasePrice ?? 0, head.vatRate);
+
+  /** Keeps the document's lines, with one changed, added or left out. */
+  const writeLines = (
+    row: ReceivingRow,
+    change: (lines: readonly LineInput[]) => readonly LineInput[]
+  ): void => {
+    const document = documentOf(row);
+    documents.updateDraft(document.id, document.version, {
+      lines: change(document.lines as readonly LineInput[]),
+    });
+  };
+
+  // --- Karşılaştırma ----------------------------------------------------------------------
+  const compare = (row: ReceivingRow) => {
+    const document = documentOf(row);
+    const received = receivedOf(row.id);
+    const left = new Map(received);
+    const heads = new Map<string, VariantHead | null>(
+      document.lines.map((line) => [line.id, headOfLine(line)])
+    );
+    // A product on several lines fills them in their order; what is over stays on the last.
+    const last = new Map<string, string>();
+    for (const line of document.lines) {
+      const head = heads.get(line.id);
+      if (head) last.set(head.variantId, line.id);
+    }
+    const lines = document.lines.map((line) => {
+      const head = heads.get(line.id) ?? null;
+      const origin = purchases.originOf(line);
+      const expected = expectedOf(line);
+      const there = head === null ? 0 : (left.get(head.variantId) ?? 0);
+      const got =
+        head !== null && last.get(head.variantId) === line.id
+          ? there
+          : Math.min(there, expected);
+      if (head !== null) left.set(head.variantId, there - got);
+      return {
+        line: line.id,
+        product: head?.productId ?? null,
+        code: head?.code ?? null,
+        name: head?.name ?? line.description,
+        unit: head?.unit ?? null,
+        tracking: head?.tracking ?? null,
+        needsExpiry: head !== null && head.expiryKind !== "none",
+        supplierName: origin?.name ?? null,
+        supplierCode: origin?.sellerCode ?? origin?.gtin ?? null,
+        factor: purchases.factorOf(line),
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        discountRate: line.discountRates[0] ?? 0,
+        vatRate: line.vatRate,
+        amount: line.baseAmount,
+        expected,
+        received: got,
+        difference: got - expected,
+        state:
+          head === null
+            ? "unmapped"
+            : got === expected
+              ? "ok"
+              : got < expected
+                ? "missing"
+                : "surplus",
+      };
+    });
+    const extras = [...received.entries()].flatMap(([variant, quantity]) => {
+      if (last.has(variant)) return [];
+      const head = world.headOf(variant);
+      return [
+        {
+          product: head.productId,
+          code: head.code,
+          name: head.name,
+          unit: head.unit,
+          received: quantity,
+          unitPrice: lastPrice(head),
+          vatRate: head.vatRate,
+        },
+      ];
+    });
+    return {
+      lines,
+      extras,
+      totals: {
+        subtotal: document.totals.subtotal,
+        vat: document.totals.vatTotal,
+        payable: document.totals.payable,
+      },
+      unmapped: lines.filter(({ state }) => state === "unmapped").length,
+      differences:
+        lines.filter(({ state }) => state === "missing" || state === "surplus")
+          .length + extras.length,
+    };
+  };
+
+  // --- Açma -------------------------------------------------------------------------------
+  const matched = (
+    supplier: string,
+    codes: { readonly name: string; readonly sellerCode: string | null },
+    gtins: readonly (string | null)[]
+  ): { readonly head: VariantHead; readonly factor: number } | null => {
+    for (const gtin of gtins) {
+      if (gtin === null || gtin === "") continue;
+      const found = product.barcodes.lookup(gtin);
+      if (found.found)
+        return { head: world.headOf(found.variantId), factor: found.factor };
+    }
+    const account = world.accountOf(supplier) as AccountId;
+    for (const [kind, code] of [
+      ["seller-code", codes.sellerCode],
+      ["name", codes.name],
+    ] as const) {
+      if (code === null || code === "") continue;
+      const kept = product.supplierItems.match(account, kind, code);
+      if (kept !== null)
+        return {
+          head: world.headOf(kept.variantId),
+          factor: factorOfUnit(kept.variantId, kept.productUnitId),
+        };
+    }
+    return null;
+  };
+  const factorOfUnit = (variant: string, unit: string | null): number =>
+    unit === null
+      ? ONE
+      : (read.one<{ factor: number }>(
+          `SELECT u.factor AS factor FROM product_product_unit u JOIN product_variant v
+            ON v.product_id = u.product_id WHERE u.id = ? AND v.id = ?`,
+          unit,
+          variant
+        )?.factor ?? ONE);
+
+  const refuseTwice = (account: string, number: string): void => {
+    if (number === "") return;
+    const twin = read.one<{ id: string }>(
+      `SELECT r.id AS id FROM ${FROM} WHERE d.account_id = ? AND d.external_ref = ?
+        AND r.status <> 'cancelled' AND r.deleted_at IS NULL`,
+      account,
+      number
+    );
+    if (twin !== undefined)
+      refuse("CONFLICT", `${number} numaralı belge daha önce girilmiş.`, {
+        field: "number",
+        details: { receiving: twin.id },
+      });
+  };
+  const openWith = (
+    source: ReceivingRow["source"],
+    documentId: string
+  ): Record<string, unknown> => {
+    const { id } = receivings.insert({ document_id: documentId, source });
+    return service.get(id) as Record<string, unknown>;
+  };
+  const draftOf = (
+    supplier: string,
+    number: string,
+    date: string,
+    lines: readonly AskedLine[]
+  ): string => {
+    const account = world.accountOf(supplier);
+    refuseTwice(account, number);
+    return documents.createDraft({
+      type: "purchase_invoice",
+      date,
+      accountId: account,
+      externalRef: number === "" ? null : number,
+      lines: lines.map(purchases.lineInput),
+    }).id;
+  };
+
+  const startXml = ({
+    createSupplier,
+    supplier: chosen,
+    xml,
+  }: Extract<z.output<typeof startInput>, { source: "xml" }>) => {
+    let invoice: ReturnType<typeof readReceivedInvoice>;
+    try {
+      invoice = readReceivedInvoice(xml);
+    } catch (error) {
+      return refuse(
+        "INVALID",
+        error instanceof Error && error.message !== ""
+          ? error.message
+          : "Dosya okunamadı.",
+        { field: "file" }
+      );
+    }
+    if (invoice.currency !== "TRY")
+      refuse(
+        "INVALID",
+        "Dövizli fatura dosyadan alınamaz. Tutarları lira karşılığıyla elle girin.",
+        { field: "file" }
+      );
+    const { name, taxNumber, taxOffice } = invoice.supplier;
+    let supplier = chosen ?? purchases.supplierOf(taxNumber, name);
+    if (supplier === null) {
+      if (!createSupplier)
+        return refuse(
+          "NOT_FOUND",
+          `${name} kayıtlı değil. Tedarikçiyi seçin ya da yeni tedarikçi olarak ekleyin.`,
+          {
+            field: "supplier",
+            details: { name, taxNumber, reason: "supplierMissing" },
+          }
+        );
+      supplier = contacts.save(
+        {
+          id: null,
+          version: null,
+          values: {
+            name,
+            kind: "supplier",
+            tax_number: taxNumber,
+            tax_office: taxOffice,
+          },
+        },
+        null
+      ) as string;
+    }
+    const owner = supplier;
+    return openWith(
+      "file",
+      draftOf(
+        owner,
+        invoice.number,
+        invoice.date,
+        invoice.lines.map((line) => {
+          const found = matched(
+            owner,
+            { name: line.name, sellerCode: line.sellerCode },
+            [line.gtin, line.buyerCode, line.sellerCode]
+          );
+          return {
+            head: found?.head ?? null,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            discountAmount: line.discountAmount,
+            vatRate: line.vatRate,
+            origin: {
+              name: line.name,
+              sellerCode: line.sellerCode,
+              gtin: line.gtin,
+              factor: found?.factor ?? ONE,
+            },
+          };
+        })
+      )
+    );
+  };
+  const startSheet = ({
+    date,
+    number,
+    sheet,
+    supplier,
+  }: Extract<z.output<typeof startInput>, { source: "sheet" }>) => {
+    const lines = sheetLines(sheet);
+    if (lines === null)
+      return refuse(
+        "INVALID",
+        "Dosyada Barkod ya da Ürün adı ile Miktar sütunu bulunamadı. İlk satıra sütun adlarını yazın.",
+        { field: "file" }
+      );
+    if (lines.length === 0)
+      refuse("INVALID", "Dosyada ürün satırı yok.", { field: "file" });
+    return openWith(
+      "file",
+      draftOf(
+        supplier,
+        number,
+        date ?? clock.today(),
+        lines.map(
+          ({ code, discountRate, name, quantity, unitPrice, vatRate }) => {
+            const sellerCode = code === "" ? null : code;
+            const found = matched(supplier, { name, sellerCode }, [sellerCode]);
+            return {
+              head: found?.head ?? null,
+              quantity,
+              unitPrice:
+                unitPrice ??
+                (found === null
+                  ? 0
+                  : mulDiv(lastPrice(found.head), found.factor, ONE)),
+              discountRate,
+              vatRate: vatRate ?? found?.head.vatRate ?? 2_000,
+              origin: {
+                name: name === "" ? code : name,
+                sellerCode,
+                gtin: null,
+                factor: found?.factor ?? ONE,
+              },
+            };
+          }
+        )
+      )
+    );
+  };
+  const startManual = ({
+    date = clock.today(),
+    number,
+    order,
+    supplier,
+  }: Extract<z.output<typeof startInput>, { source: "manual" }>) => {
+    if (order === undefined)
+      return openWith("manual", draftOf(supplier, number, date, []));
+    refuseTwice(world.accountOf(supplier), number);
+    const draft = documents.convert([order], "purchase_invoice", { date });
+    if (number !== "")
+      documents.updateDraft(draft.id, draft.version, { externalRef: number });
+    return openWith("file", draft.id);
+  };
+
+  // --- Okutma -----------------------------------------------------------------------------
+  const isRead = (receiving: string, variant: string, serial: string) =>
+    (read.one<{ total: number | null }>(
+      `SELECT SUM(qty) AS total FROM retail_receiving_scan
+        WHERE receiving_id = ? AND variant_id = ? AND serial_no = ?`,
+      receiving,
+      variant,
+      serial
+    )?.total ?? 0) > 0;
+  const addRead = (
+    receiving: string,
+    head: VariantHead,
+    reading: {
+      readonly quantity: number;
+      readonly lot: string;
+      readonly expires: string | null;
+      readonly serial: string;
+      readonly gtin: string;
+      readonly raw: string;
+    }
+  ) => {
+    const { expires, gtin, lot, quantity, raw, serial } = reading;
+    if (head.tracking === "serial") {
+      if (head.expiryKind === "none")
+        refuse(
+          "INVALID",
+          `${head.name} tek tek izleniyor: parçayı stoğa kendi kartıyla ekleyin.`,
+          { field: "code" }
+        );
+      if (serial === "")
+        refuse("INVALID", `${head.name}: kutunun karekodunu okutun.`, {
+          field: "code",
+        });
+      if (isRead(receiving, head.variantId, serial))
+        refuse("CONFLICT", "Bu kutu okutuldu.", { field: "code" });
+      const problem = stock.serials.inboundProblem(
+        head.variantId as VariantId,
+        serial
+      );
+      if (problem !== null)
+        refuse("CONFLICT", problem.message, { field: "code" });
+    }
+    if (head.tracking === "lot" && lot === "")
+      refuse("INVALID", `${head.name} için lot no yazın.`, {
+        field: "lot",
+        details: { reason: "lotMissing", product: head.productId },
+      });
+    if (head.expiryKind !== "none" && expires === null)
+      refuse("INVALID", `${head.name} için son tarihi yazın.`, {
+        field: "expiresOn",
+        details: { reason: "expiryMissing", product: head.productId },
+      });
+    const row = scans.insert({
+      receiving_id: receiving,
+      variant_id: head.variantId,
+      gtin,
+      serial_no: serial,
+      lot_no: lot,
+      expires_on: expires,
+      qty: quantity,
+      raw,
+      scanned_at: data.now(),
+    });
+    return {
+      scan: row.id,
+      product: head.productId,
+      code: head.code,
+      name: head.name,
+      unit: head.unit,
+      quantity,
+      total:
+        read.one<{ total: number }>(
+          `SELECT SUM(qty) AS total FROM retail_receiving_scan
+            WHERE receiving_id = ? AND variant_id = ?`,
+          receiving,
+          head.variantId
+        )?.total ?? 0,
+    };
+  };
+
+  // --- Kesinleştirme ----------------------------------------------------------------------
+  const post = (
+    row: ReceivingRow,
+    options: { readonly shelfLabels: boolean; readonly acceptExtras: boolean }
+  ) => {
+    const result = compare(row);
+    if (result.unmapped > 0)
+      refuse(
+        "INVALID",
+        `${String(result.unmapped)} satırın ürünü belli değil. Satırları ürünlerinizle eşleyin.`,
+        { details: { reason: "unmapped" } }
+      );
+    const reads = readsOf(row.id);
+    if (reads.length === 0)
+      refuse("INVALID", "Okutulan ürün yok. Gelen ürünleri okutun.", {
+        details: { reason: "nothingRead" },
+      });
+    if (result.extras.length > 0) {
+      if (row.source === "file" && !options.acceptExtras)
+        refuse(
+          "INVALID",
+          "Belgede olmayan ürün okutuldu. Satırı kontrol edin ya da belgesiz almayı onaylayın.",
+          { details: { reason: "extras" } }
+        );
+      if (row.source === "manual")
+        writeLines(row, (lines) => [
+          ...lines,
+          ...result.extras.map(
+            ({ product: id, received, unitPrice, vatRate }) =>
+              purchases.lineInput({
+                head: world.variantOf(id),
+                quantity: received,
+                unitPrice,
+                vatRate,
+              })
+          ),
+        ]);
+    }
+    const received = receivedOf(row.id);
+    // By hand the document says what came; an invoice stays as the supplier wrote it.
+    if (row.source === "manual")
+      writeLines(row, (lines) =>
+        lines.flatMap((line) => {
+          const quantity = received.get((line.item as { id: string }).id);
+          return quantity === undefined
+            ? []
+            : [{ ...line, quantity: quantity as Qty4 }];
+        })
+      );
+    const draft = documentOf(row);
+    const document = documents.finalize(draft.id, draft.version);
+
+    /** One of a product without VAT: what is paid over what came, or what should have come. */
+    const costs = new Map<string, { amount: number; expected: number }>();
+    for (const line of document.lines) {
+      const variant = (line.item as { id: string }).id;
+      const kept = costs.get(variant) ?? { amount: 0, expected: 0 };
+      costs.set(variant, {
+        amount: kept.amount + line.baseAmount,
+        expected: kept.expected + expectedOf(line),
+      });
+    }
+    const costOf = (variant: string): Price4 => {
+      const paid = costs.get(variant);
+      if (paid === undefined) return 0 as Price4;
+      const pieces = Math.max(paid.expected, received.get(variant) ?? 0);
+      return mulDiv(paid.amount * KURUS, ONE, pieces) as Price4;
+    };
+    const before = new Map(
+      [...received.keys()].map((variant) => [
+        variant,
+        stock.onHand(variant as VariantId),
+      ])
+    );
+    stock.goods.receive({
+      source: { type: DOCUMENT_SOURCE, id: document.id },
+      date: document.date,
+      lines: reads.map(({ expires, lot, quantity, serial, variant }) => ({
+        variantId: variant as VariantId,
+        warehouseId: world.shop(),
+        quantity: quantity as Qty4,
+        unitCost: costOf(variant),
+        lot,
+        expiresOn: expires,
+        ...(serial === "" ? {} : { serials: [serial] }),
+      })),
+    });
+    for (const variant of costs.keys()) {
+      const head = world.headOf(variant);
+      const cost = withVat(costOf(variant), head.vatRate);
+      if (cost > 0 && received.has(variant) && cost !== head.purchasePrice)
+        product.variants.setPurchasePrice(variant as VariantId, cost);
+      if (options.shelfLabels && (before.get(variant) ?? 0) <= 0)
+        labels.enqueue({
+          variantId: variant,
+          kind: "shelf",
+          reason: "receiving",
+          newPrice: head.salePrice,
+        });
+    }
+    receivings.update(row.id, receivings.require(row.id).version, {
+      status: "posted",
+      posted_at: data.now(),
+    });
+    const boxes = reads.flatMap(({ expires, gtin, lot, serial, variant }) =>
+      serial === ""
+        ? []
+        : [
+            {
+              variantId: variant,
+              gtin,
+              serialNo: serial,
+              lotNo: lot,
+              expiresOn: expires,
+            },
+          ]
+    );
+    for (const listen of registry.receivedListeners)
+      listen({ receivingId: row.id, documentId: document.id, boxes });
+    return { ...service.get(row.id), number: document.number };
+  };
+
+  registry.sources.push({
+    module: "purchase",
+    find: (search, limit) =>
+      service
+        .list({
+          search,
+          filters: {},
+          sort: { field: "date", direction: "desc" },
+          offset: 0,
+          limit,
+        })
+        .rows.map((row) =>
+          hit(
+            "receiving",
+            row.id,
+            (row.number as string | null) ?? "Taslak mal kabul",
+            row.supplier_name as string
+          )
+        ),
+  });
+
+  const lineValues = {
+    quantity: IN.quantity.optional(),
+    unitPrice: IN.price.optional(),
+    discountRate: z.number().int().min(0).max(10_000).optional(),
+    vatRate: z.number().int().min(0).max(10_000).optional(),
+  };
+
+  return {
+    ...record(RECEIVING as never, service),
+    ...operationTable(operations, "purchase", {
+      "purchase.receiving.start": operation({
+        input: startInput,
+        undo: "Mal kabul açıldı",
+        run: (input) =>
+          input.source === "xml"
+            ? startXml(input)
+            : input.source === "sheet"
+              ? startSheet(input)
+              : startManual(input),
+      }),
+      "purchase.receiving.compare": operation({
+        input: z.object({ id: IN.id }),
+        run: ({ id }) => compare(receivings.require(id)),
+      }),
+      "purchase.receiving.scans": operation({
+        input: z.object({ id: IN.id }),
+        run: ({ id }) =>
+          read.all(
+            `SELECT s.id AS scan, p.id AS product, p.code AS code, p.name AS name, u.symbol AS unit,
+                s.qty AS quantity, NULLIF(s.lot_no, '') AS lotNo, s.expires_on AS expiresOn,
+                NULLIF(s.serial_no, '') AS serialNo, s.scanned_at AS at,
+                EXISTS (SELECT 1 FROM retail_receiving_scan r WHERE r.reverses_id = s.id) AS isUndone
+              FROM retail_receiving_scan s JOIN product_variant v ON v.id = s.variant_id
+              JOIN product_product p ON p.id = v.product_id JOIN product_unit u ON u.id = p.base_unit_id
+              WHERE s.receiving_id = ? AND s.reverses_id IS NULL ORDER BY s.scanned_at DESC, s.id DESC LIMIT 200`,
+            id
+          ),
+      }),
+      "purchase.receiving.scan": operation({
+        input: z
+          .object({
+            id: IN.id,
+            code: z.string().trim().max(500).default(""),
+            product: IN.id.optional(),
+            quantity: IN.quantity.default(ONE),
+            lot: z.string().trim().max(64).optional(),
+            expiresOn: IN.day.optional(),
+          })
+          .refine(({ code, product: id }) => code !== "" || id !== undefined, {
+            message: "Barkod okutun ya da ürün seçin.",
+            path: ["code"],
+          }),
+        write: true,
+        run: ({ code, expiresOn, id, lot, product: chosen, quantity }) => {
+          opened(id);
+          if (chosen !== undefined)
+            return addRead(id, world.variantOf(chosen), {
+              quantity,
+              lot: lot ?? "",
+              expires: expiresOn ?? null,
+              serial: "",
+              gtin: "",
+              raw: "",
+            });
+          const found = scan(code);
+          if (found === null)
+            return refuse("NOT_FOUND", "Bu barkod kayıtlı değil.", {
+              field: "code",
+              details: { reason: "unknownCode", code },
+            });
+          return addRead(id, found.variant, {
+            quantity:
+              found.serialNo === null
+                ? mulDiv(found.quantity, quantity, ONE)
+                : ONE,
+            lot: lot ?? found.lotNo ?? "",
+            expires: expiresOn ?? found.expiresOn,
+            serial: found.serialNo ?? "",
+            gtin: found.gtin ?? "",
+            raw: code,
+          });
+        },
+      }),
+      "purchase.receiving.unscan": operation({
+        input: z.object({ id: IN.id, scan: IN.id }),
+        write: true,
+        run: ({ id, scan: taken }) => {
+          opened(id);
+          const row = read.one<StoredRow & Record<string, unknown>>(
+            "SELECT * FROM retail_receiving_scan WHERE id = ? AND receiving_id = ? AND qty > 0",
+            taken,
+            id
+          );
+          if (row === undefined)
+            return refuse("NOT_FOUND", "Okutma bulunamadı.");
+          const { expires_on, gtin, lot_no, serial_no, variant_id } = row;
+          if (
+            read.one(
+              "SELECT 1 FROM retail_receiving_scan WHERE reverses_id = ?",
+              taken
+            ) !== undefined
+          )
+            refuse("WRONG_STATUS", "Bu okutma geri alınmış.");
+          scans.insert({
+            receiving_id: id,
+            variant_id,
+            gtin,
+            serial_no,
+            lot_no,
+            expires_on,
+            qty: -(row.qty as number),
+            raw: "",
+            reverses_id: taken,
+            scanned_at: data.now(),
+          });
+          return {};
+        },
+      }),
+      "purchase.receiving.fill": operation({
+        input: z.object({ id: IN.id }),
+        write: true,
+        run: ({ id }) => {
+          const { lines } = compare(opened(id));
+          let filled = 0;
+          let waiting = 0;
+          for (const { difference, product: chosen, tracking } of lines) {
+            if (chosen === null || difference >= 0) continue;
+            if (tracking !== "none") {
+              waiting += 1;
+              continue;
+            }
+            addRead(id, world.variantOf(chosen), {
+              quantity: -difference,
+              lot: "",
+              expires: null,
+              serial: "",
+              gtin: "",
+              raw: "",
+            });
+            filled += 1;
+          }
+          return { filled, waiting };
+        },
+      }),
+      "purchase.receiving.mapItem": operation({
+        input: z.object({
+          id: IN.id,
+          line: IN.id,
+          product: IN.id,
+          /** The product's unit the supplier sells it in: a carton. */
+          productUnit: IN.id.nullable().default(null),
+        }),
+        undo: "Ürün eşlendi",
+        run: ({ id, line: wanted, product: chosen, productUnit }) => {
+          const row = opened(id);
+          const line = documentOf(row).lines.find((each) => each.id === wanted);
+          if (line === undefined)
+            return refuse("NOT_FOUND", "Belge satırı bulunamadı.");
+          const head = world.variantOf(chosen);
+          const factor = factorOfUnit(head.variantId, productUnit);
+          const origin = purchases.originOf(line);
+          writeLines(row, (lines) =>
+            lines.map((each) =>
+              each.id === wanted
+                ? {
+                    ...each,
+                    item: { type: "product.variant", id: head.variantId },
+                    itemCode: head.code,
+                    description: head.name,
+                    tracksStock: true,
+                    priceBasis: { ...origin, factor },
+                  }
+                : each
+            )
+          );
+          const { accountId } = documentOf(row);
+          for (const [kind, code] of [
+            ["seller-code", origin?.sellerCode],
+            ["name", origin?.name],
+          ] as const)
+            if (code)
+              product.supplierItems.remember({
+                supplierId: accountId as AccountId,
+                kind,
+                code,
+                variantId: head.variantId,
+                productUnitId: productUnit as ProductUnitId | null,
+              });
+          return compare(row);
+        },
+      }),
+      "purchase.receiving.line": operation({
+        input: z
+          .object({
+            id: IN.id,
+            line: IN.id.optional(),
+            product: IN.id.optional(),
+            remove: z.boolean().default(false),
+            ...lineValues,
+          })
+          .refine((input) => (input.line ?? input.product) !== undefined, {
+            message: "Ürün seçin.",
+            path: ["product"],
+          }),
+        undo: "Belge satırı",
+        run: ({
+          discountRate,
+          id,
+          line: wanted,
+          product: chosen,
+          quantity,
+          remove,
+          unitPrice,
+          vatRate,
+        }) => {
+          const row = opened(id);
+          if (wanted === undefined) {
+            const head = world.variantOf(chosen as string);
+            writeLines(row, (lines) => [
+              ...lines,
+              purchases.lineInput({
+                head,
+                quantity: quantity ?? receivedOf(id).get(head.variantId) ?? ONE,
+                unitPrice: unitPrice ?? lastPrice(head),
+                discountRate: discountRate ?? 0,
+                vatRate: vatRate ?? head.vatRate,
+              }),
+            ]);
+          } else
+            writeLines(row, (lines) => {
+              if (!lines.some((line) => line.id === wanted))
+                refuse("NOT_FOUND", "Belge satırı bulunamadı.");
+              return lines.flatMap((line) =>
+                line.id !== wanted
+                  ? [line]
+                  : remove
+                    ? []
+                    : [
+                        {
+                          ...line,
+                          ...(quantity === undefined
+                            ? {}
+                            : { quantity: quantity as Qty4 }),
+                          ...(unitPrice === undefined
+                            ? {}
+                            : { unitPrice: unitPrice as Price4 }),
+                          ...(discountRate === undefined
+                            ? {}
+                            : {
+                                discountRates: [discountRate] as never,
+                                discountAmount: 0 as never,
+                              }),
+                          ...(vatRate === undefined
+                            ? {}
+                            : {
+                                vatRate: vatRate as never,
+                                exemptionCode: vatRate === 0 ? "351" : null,
+                              }),
+                        },
+                      ]
+              );
+            });
+          return compare(row);
+        },
+      }),
+      "purchase.receiving.check": operation({
+        input: z.object({ id: IN.id, version: IN.version }),
+        undo: "Mal kabul kontrol edildi",
+        run: ({ id, version }) => {
+          opened(id);
+          receivings.update(id, version, { status: "checked" });
+          return service.get(id);
+        },
+      }),
+      "purchase.receiving.post": operation({
+        input: z.object({
+          id: IN.id,
+          version: IN.version,
+          shelfLabels: z.boolean().default(false),
+          acceptExtras: z.boolean().default(false),
+        }),
+        write: true,
+        run: ({ id, version, ...options }) => {
+          const row = opened(id);
+          if (row.version !== version)
+            refuse(
+              "CONFLICT",
+              "Bu mal kabul başka bir yerde değişti. Yeniden açın."
+            );
+          return post(row, options);
+        },
+      }),
+      "purchase.receiving.cancel": operation({
+        input: z.object({
+          id: IN.id,
+          version: IN.version,
+          reason: z.string().trim().min(1, "Nedenini yazın.").max(300),
+        }),
+        write: true,
+        run: ({ id, reason, version }) => {
+          const row = receivings.require(id);
+          if (row.status === "cancelled")
+            refuse("WRONG_STATUS", "Bu mal kabul iptal edilmiş.");
+          const document = documentOf(row);
+          if (row.status === "posted") {
+            stock.reverse({ type: DOCUMENT_SOURCE, id: document.id });
+            documents.cancel(document.id, { reason, date: clock.today() });
+          }
+          receivings.update(id, version, { status: "cancelled" });
+          return service.get(id);
+        },
+      }),
+      "purchase.netCost": operation({
+        input: z.object({
+          listPrice: IN.price,
+          discount: z.number().int().min(0).max(10_000).default(0),
+          bonusBase: IN.quantity.nullable().default(null),
+          bonus: IN.quantity.nullable().default(null),
+        }),
+        run: (terms) => ({ netCost: netCost(terms) }),
+      }),
+      "purchase.return.create": operation({
+        input: z.object({
+          supplier: IN.id,
+          date: IN.day.optional(),
+          note: IN.note,
+          lines: z
+            .array(
+              z.object({
+                product: IN.id,
+                quantity: IN.quantity,
+                lot: IN.id.nullable().default(null),
+                /** The box's or the piece's own code. */
+                code: z.string().trim().max(500).default(""),
+                unitPrice: IN.price.optional(),
+              })
+            )
+            .min(1, "İade edilecek ürün ekleyin.")
+            .max(2_000),
+        }),
+        write: true,
+        run: ({ date, lines, note, supplier }) => {
+          const document = purchases.sendBack({
+            supplier,
+            note,
+            ...(date === undefined ? {} : { date }),
+            lines: lines.map(
+              ({ code, lot, product: id, quantity, unitPrice }) => {
+                const head = world.variantOf(id);
+                const serialNo = code === "" ? null : scan(code)?.serialNo;
+                const serial = serialNo
+                  ? stock.serials.find(head.variantId, serialNo)
+                  : null;
+                return {
+                  head,
+                  quantity: head.tracking === "serial" ? ONE : quantity,
+                  lotId: lot,
+                  serialId: serial?.id ?? null,
+                  unitPrice,
+                };
+              }
+            ),
+          });
+          return {
+            document: document.id,
+            number: document.number,
+            payable: document.totals.payable,
+          };
+        },
+      }),
+      "purchase.return.cancel": operation({
+        input: z.object({
+          document: IN.id,
+          reason: z.string().trim().min(1, "Nedenini yazın.").max(300),
+        }),
+        write: true,
+        run: ({ document: id, reason }) => {
+          if (documents.get(id)?.type !== "purchase_return")
+            refuse("NOT_FOUND", "İade belgesi bulunamadı.");
+          stock.reverse({ type: DOCUMENT_SOURCE, id });
+          documents.cancel(id, { reason, date: clock.today() });
+          return {};
+        },
+      }),
+    }),
+  };
+};
+
+export { purchaseModule };

@@ -24,7 +24,7 @@ import { z } from "zod";
 
 import type { GoodsMoves } from "../goods";
 import { IN, refuse } from "../kit";
-import { hit } from "../world";
+import { hit, lotQuantity } from "../world";
 import type { RetailWorld, StoredRow } from "../world";
 
 type UnitRow = StoredRow & {
@@ -270,8 +270,7 @@ const stockModule = (
   >("lot_provenance");
   const LOT_FROM = `stock_lot t JOIN product_product p ON p.id = t.product_id
     LEFT JOIN retail_lot_provenance r ON r.lot_id = t.id AND r.deleted_at IS NULL`;
-  const LOT_QTY = `COALESCE((SELECT SUM(b.quantity) FROM stock_balance b
-    JOIN stock_warehouse w ON w.id = b.warehouse_id AND w.kind <> 'virtual' WHERE b.lot_key = t.id), 0)`;
+  const LOT_QTY = lotQuantity("t.id");
   const LOT_SELECT = `t.id, t.version + COALESCE(r.version, 0) AS version, t.created_at, t.updated_at,
     NULL AS deleted_at, t.lot_no, p.id AS product, p.name AS product_name, t.expires_on,
     ${LOT_QTY} AS quantity, r.ref_no, NULLIF(r.origin, '') AS origin`;

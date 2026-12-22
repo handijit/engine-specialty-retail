@@ -94,12 +94,27 @@ type PriceChanged = {
   readonly after: number | null;
 };
 
+/** A receipt of goods that was made final. */
+type Received = {
+  readonly receivingId: string;
+  readonly documentId: string;
+  readonly boxes: readonly {
+    readonly variantId: string;
+    readonly gtin: string;
+    readonly serialNo: string;
+    readonly lotNo: string;
+    readonly expiresOn: string | null;
+  }[];
+};
+
 /** What the modules tell each other, by name; a module that is off is simply not there. */
 type Registry = {
   /** Told of every write of a card (`domain-product`'s events), before and after it. */
   readonly productListeners: ((event: ProductEvent) => void)[];
   /** Told of a price the day's table changed for the whole product (an official list). */
   readonly priceListeners: ((change: PriceChanged) => void)[];
+  /** Told when goods came in for good, with the boxes read (a notice list of a sector). */
+  readonly receivedListeners: ((received: Received) => void)[];
   /** What Ctrl+K finds. */
   readonly sources: SearchSource[];
   /** The record services other records name (a reference's text in an export). */
@@ -173,6 +188,7 @@ const createWorld = (
   const registry: Registry = {
     productListeners: [],
     priceListeners: [],
+    receivedListeners: [],
     sources: [],
     services: new Map(),
   };
@@ -307,6 +323,16 @@ const createWorld = (
   };
 };
 
+/**
+ * How much of a batch is in stock (`Qty4`), as SQL: what the balance holds, and the boxes in
+ * stock of a product followed box by box, whose movements are kept by their number.
+ */
+const lotQuantity = (lot: string): string =>
+  `(COALESCE((SELECT SUM(b.quantity) FROM stock_balance b JOIN stock_warehouse w
+      ON w.id = b.warehouse_id AND w.kind <> 'virtual' WHERE b.lot_key = ${lot}), 0)
+    + (SELECT COUNT(*) FROM stock_serial n JOIN stock_serial_state s ON s.serial_id = n.id
+      WHERE n.lot_id = ${lot} AND s.status = 'in_stock') * 10000)`;
+
 /** A row's title and code for the search. */
 const hit = (
   kind: string,
@@ -328,4 +354,4 @@ export type {
   VariantHead,
   WorldOptions,
 };
-export { createWorld, hit };
+export { createWorld, hit, lotQuantity };

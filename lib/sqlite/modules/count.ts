@@ -96,7 +96,7 @@ const countModule = (
     "retail_count_session c JOIN stock_warehouse w ON w.id = c.warehouse_id";
   const SELECT = `c.*, w.name AS warehouse_name, (SELECT COUNT(*) FROM (SELECT 1 FROM retail_count_entry e
     WHERE e.session_id = c.id GROUP BY e.variant_id
-      HAVING SUM(CASE e.source WHEN 'undo' THEN -1 ELSE 1 END) > 0)) AS counted`;
+      HAVING SUM(CASE WHEN e.reverses_id IS NULL THEN 1 ELSE -1 END) > 0)) AS counted`;
   type Joined = Parameters<typeof rowOf>[0];
   const service: RecordService = {
     list: ({ filters, limit, offset, search, sort }) => {
@@ -371,12 +371,19 @@ const countModule = (
         run: ({ entry, session: id }) => {
           counts.openSession(id);
           const row = read.one<StoredRow & { readonly qty: number }>(
-            `SELECT * FROM retail_count_entry WHERE id = ? AND session_id = ? AND source <> 'undo'`,
+            `SELECT * FROM retail_count_entry WHERE id = ? AND session_id = ? AND reverses_id IS NULL`,
             entry,
             id
           );
           if (row === undefined)
             return refuse("NOT_FOUND", "Okutma bulunamadı.");
+          if (
+            read.one(
+              "SELECT 1 FROM retail_count_entry WHERE reverses_id = ?",
+              entry
+            ) !== undefined
+          )
+            refuse("WRONG_STATUS", "Bu okutma geri alınmış.");
           // A reading is never deleted: its opposite takes it back.
           entries.insert({
             session_id: id,
@@ -386,7 +393,8 @@ const countModule = (
             lot_id: row.lot_id,
             location_id: row.location_id,
             qty: -row.qty,
-            source: "undo",
+            source: "manual",
+            reverses_id: entry,
             scanned_at: data.now(),
           });
           return {};
@@ -430,11 +438,12 @@ const countModule = (
         run: ({ session }) =>
           read.all(
             `SELECT e.id AS entry, p.id AS product, p.code AS code, p.name AS name, u.symbol AS unit,
-                e.qty AS quantity, e.source AS source, e.scanned_at AS at, s.serial_no AS serialNo
+                e.qty AS quantity, e.source AS source, e.scanned_at AS at, s.serial_no AS serialNo,
+                EXISTS (SELECT 1 FROM retail_count_entry r WHERE r.reverses_id = e.id) AS isUndone
               FROM retail_count_entry e JOIN product_variant v ON v.id = e.variant_id
               JOIN product_product p ON p.id = v.product_id JOIN product_unit u ON u.id = p.base_unit_id
               LEFT JOIN stock_serial s ON s.id = e.serial_id
-              WHERE e.session_id = ? ORDER BY e.scanned_at DESC, e.id DESC LIMIT 100`,
+              WHERE e.session_id = ? AND e.reverses_id IS NULL ORDER BY e.scanned_at DESC, e.id DESC LIMIT 100`,
             session
           ),
       }),

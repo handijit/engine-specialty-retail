@@ -18,11 +18,13 @@ import { dashboardModule } from "./modules/dashboard";
 import { labelsModule } from "./modules/labels";
 import { partyModule } from "./modules/party";
 import { pricingModule } from "./modules/pricing";
+import { purchaseModule } from "./modules/purchase";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
 import { stockModule } from "./modules/stock";
 import { transferModule } from "./modules/transfer";
 import { createPrices } from "./prices";
+import { createPurchases } from "./purchase";
 import { createScan } from "./scan";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
@@ -68,6 +70,7 @@ const createRetailDataHost = ({
       const scan = createScan(world);
       const goods = createGoods(world);
       const labels = createLabels(world, { prices });
+      const purchases = createPurchases(world, { goods });
       const operations = {
         ...coreModule(world),
         ...partyModule(world),
@@ -76,6 +79,7 @@ const createRetailDataHost = ({
         ...stockModule(world, { goods }),
         ...countModule(world, { goods, prices, scan }),
         ...labelsModule(world, { labels }),
+        ...purchaseModule(world, { labels, purchases, scan }),
         ...shellModule(world, {
           sources: world.registry.sources,
           hasRecords: () =>
@@ -91,6 +95,7 @@ const createRetailDataHost = ({
       };
       world.outputs.install();
       if (program.isModuleOn("stock")) world.shop();
+      if (program.isModuleOn("purchase")) purchases.installSeries();
       return operations;
     },
   });

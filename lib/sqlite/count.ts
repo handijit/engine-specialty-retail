@@ -109,7 +109,7 @@ const createCounts = (world: RetailWorld) => {
       `SELECT variant_id AS variant, lot_id AS lot, serial_id AS serial, SUM(qty) AS quantity,
           MAX(scanned_at) AS at FROM retail_count_entry WHERE session_id = ?
         GROUP BY variant_id, lot_id, serial_id
-        HAVING SUM(CASE source WHEN 'undo' THEN -1 ELSE 1 END) > 0`,
+        HAVING SUM(CASE WHEN reverses_id IS NULL THEN 1 ELSE -1 END) > 0`,
       session.id
     );
 

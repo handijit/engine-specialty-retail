@@ -292,10 +292,12 @@ const TABLES = {
       lot_id: optionalRef("stock_lot"),
       location_id: optionalRef("stock_location"),
       qty: signed("qty4"),
-      source: choice(["scan", "manual", "file", "undo"]),
+      source: choice(["scan", "manual", "file"]),
+      // The reading this one takes back: a reading itself is never changed or deleted.
+      reverses_id: optionalRef("retail_count_entry"),
       scanned_at: instant,
     },
-    index: [["session_id", "variant_id"]],
+    index: [["session_id", "variant_id"], ["reverses_id"]],
   },
   // labels
   label_queue: {
@@ -434,9 +436,10 @@ const TABLES = {
       qty: signed("qty4"),
       measure: optionalScaled("qty4"),
       raw: text,
+      reverses_id: optionalRef("retail_receiving_scan"),
       scanned_at: instant,
     },
-    index: [["receiving_id", "variant_id"]],
+    index: [["receiving_id", "variant_id"], ["reverses_id"]],
   },
   // pos
   line_usage: {

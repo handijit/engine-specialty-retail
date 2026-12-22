@@ -1,0 +1,524 @@
+import { describe, expect, it } from "vitest";
+
+import { invoiceXml } from "../support/invoice";
+import { ONE, openShop } from "../support/shop";
+import type { Row, Shop } from "../support/shop";
+
+type Line = {
+  line: string;
+  product: string | null;
+  expected: number;
+  received: number;
+  state: string;
+  unitPrice: number;
+};
+type Compared = {
+  lines: Line[];
+  extras: object[];
+  unmapped: number;
+  differences: number;
+  totals: { payable: number; subtotal: number };
+};
+const MILK = "8690000000012";
+const CARTON = "18690000000002";
+const GS = "\u001D";
+const box = (serial: string, lot = "L1") =>
+  `]d2010869000000001221${serial}${GS}17280131` + `10${lot}`;
+
+const start = (shop: Shop, input: object) =>
+  shop.call<Row>("purchase.receiving.start", input);
+const compare = (shop: Shop, { id }: Row) =>
+  shop.call<Compared>("purchase.receiving.compare", { id });
+const scan = (shop: Shop, { id }: Row, code: string, extra: object = {}) =>
+  shop.call<{ scan: string; total: number }>("purchase.receiving.scan", {
+    id,
+    code,
+    ...extra,
+  });
+const post = (shop: Shop, { id }: Row, extra: object = {}) =>
+  shop.call<Row>("purchase.receiving.post", {
+    id,
+    version: shop.call<Row>("purchase.receiving:get", id).version,
+    ...extra,
+  });
+const owed = (shop: Shop, supplier: string) =>
+  shop.read<{ total: number | null }>(
+    `SELECT SUM(CASE m.side WHEN 'credit' THEN m.amount ELSE -m.amount END) AS total FROM party_movement m
+      JOIN party_account a ON a.id = m.account_id WHERE a.contact_id = ?`,
+    supplier
+  )[0]?.total ?? 0;
+const cost = (shop: Shop, product: Row) =>
+  shop.call<{ averageCost: number }>("stock.item.view", { product: product.id })
+    .averageCost;
+
+describe("an invoice from its file", () => {
+  it("finds its supplier and products, remembers a mapped one and posts stock and debt", () => {
+    const shop = openShop();
+    const supplier = shop.save("party.contact", {
+      name: "Yıldız Toptan A.Ş.",
+      kind: "supplier",
+      tax_number: "1234567890",
+    });
+    const milk = shop.product({ name: "Süt", barcode: MILK });
+    shop.call("catalog.product.addBarcode", {
+      product: milk.id,
+      code: CARTON,
+      unit: "koli",
+      factor: 12 * ONE,
+    });
+    const tea = shop.product({ name: "Çay", vat_rate: 2_000 });
+    const xml = (number: string) =>
+      invoiceXml(
+        [
+          {
+            name: "SÜT 1 LT KOLİ",
+            quantity: 2,
+            price: 240,
+            gtin: CARTON,
+            discount: 48,
+          },
+          { name: "CAY 500 GR", quantity: 10, price: 50, code: "CAY500" },
+        ],
+        { number }
+      );
+    const first = start(shop, { source: "xml", xml: xml("ABC2026000000001") });
+    expect(first).toMatchObject({
+      number: "ABC2026000000001",
+      supplier: supplier.id,
+      status: "scanning",
+      payable: 111_840,
+    });
+    const before = compare(shop, first);
+    expect(before).toMatchObject({
+      unmapped: 1,
+      lines: [
+        { product: milk.id, expected: 24 * ONE, received: 0, state: "missing" },
+        { product: null, state: "unmapped" },
+      ],
+    });
+    scan(shop, first, CARTON, { quantity: 2 * ONE });
+    expect(
+      shop.refused("purchase.receiving.post", {
+        id: first.id,
+        version: first.version,
+      })
+    ).toMatchObject({ details: { reason: "unmapped" } });
+    const line = before.lines[1]!.line;
+    shop.call("purchase.receiving.mapItem", {
+      id: first.id,
+      line,
+      product: tea.id,
+    });
+    expect(
+      shop.refused("purchase.receiving.mapItem", {
+        id: first.id,
+        line: "yok",
+        product: tea.id,
+      }).code
+    ).toBe("NOT_FOUND");
+    expect(shop.call("purchase.receiving.fill", { id: first.id })).toEqual({
+      filled: 1,
+      waiting: 0,
+    });
+    expect(compare(shop, first).differences).toBe(0);
+    shop.call("labels.clear");
+    const done = post(shop, first, { shelfLabels: true });
+    expect(done).toMatchObject({ status: "posted" });
+    expect(shop.onHand(milk.id)).toBe(24 * ONE);
+    expect(shop.onHand(tea.id)).toBe(10 * ONE);
+    expect(cost(shop, milk)).toBe(18 * ONE);
+    expect(owed(shop, supplier.id)).toBe(111_840);
+    expect(shop.call<Row>("catalog.product:get", tea.id).purchase_price).toBe(
+      60 * ONE
+    );
+    expect(
+      shop.rows("labels.queue", { filters: { printed: false } })
+    ).toHaveLength(2);
+    expect(
+      shop.refused("purchase.receiving.start", {
+        source: "xml",
+        xml: xml("ABC2026000000001"),
+      })
+    ).toMatchObject({ code: "CONFLICT", fields: [{ field: "number" }] });
+    const second = start(shop, { source: "xml", xml: xml("ABC2026000000002") });
+    expect(compare(shop, second)).toMatchObject({
+      unmapped: 0,
+      lines: [{}, { product: tea.id }],
+    });
+    // Taking it back leaves neither stock nor debt.
+    const posted = shop.call<Row>("purchase.receiving:get", first.id);
+    shop.call("purchase.receiving.cancel", {
+      id: first.id,
+      version: posted.version,
+      reason: "Yanlış fatura",
+    });
+    expect(shop.onHand(milk.id)).toBe(0);
+    expect(owed(shop, supplier.id)).toBe(0);
+    expect(
+      shop.refused("purchase.receiving.cancel", {
+        id: first.id,
+        version: posted.version + 1,
+        reason: "x",
+      }).code
+    ).toBe("WRONG_STATUS");
+    expect(
+      shop.refused("purchase.receiving.scan", { id: first.id, code: MILK }).code
+    ).toBe("WRONG_STATUS");
+  });
+
+  it("offers to add a supplier nobody knows and refuses what it cannot read", () => {
+    const shop = openShop();
+    const xml = invoiceXml(
+      [{ name: "Kitap", quantity: 1, price: 10, vat: 0 }],
+      {
+        supplier: "Yeni Dağıtım",
+      }
+    );
+    expect(
+      shop.refused("purchase.receiving.start", { source: "xml", xml })
+    ).toMatchObject({
+      code: "NOT_FOUND",
+      fields: [{ field: "supplier" }],
+      details: { name: "Yeni Dağıtım", taxNumber: "1234567890" },
+    });
+    const receiving = start(shop, { source: "xml", xml, createSupplier: true });
+    expect(receiving.supplier_name).toBe("Yeni Dağıtım");
+    const refused = (text: string) =>
+      shop.refused("purchase.receiving.start", { source: "xml", xml: text })
+        .fields;
+    expect(refused("<x/>")).toMatchObject([{ field: "file" }]);
+    expect(
+      refused(
+        invoiceXml([{ name: "A", quantity: 1, price: 1 }], { currency: "USD" })
+      )
+    ).toMatchObject([{ field: "file" }]);
+    // The same name without a tax number is the same supplier.
+    expect(
+      start(shop, {
+        source: "xml",
+        xml: invoiceXml([{ name: "A", quantity: 1, price: 1 }], {
+          supplier: "YENİ DAĞITIM",
+          taxNumber: "",
+          number: "DEF2026000000001",
+        }),
+      }).supplier
+    ).toBe(receiving.supplier);
+  });
+
+  it("takes the free goods into the cost and asks about goods the invoice does not have", () => {
+    const shop = openShop();
+    const milk = shop.product({ barcode: MILK });
+    const gift = shop.product({
+      name: "Bardak",
+      purchase_price: 6 * ONE,
+      vat_rate: 2_000,
+    });
+    const receiving = start(shop, {
+      source: "xml",
+      createSupplier: true,
+      xml: invoiceXml([{ name: "Süt", quantity: 10, price: 11, gtin: MILK }]),
+    });
+    scan(shop, receiving, MILK, { quantity: 11 * ONE });
+    shop.call("purchase.receiving.scan", {
+      id: receiving.id,
+      product: gift.id,
+      quantity: 2 * ONE,
+    });
+    expect(compare(shop, receiving)).toMatchObject({
+      lines: [{ state: "surplus" }],
+      extras: [{ name: "Bardak", received: 2 * ONE, unitPrice: 5 * ONE }],
+      differences: 2,
+    });
+    expect(
+      shop.refused("purchase.receiving.post", {
+        id: receiving.id,
+        version: receiving.version,
+      })
+    ).toMatchObject({ details: { reason: "extras" } });
+    post(shop, receiving, { acceptExtras: true });
+    expect(cost(shop, milk)).toBe(10 * ONE);
+    expect(cost(shop, gift)).toBe(0);
+    expect(shop.onHand(gift.id)).toBe(2 * ONE);
+  });
+});
+
+describe("a list from a spreadsheet", () => {
+  it("is read by its headings, with the prices people write", () => {
+    const shop = openShop();
+    const supplier = shop.supplier();
+    const milk = shop.product({
+      barcode: MILK,
+      purchase_price: 24 * ONE,
+      vat_rate: 2_000,
+    });
+    const input = {
+      source: "sheet",
+      supplier: supplier.id,
+      number: "42",
+      sheet: [
+        ["Yıldız Toptan", null],
+        ["Barkod", "Ürün Adı", "Miktar", "Birim Fiyat", "İskonto (%)", "KDV %"],
+        [MILK, "Süt", 10, "1.250,50 TL", "10", 1],
+        ["", "Bilinmeyen", "3", "", null, ""],
+        ["", "", 5, 1, null, null],
+        [MILK, "Sıfır", 0, 1, null, null],
+      ],
+    };
+    const receiving = start(shop, input);
+    expect(compare(shop, receiving).lines).toMatchObject([
+      {
+        product: milk.id,
+        unitPrice: 1_250.5 * ONE,
+        discountRate: 1_000,
+        vatRate: 100,
+        expected: 10 * ONE,
+      },
+      { product: null, name: "Bilinmeyen", vatRate: 2_000, unitPrice: 0 },
+    ]);
+    const refused = (sheet: unknown[][]) =>
+      shop.refused("purchase.receiving.start", { ...input, number: "", sheet })
+        .fields;
+    expect(refused([["a", "b"]])).toMatchObject([{ field: "file" }]);
+    expect(refused([["Kod", "Miktar"]])).toMatchObject([{ field: "file" }]);
+    const plain = start(shop, {
+      ...input,
+      number: "",
+      date: "2026-12-01",
+      sheet: [
+        ["Kod", "Adet"],
+        [MILK, "x"],
+        [MILK, 2],
+        ["999", 1],
+      ],
+    });
+    expect(plain.date).toBe("2026-12-01");
+    expect(compare(shop, plain).lines).toMatchObject([
+      { product: milk.id, unitPrice: 20 * ONE },
+      { name: "999" },
+    ]);
+  });
+});
+
+describe("a receipt by hand", () => {
+  it("makes its document from what was read and what the lines were given", () => {
+    const shop = openShop();
+    const supplier = shop.supplier();
+    const milk = shop.product({
+      barcode: MILK,
+      purchase_price: 12 * ONE,
+      vat_rate: 2_000,
+    });
+    const tea = shop.product();
+    const receiving = start(shop, { source: "manual", supplier: supplier.id });
+    expect(
+      shop.refused("purchase.receiving.post", {
+        id: receiving.id,
+        version: receiving.version,
+      })
+    ).toMatchObject({ details: { reason: "nothingRead" } });
+    scan(shop, receiving, MILK, { quantity: 5 * ONE });
+    const extra = scan(shop, receiving, MILK);
+    expect(extra.total).toBe(6 * ONE);
+    shop.call("purchase.receiving.unscan", {
+      id: receiving.id,
+      scan: extra.scan,
+    });
+    expect(
+      shop.refused("purchase.receiving.unscan", {
+        id: receiving.id,
+        scan: extra.scan,
+      }).code
+    ).toBe("WRONG_STATUS");
+    expect(
+      shop.refused("purchase.receiving.unscan", {
+        id: receiving.id,
+        scan: "yok",
+      }).code
+    ).toBe("NOT_FOUND");
+    expect(
+      shop.call<object[]>("purchase.receiving.scans", { id: receiving.id })
+    ).toHaveLength(2);
+    const line = (input: object) =>
+      shop.call<Compared>("purchase.receiving.line", {
+        id: receiving.id,
+        ...input,
+      });
+    const [kept] = line({ product: milk.id }).lines;
+    expect(kept).toMatchObject({ expected: 5 * ONE, unitPrice: 10 * ONE });
+    const priced = line({
+      line: kept!.line,
+      unitPrice: 9 * ONE,
+      discountRate: 1_000,
+      vatRate: 0,
+      quantity: 5 * ONE,
+    });
+    expect(priced.totals).toMatchObject({ subtotal: 4_050, payable: 4_050 });
+    line({ line: kept!.line, vatRate: 2_000 });
+    const added = line({
+      product: tea.id,
+      quantity: ONE,
+      unitPrice: ONE,
+      vatRate: 100,
+      discountRate: 0,
+    });
+    expect(added.lines).toHaveLength(2);
+    expect(
+      shop.refused("purchase.receiving.line", { id: receiving.id, line: "yok" })
+        .code
+    ).toBe("NOT_FOUND");
+    line({ line: added.lines[1]!.line, remove: true });
+    line({ product: shop.product().id });
+    shop.call("purchase.receiving.scan", {
+      id: receiving.id,
+      product: tea.id,
+      quantity: 2 * ONE,
+    });
+    const checked = shop.call<Row>("purchase.receiving.check", {
+      id: receiving.id,
+      version: receiving.version,
+    });
+    expect(checked.status).toBe("checked");
+    expect(
+      shop.refused("purchase.receiving.post", {
+        id: receiving.id,
+        version: receiving.version,
+      }).code
+    ).toBe("CONFLICT");
+    const done = post(shop, receiving);
+    expect(done).toMatchObject({
+      status: "posted",
+      number: "ALS2026000000001",
+    });
+    expect(compare(shop, receiving).lines).toHaveLength(2);
+    expect(shop.onHand(milk.id)).toBe(5 * ONE);
+    expect(shop.onHand(tea.id)).toBe(2 * ONE);
+    expect(owed(shop, supplier.id)).toBe(4_860);
+    expect(
+      shop.rows("purchase.receiving", {
+        search: "als2026",
+        filters: { status: ["posted"] },
+        sort: { field: "date", direction: "asc" },
+      })
+    ).toHaveLength(1);
+    expect(
+      shop.call<{ hits?: object[] }>("shell.search", { text: "Yıldız" })
+    ).toBeDefined();
+    expect(shop.refused("purchase.receiving:save", {}).code).toBe("INVALID");
+    expect(
+      shop.refused("purchase.receiving:remove", {
+        id: receiving.id,
+        version: 9,
+      }).code
+    ).toBe("WRONG_STATUS");
+    expect(shop.answer("purchase.receiving:get", "yok")).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("asks for a batch and its day, and reads boxes one by one", () => {
+    const shop = openShop();
+    const supplier = shop.supplier();
+    const cheese = shop.product({ name: "Peynir", tracking: "lot" });
+    const drug = shop.product({ name: "İlaç", tracking: "box", barcode: MILK });
+    const ring = shop.product({ name: "Yüzük", tracking: "serial" });
+    const receiving = start(shop, {
+      source: "manual",
+      supplier: supplier.id,
+      number: "7",
+    });
+    const read = (input: object) => ({ id: receiving.id, ...input });
+    const field = (input: object) =>
+      shop.refused("purchase.receiving.scan", read(input)).fields[0]?.field;
+    expect(field({ product: cheese.id })).toBe("lot");
+    expect(field({ product: cheese.id, lot: "P1" })).toBe("expiresOn");
+    expect(field({ product: ring.id })).toBe("code");
+    expect(field({ product: drug.id })).toBe("code");
+    expect(field({ code: "yok" })).toBe("code");
+    expect(field({})).toBe("code");
+    shop.call(
+      "purchase.receiving.scan",
+      read({
+        product: cheese.id,
+        lot: "P1",
+        expiresOn: "2027-03-01",
+        quantity: 4 * ONE,
+      })
+    );
+    scan(shop, receiving, box("S1"));
+    scan(shop, receiving, box("S2"));
+    expect(field({ code: box("S1") })).toBe("code");
+    post(shop, receiving);
+    expect(shop.onHand(drug.id)).toBe(2 * ONE);
+    expect(shop.rows("stock.lot")).toMatchObject([
+      { lot_no: "P1", quantity: 4 * ONE },
+      { lot_no: "L1", quantity: 2 * ONE, expires_on: "2028-01-31" },
+    ]);
+    const next = start(shop, { source: "manual", supplier: supplier.id });
+    expect(
+      shop.refused("purchase.receiving.scan", { id: next.id, code: box("S1") })
+        .code
+    ).toBe("CONFLICT");
+    const cancelled = shop.call<Row>("purchase.receiving.cancel", {
+      id: next.id,
+      version: next.version,
+      reason: "Vazgeçildi",
+    });
+    expect(cancelled.status).toBe("cancelled");
+    // The boxes and the batch go back to their supplier.
+    const [batch] = shop.rows("stock.lot");
+    const back = shop.call<{
+      document: string;
+      number: string;
+      payable: number;
+    }>("purchase.return.create", {
+      supplier: supplier.id,
+      date: "2026-12-22",
+      note: "Hasarlı",
+      lines: [
+        {
+          product: cheese.id,
+          quantity: ONE,
+          lot: batch!.id,
+          unitPrice: 10 * ONE,
+        },
+        { product: drug.id, quantity: ONE, code: box("S1") },
+      ],
+    });
+    expect(back.number).toBe("IAD2026000000001");
+    expect(shop.onHand(drug.id)).toBe(ONE);
+    expect(shop.onHand(cheese.id)).toBe(3 * ONE);
+    expect(owed(shop, supplier.id)).toBe(-back.payable);
+    shop.call("purchase.return.cancel", {
+      document: back.document,
+      reason: "Vazgeçildi",
+    });
+    expect(shop.onHand(drug.id)).toBe(2 * ONE);
+    expect(owed(shop, supplier.id)).toBe(0);
+    expect(
+      shop.refused("purchase.return.cancel", { document: "yok", reason: "x" })
+        .code
+    ).toBe("NOT_FOUND");
+    expect(
+      shop.refused("purchase.return.create", {
+        supplier: supplier.id,
+        lines: [{ product: drug.id, quantity: ONE, code: "bilinmeyen" }],
+      }).code
+    ).toBe("INVALID");
+  });
+});
+
+describe("the net cost", () => {
+  it("spreads the free goods and the discount over what comes", () => {
+    const shop = openShop();
+    const net = (input: object) => shop.call("purchase.netCost", input);
+    expect(net({ listPrice: 100 * ONE })).toEqual({ netCost: 100 * ONE });
+    expect(
+      net({
+        listPrice: 110 * ONE,
+        discount: 1_000,
+        bonusBase: 10 * ONE,
+        bonus: ONE,
+      })
+    ).toEqual({ netCost: 90 * ONE });
+  });
+});

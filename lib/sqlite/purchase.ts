@@ -1,0 +1,191 @@
+import { uniqueKey } from "@handijitcom/data";
+import { mulDiv } from "@handijitcom/decimal";
+import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
+import type {
+  CommercialDocument,
+  LineInput,
+} from "@handijitcom/domain-commercial-document";
+import type { WarehouseId } from "@handijitcom/domain-stock";
+
+import type { GoodsMoves } from "./goods";
+import { refuse } from "./kit";
+import type { RetailWorld, StoredRow, VariantHead } from "./world";
+
+const ONE = 10_000;
+const VARIANT = "product.variant";
+/** The stock movements of a purchase document carry it as their source. */
+const DOCUMENT_SOURCE = "commercialdocument.document";
+/** A line without VAT needs its reason; the supplier's own invoice does not say it apart. */
+const NO_VAT_REASON = "351";
+
+/** The number series the engine numbers its own purchase documents from. */
+const SERIES = [
+  { prefix: "ALS", name: "Alış faturası", documentType: "purchase_invoice" },
+  { prefix: "SIP", name: "Tedarikçi siparişi", documentType: "purchase_order" },
+  { prefix: "IAD", name: "Alış iadesi", documentType: "purchase_return" },
+] as const;
+
+/** What a supplier's invoice says of a line, kept with it (`priceBasis`). */
+type LineOrigin = {
+  readonly name: string;
+  readonly sellerCode: string | null;
+  readonly gtin: string | null;
+  /** `Qty4`: the product's own units in one of the invoice's (a carton of 24). */
+  readonly factor: number;
+};
+
+/** A line as a file or a page gives it. */
+type AskedLine = {
+  readonly head: VariantHead | null;
+  readonly quantity: number;
+  /** `Price4` without VAT. */
+  readonly unitPrice: number;
+  readonly discountRate?: number;
+  readonly discountAmount?: number;
+  readonly vatRate: number;
+  readonly origin?: LineOrigin;
+};
+
+/** A price without the VAT it includes, and the reverse. */
+const withoutVat = (price: number, vatRate: number): Price4 =>
+  mulDiv(price, 10_000, 10_000 + vatRate) as Price4;
+const withVat = (price: number, vatRate: number): Price4 =>
+  mulDiv(price, 10_000 + vatRate, 10_000) as Price4;
+
+type ReturnLine = {
+  readonly head: VariantHead;
+  readonly quantity: number;
+  readonly lotId: string | null;
+  readonly serialId: string | null;
+  /** `Price4` without VAT; default what the goods cost. */
+  readonly unitPrice?: number | undefined;
+};
+
+/** What the modules that buy and send back share: the lines, the series and a return. */
+const createPurchases = (
+  world: RetailWorld,
+  { goods }: { readonly goods: GoodsMoves }
+) => {
+  const { clock, documents, stock } = world;
+
+  /** The series of the purchase documents, made once for the file. */
+  const installSeries = (): void => {
+    for (const series of SERIES)
+      if (
+        documents.series.list({ documentType: series.documentType }).length ===
+        0
+      )
+        documents.series.create({ ...series, isDefault: true });
+  };
+
+  const lineInput = ({
+    discountAmount = 0,
+    discountRate = 0,
+    head,
+    origin,
+    quantity,
+    unitPrice,
+    vatRate,
+  }: AskedLine): LineInput => ({
+    item: head === null ? null : { type: VARIANT, id: head.variantId },
+    itemCode: head?.code ?? origin?.sellerCode ?? null,
+    description: head?.name ?? origin?.name ?? "",
+    quantity: quantity as Qty4,
+    unitPrice: unitPrice as Price4,
+    discountRates: discountRate === 0 ? [] : [discountRate as Pct2],
+    discountAmount: discountAmount as Kurus,
+    vatRate: vatRate as Pct2,
+    exemptionCode: vatRate === 0 ? NO_VAT_REASON : null,
+    tracksStock: head !== null,
+    warehouse: { type: "stock.warehouse", id: world.shop() },
+    priceBasis: origin === undefined ? null : { ...origin },
+  });
+
+  const originOf = (line: {
+    readonly priceBasis: unknown;
+  }): LineOrigin | null => line.priceBasis as LineOrigin | null;
+  const factorOf = (line: { readonly priceBasis: unknown }): number =>
+    originOf(line)?.factor ?? ONE;
+
+  /** What one of a product costs us now, without VAT: its stock's average, else its card. */
+  const costOf = (head: VariantHead): Price4 => {
+    const average = stock.averageCost(head.variantId);
+    if (average > 0) return average;
+    return withoutVat(head.purchasePrice ?? 0, head.vatRate);
+  };
+
+  /** A return to a supplier made final: the goods leave and what we owe falls. */
+  const sendBack = ({
+    date = clock.today(),
+    lines,
+    note = "",
+    supplier,
+    warehouse = world.shop(),
+  }: {
+    readonly supplier: string;
+    readonly lines: readonly ReturnLine[];
+    readonly date?: string;
+    readonly note?: string;
+    readonly warehouse?: WarehouseId;
+  }): CommercialDocument => {
+    if (lines.length === 0)
+      refuse("INVALID", "İade edilecek ürün ekleyin.", { field: "lines" });
+    const draft = documents.createDraft({
+      type: "purchase_return",
+      date,
+      accountId: world.accountOf(supplier),
+      note: note === "" ? null : note,
+      lines: lines.map(({ head, quantity, unitPrice }) =>
+        lineInput({
+          head,
+          quantity,
+          unitPrice: unitPrice ?? costOf(head),
+          vatRate: head.vatRate,
+        })
+      ),
+    });
+    const final = documents.finalize(draft.id, draft.version);
+    goods.leave(
+      { type: DOCUMENT_SOURCE, id: final.id },
+      lines.map(({ head, lotId, quantity, serialId }) => ({
+        head,
+        warehouse,
+        quantity,
+        lotId,
+        serialId,
+        kind: "purchase_return",
+      }))
+    );
+    return final;
+  };
+
+  /** The contact a tax number or a name belongs to. */
+  const supplierOf = (taxNumber: string | null, name: string): string | null =>
+    world.read.one<{ id: string }>(
+      `SELECT id FROM party_contact WHERE deleted_at IS NULL AND tax_number = ? AND ? <> ''
+        ORDER BY created_at LIMIT 1`,
+      taxNumber ?? "",
+      taxNumber ?? ""
+    )?.id ??
+    world.read
+      .all<StoredRow & { readonly name: string }>(
+        "SELECT id, name FROM party_contact WHERE deleted_at IS NULL"
+      )
+      .find((row) => uniqueKey(row.name) === uniqueKey(name))?.id ??
+    null;
+
+  return {
+    costOf,
+    factorOf,
+    installSeries,
+    lineInput,
+    originOf,
+    sendBack,
+    supplierOf,
+  };
+};
+
+type Purchases = ReturnType<typeof createPurchases>;
+
+export type { AskedLine, LineOrigin, Purchases, ReturnLine };
+export { createPurchases, DOCUMENT_SOURCE, withoutVat, withVat };

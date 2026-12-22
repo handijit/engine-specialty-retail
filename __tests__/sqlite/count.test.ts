@@ -72,6 +72,12 @@ describe("a count", () => {
       shop.refused("count.entry.remove", { session: session.id, entry: "yok" })
         .code
     ).toBe("NOT_FOUND");
+    expect(
+      shop.refused("count.entry.remove", {
+        session: session.id,
+        entry: wrong.entry,
+      }).code
+    ).toBe("WRONG_STATUS");
     add(4);
     // Two leave after the count: they are no difference.
     shop.call("stock.scrap", {
@@ -97,7 +103,7 @@ describe("a count", () => {
     expect(result.missing).toMatchObject([{ name: "Çay", expected: 3 * ONE }]);
     expect(
       shop.call<Row[]>("count.entry.last", { session: session.id })
-    ).toHaveLength(5);
+    ).toHaveLength(4);
     expect(approve(shop, session)).toMatchObject({
       status: "approved",
       counted: 2,
