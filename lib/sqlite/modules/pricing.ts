@@ -551,7 +551,7 @@ const pricingModule = (
             refuse("INVALID", "Seçime uyan, fiyatı olan ürün yok.");
           // In the order the products were written: neighbours lie on the same pages of the file.
           for (const { after, head } of changed.toSorted((a, b) =>
-            a.head.variantId < b.head.variantId ? -1 : 1
+            a.head.variantId.localeCompare(b.head.variantId)
           ))
             setPrice(head, after);
           return answer;
