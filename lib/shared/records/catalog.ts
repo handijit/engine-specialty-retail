@@ -1,0 +1,304 @@
+import { PRODUCT_FIELDS, SYSTEM_UNITS } from "@handijitcom/domain-product";
+import { defineRecord } from "@handijitcom/engine-kit";
+
+/**
+ * How a product is followed: by quantity, by lot and expiry day, box by box with the number its
+ * data matrix has (a medicine), or one piece at a time with the shop's own code (a jewel).
+ */
+const TRACKING_OPTIONS = Object.freeze([
+  { value: "none", label: "Adet" },
+  { value: "lot", label: "Lot ve son tarih" },
+  { value: "box", label: "Karekodlu kutu" },
+  { value: "serial", label: "Tekil" },
+] as const);
+
+const UNIT_OPTIONS = Object.freeze(
+  SYSTEM_UNITS.map(({ name, symbol }) => ({ value: symbol, label: name }))
+);
+
+/** The marks a sale restriction looks at (`product_flag`). */
+const PRODUCT_FLAGS = Object.freeze([
+  { value: "alcohol", label: "Alkol" },
+  { value: "tobacco", label: "Tütün" },
+] as const);
+
+/**
+ * Ürün (`catalog.product`): a domain-product card with one variant. Prices are the consumer's,
+ * VAT included. The critical level, the order multiple and the shelf are the variant's stock
+ * policy in the shop's own warehouse.
+ */
+const PRODUCT = defineRecord({
+  id: "product",
+  module: "catalog",
+  class: "main",
+  channel: "catalog.product",
+  terms: { one: "product", many: "product.plural" },
+  fields: {
+    name: PRODUCT_FIELDS.name,
+    code: { ...PRODUCT_FIELDS.code, label: "Ürün kodu" },
+    barcode: PRODUCT_FIELDS.barcode,
+    group: { ...PRODUCT_FIELDS.group, required: true },
+    unit: { ...PRODUCT_FIELDS.unit, options: UNIT_OPTIONS },
+    tracking: {
+      kind: "choice",
+      label: "İzleme",
+      required: true,
+      default: "none",
+      options: TRACKING_OPTIONS,
+    },
+    vat_rate: { ...PRODUCT_FIELDS.vat_rate, default: 100 },
+    sale_price: { ...PRODUCT_FIELDS.sale_price, label: "Satış fiyatı" },
+    purchase_price: {
+      ...PRODUCT_FIELDS.purchase_price,
+      label: "Alış fiyatı (KDV dahil)",
+    },
+    brand: PRODUCT_FIELDS.brand,
+    origin: { kind: "text", label: "Menşe", maxLength: 60 },
+    scale_plu: {
+      kind: "integer",
+      label: "Terazi kodu (PLU)",
+      min: 1,
+      max: 99_999,
+      grouping: false,
+    },
+    net_weight: {
+      kind: "integer",
+      label: "Net ağırlık (gram)",
+      min: 1,
+      help: "Raf etiketindeki kilogram fiyatı bundan hesaplanır.",
+    },
+    alcohol: { kind: "boolean", label: "Alkol" },
+    tobacco: { kind: "boolean", label: "Tütün" },
+    critical: {
+      kind: "number",
+      label: "Kritik seviye",
+      scale: "qty4",
+      min: 0,
+    },
+    order_multiple: {
+      kind: "number",
+      label: "Sipariş katı",
+      scale: "qty4",
+      min: 1,
+      help: "Sipariş önerisi bu miktarın katına yuvarlanır (koli içi adet).",
+    },
+    shelf: { kind: "text", label: "Raf yeri", maxLength: 32 },
+    equivalent_group: {
+      kind: "text",
+      label: "Eşdeğer grubu",
+      maxLength: 60,
+      help: "Aynı grup kodunu taşıyan ürünler birbirinin yerine önerilir.",
+    },
+    opening_stock: {
+      kind: "number",
+      label: "Açılış stoğu",
+      scale: "qty4",
+      min: 1,
+      help: "Yalnız yeni üründe; adetle izlenen ürünün eldeki miktarı.",
+    },
+    active: PRODUCT_FIELDS.active,
+    on_hand: PRODUCT_FIELDS.on_hand,
+    is_critical: { kind: "boolean", label: "Kritik", readOnly: true },
+  },
+  title: "name",
+  list: {
+    columns: [
+      { field: "code" },
+      { field: "name" },
+      { field: "group", sortable: false },
+      { field: "sale_price" },
+      { field: "on_hand", sortable: false },
+    ],
+    defaultSort: { field: "name", direction: "asc" },
+    filters: [
+      { id: "group", label: "Grup", field: "group", kind: "ref" },
+      { id: "tracking", label: "İzleme", field: "tracking", kind: "choice" },
+      {
+        id: "critical",
+        label: "Kritik",
+        field: "is_critical",
+        kind: "boolean",
+      },
+      { id: "active", label: "Etkin", field: "active", kind: "boolean" },
+    ],
+  },
+  import: {
+    key: "code",
+    headers: {
+      name: ["Ürün adı", "Ürün", "Stok adı"],
+      code: ["Kod", "Stok kodu"],
+      group: ["Kategori", "Reyon"],
+      vat_rate: ["KDV", "KDV %"],
+      sale_price: ["Fiyat", "Perakende fiyat"],
+      purchase_price: ["Alış fiyatı", "Maliyet"],
+      scale_plu: ["PLU", "Terazi kodu"],
+    },
+    duplicates: ["barcode"],
+  },
+  export: {
+    columns: [
+      "code",
+      "barcode",
+      "name",
+      "group",
+      "brand",
+      "unit",
+      "tracking",
+      "vat_rate",
+      "sale_price",
+      "purchase_price",
+      "critical",
+      "shelf",
+      "on_hand",
+    ],
+  },
+});
+
+/** Ürün grubu (`catalog.group`): Ayarlar › Ürün grupları. */
+const PRODUCT_GROUP = defineRecord({
+  id: "product_group",
+  module: "catalog",
+  class: "main",
+  channel: "catalog.group",
+  terms: { one: "group", many: "group.plural" },
+  fields: {
+    name: {
+      kind: "text",
+      label: "Grup adı",
+      required: true,
+      search: true,
+      maxLength: 60,
+    },
+    parent: {
+      kind: "ref",
+      label: "Üst grup",
+      record: "product_group",
+      display: "name",
+      table: "product_group",
+    },
+    product_count: { kind: "integer", label: "Ürün", readOnly: true },
+  },
+  title: "name",
+  list: {
+    columns: [
+      { field: "name" },
+      { field: "parent", sortable: false },
+      { field: "product_count", sortable: false },
+    ],
+    defaultSort: { field: "name", direction: "asc" },
+  },
+});
+
+/** Tartı etiketi (`catalog.barcode-rule`): how a scale's own label is read. */
+const BARCODE_RULE = defineRecord({
+  id: "barcode_rule",
+  module: "catalog",
+  class: "main",
+  channel: "catalog.barcode-rule",
+  terms: { one: "barcodeRule", many: "barcodeRule.plural" },
+  fields: {
+    name: { kind: "text", label: "Ad", required: true, maxLength: 60 },
+    prefix: {
+      kind: "text",
+      label: "Önek",
+      required: true,
+      maxLength: 4,
+      help: "Etiketin ilk hanesi 2'dir: 27, 28 gibi.",
+    },
+    measure: {
+      kind: "choice",
+      label: "Etikette yazan",
+      required: true,
+      default: "weight",
+      options: [
+        { value: "weight", label: "Gram" },
+        { value: "price", label: "Tutar" },
+      ],
+    },
+    item_digits: {
+      kind: "integer",
+      label: "PLU hanesi",
+      required: true,
+      default: 5,
+      min: 1,
+      max: 10,
+    },
+    value_digits: {
+      kind: "integer",
+      label: "Değer hanesi",
+      required: true,
+      default: 5,
+      min: 1,
+      max: 10,
+    },
+    decimals: {
+      kind: "integer",
+      label: "Ondalık hane",
+      required: true,
+      default: 3,
+      min: 0,
+      max: 4,
+      help: "Gramda 3 (kilogramın binde biri), tutarda 2 (kuruş).",
+    },
+  },
+  title: "name",
+  list: {
+    columns: [{ field: "prefix" }, { field: "name" }, { field: "measure" }],
+    defaultSort: { field: "prefix", direction: "asc" },
+  },
+});
+
+/** Hızlı tuş (`catalog.quick-key`): a product on a button of the sale screen. */
+const QUICK_KEY = defineRecord({
+  id: "quick_key",
+  module: "catalog",
+  class: "main",
+  channel: "catalog.quick-key",
+  terms: { one: "quickKey", many: "quickKey.plural" },
+  fields: {
+    page: {
+      kind: "integer",
+      label: "Sayfa",
+      required: true,
+      default: 1,
+      min: 1,
+      max: 20,
+    },
+    position: {
+      kind: "integer",
+      label: "Sıra",
+      required: true,
+      min: 1,
+      max: 64,
+    },
+    product: {
+      kind: "ref",
+      label: "Ürün",
+      record: "product",
+      display: "name",
+      table: "product_product",
+      required: true,
+    },
+    label: { kind: "text", label: "Tuştaki yazı", maxLength: 30 },
+    product_name: { kind: "text", label: "Ürün adı", readOnly: true },
+  },
+  title: "product_name",
+  list: {
+    columns: [
+      { field: "page" },
+      { field: "position" },
+      { field: "product_name", sortable: false },
+      { field: "label", sortable: false },
+    ],
+    defaultSort: { field: "page", direction: "asc" },
+  },
+});
+
+export {
+  BARCODE_RULE,
+  PRODUCT,
+  PRODUCT_FLAGS,
+  PRODUCT_GROUP,
+  QUICK_KEY,
+  TRACKING_OPTIONS,
+};

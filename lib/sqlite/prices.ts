@@ -1,0 +1,189 @@
+import { lineAmount, mulDiv } from "@handijitcom/decimal";
+import type { Price4, Qty4 } from "@handijitcom/decimal";
+
+import { refuse } from "./kit";
+import type { RetailWorld, VariantHead } from "./world";
+
+/** Where a line's price came from; it stays with the line (`price_basis_json`). */
+type PriceBasis = {
+  readonly source: "card" | "official" | "discount";
+  /** The rule's code; null for a card that has none. */
+  readonly rule: string | null;
+  /** The price before the discount. */
+  readonly listPrice: number | null;
+  /** The day the table's price is of; null for the card's. */
+  readonly pricedOn: string | null;
+  readonly lotId: string | null;
+};
+
+type Quote = {
+  readonly unitPrice: Price4;
+  /** `Kurus` for the quantity asked. */
+  readonly amount: number;
+  readonly basis: PriceBasis;
+};
+
+type RuleRow = {
+  readonly id: string;
+  readonly code: string;
+  readonly kind: "fixed" | "official_price" | "rate_and_labor";
+  readonly rounding: number;
+};
+
+/** A `Price4` in one kuruş. */
+const PRICE_KURUS = 100;
+
+/** Rounds a price to whole steps of so many kuruş, a half up. */
+const roundedTo = (price: number, kurus: number): number => {
+  const step = kurus * PRICE_KURUS;
+  return Math.floor((price * 2 + step) / (step * 2)) * step;
+};
+
+/**
+ * The one price of a product (engine document section 2, `pricing`): a reduced batch's price,
+ * the day's price of the whole product, then its rule: the product's own, its deepest group's,
+ * and the card's price when there is none.
+ */
+const createPrices = ({
+  clock,
+  headOf,
+  read,
+}: Pick<RetailWorld, "clock" | "headOf" | "read">) => {
+  const ruleOf = ({ groupId, variantId }: VariantHead): RuleRow | undefined =>
+    read.one<RuleRow>(
+      `WITH RECURSIVE up(id, depth) AS (
+         SELECT ?1, 1 WHERE ?1 IS NOT NULL
+         UNION ALL SELECT g.parent_id, up.depth + 1 FROM product_group g
+           JOIN up ON up.id = g.id WHERE g.parent_id IS NOT NULL)
+       SELECT r.id AS id, r.code AS code, r.kind AS kind, r.rounding_kurus AS rounding
+       FROM retail_price_rule_scope s JOIN retail_price_rule r ON r.id = s.rule_id
+       LEFT JOIN up ON s.scope_type = 'group' AND up.id = s.scope_id
+       WHERE s.deleted_at IS NULL AND r.deleted_at IS NULL AND r.active = 1
+         AND ((s.scope_type = 'variant' AND s.scope_id = ?2) OR up.id IS NOT NULL)
+       ORDER BY COALESCE(up.depth, 0) LIMIT 1`,
+      groupId,
+      variantId
+    );
+  type Table = { readonly price: number | null; readonly day: string };
+  const official = (variantId: string, day: string): Table | undefined =>
+    read.one<Table>(
+      `SELECT sell_price AS price, priced_on AS day FROM retail_daily_price
+        WHERE kind = 'official' AND price_key = ? AND priced_on <= ? AND deleted_at IS NULL
+        ORDER BY priced_on DESC LIMIT 1`,
+      variantId,
+      day
+    );
+  const reduced = (
+    variantId: string,
+    lotId: string | null,
+    day: string
+  ): (Table & { readonly lot: string | null }) | undefined =>
+    (lotId === null
+      ? undefined
+      : read.one<Table & { lot: string | null }>(
+          `SELECT sell_price AS price, priced_on AS day, lot_id AS lot FROM retail_daily_price
+            WHERE kind = 'intraday' AND price_key = ? AND lot_id = ? AND priced_on <= ?
+              AND deleted_at IS NULL ORDER BY priced_on DESC LIMIT 1`,
+          variantId,
+          lotId,
+          day
+        )) ??
+    read.one<Table & { lot: string | null }>(
+      `SELECT sell_price AS price, priced_on AS day, lot_id AS lot FROM retail_daily_price
+        WHERE kind = 'intraday' AND price_key = ? AND lot_id IS NULL AND priced_on = ?
+          AND deleted_at IS NULL`,
+      variantId,
+      day
+    );
+
+  /** A product's price now, without a discount; null when nobody has given it one. */
+  const listPrice = (
+    head: VariantHead,
+    day = clock.today()
+  ): { readonly price: number | null; readonly basis: PriceBasis } => {
+    const rule = ruleOf(head);
+    const table =
+      rule?.kind === "official_price"
+        ? official(head.variantId, day)
+        : undefined;
+    const base = table === undefined ? head.salePrice : table.price;
+    const price =
+      base === null || rule === undefined
+        ? base
+        : roundedTo(base, rule.rounding);
+    return {
+      price,
+      basis: {
+        source: table === undefined ? "card" : "official",
+        rule: rule?.code ?? null,
+        listPrice: price,
+        pricedOn: table?.day ?? null,
+        lotId: null,
+      },
+    };
+  };
+
+  const quote = ({
+    day = clock.today(),
+    lotId = null,
+    quantity,
+    variantId,
+  }: {
+    readonly variantId: string;
+    readonly quantity: number;
+    readonly lotId?: string | null;
+    readonly day?: string;
+  }): Quote => {
+    const head = headOf(variantId);
+    const list = listPrice(head, day);
+    const cut = reduced(variantId, lotId, day);
+    const isCut =
+      cut !== undefined &&
+      cut.price !== null &&
+      (list.price === null || cut.price < list.price);
+    const price = isCut ? cut.price : list.price;
+    if (price === null)
+      return refuse("INVALID", `${head.name} için satış fiyatı girilmemiş.`, {
+        field: "unit_price",
+        details: { reason: "priceMissing" },
+      });
+    return {
+      unitPrice: price as Price4,
+      amount: lineAmount(quantity as Qty4, price as Price4),
+      basis: isCut
+        ? {
+            ...list.basis,
+            source: "discount",
+            pricedOn: cut.day,
+            lotId: cut.lot,
+          }
+        : list.basis,
+    };
+  };
+  return { listPrice, quote, ruleOf };
+};
+
+type Prices = ReturnType<typeof createPrices>;
+
+/** What a piece costs after the free goods and the discount: 10 bought, 1 free, 5 % off. */
+const netCost = ({
+  bonus,
+  bonusBase,
+  discount,
+  listPrice,
+}: {
+  readonly listPrice: number;
+  readonly discount: number;
+  readonly bonusBase: number | null;
+  readonly bonus: number | null;
+}): Price4 => {
+  const after = mulDiv(listPrice, 10_000 - discount, 10_000);
+  return (
+    bonusBase === null || bonus === null
+      ? after
+      : mulDiv(after, bonusBase, bonusBase + bonus)
+  ) as Price4;
+};
+
+export type { PriceBasis, Prices, Quote };
+export { createPrices, netCost, roundedTo };

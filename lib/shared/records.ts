@@ -1,10 +1,50 @@
 import type { RecordDefinition } from "@handijitcom/engine-kit";
 
-/** The records engine-kit keeps itself (their tables come from the definition). */
+import {
+  BARCODE_RULE,
+  CONTACT,
+  COUNT_SESSION,
+  ITEM_DEBT,
+  LABEL,
+  LOT,
+  MARGIN_TARGET,
+  PRICE_RULE,
+  PRODUCT,
+  PRODUCT_GROUP,
+  PURCHASE_ORDER,
+  QUICK_KEY,
+  RECEIVING,
+  RETURN_LIST,
+  SHORTAGE,
+  SUPPLIER_TERM,
+  UNIT,
+  WAREHOUSE,
+} from "./records/index";
+
+/** The records engine-kit keeps itself (their tables come from the definition): none here. */
 const RECORDS: readonly RecordDefinition[] = Object.freeze([]);
 
 /** The records a domain package or the engine's own service keeps (`serviceRecordOps`). */
-const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([]);
+const SERVICE_RECORDS = Object.freeze([
+  CONTACT,
+  PRODUCT_GROUP,
+  PRODUCT,
+  BARCODE_RULE,
+  QUICK_KEY,
+  PRICE_RULE,
+  MARGIN_TARGET,
+  WAREHOUSE,
+  UNIT,
+  LOT,
+  ITEM_DEBT,
+  RETURN_LIST,
+  COUNT_SESSION,
+  LABEL,
+  SUPPLIER_TERM,
+  SHORTAGE,
+  PURCHASE_ORDER,
+  RECEIVING,
+]) as unknown as readonly RecordDefinition[];
 
 /** Every record, in the order the export and the import list them. */
 const ALL_RECORDS: readonly RecordDefinition[] = Object.freeze([

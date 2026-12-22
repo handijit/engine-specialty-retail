@@ -14,8 +14,26 @@ type MessageText = {
  */
 const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([]);
 
+/** The settings of the engine by what they decide. */
+const SETTING = Object.freeze({
+  /** The value (kuruş) a count's difference may reach without a reason. */
+  countLimit: "limit.countDifference",
+  /** How many days ahead Son kullanma looks. */
+  expiryDays: "expiry.days",
+  /** The label sizes, by the label's kind. */
+  shelfLabel: "labels.size.shelf",
+  discountLabel: "labels.size.discount",
+  unitLabel: "labels.size.unit",
+} as const);
+
 /** Every setting's value until the user changes it. */
-const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({});
+const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
+  [SETTING.countLimit]: 50_000,
+  [SETTING.expiryDays]: 90,
+  [SETTING.shelfLabel]: "60x40",
+  [SETTING.discountLabel]: "60x40",
+  [SETTING.unitLabel]: "72x10",
+});
 
 export type { MessageText };
-export { MESSAGE_TEXTS, SETTING_DEFAULTS };
+export { MESSAGE_TEXTS, SETTING, SETTING_DEFAULTS };

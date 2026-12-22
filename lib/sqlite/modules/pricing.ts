@@ -1,0 +1,653 @@
+import {
+  MARGIN_TARGET,
+  PRICE_RULE,
+} from "@handijitcom/engine-specialty-retail";
+import type { ProductId } from "@handijitcom/domain-product";
+import { changedPrice } from "@handijitcom/domain-pricing";
+import type { PriceChange } from "@handijitcom/domain-pricing";
+import { mulDiv } from "@handijitcom/decimal";
+import type { Price4 } from "@handijitcom/decimal";
+import { uniqueKey } from "@handijitcom/data";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  allOf,
+  fieldOf,
+  inClause,
+  operation,
+  operationTable,
+  readPage,
+  searchClause,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import { IN, marks, refuse } from "../kit";
+import type { Prices } from "../prices";
+import type { RetailWorld, StoredRow, VariantHead } from "../world";
+
+type Ending = "none" | "x0" | "x50" | "x90" | "x99";
+type ScopeRow = StoredRow & {
+  readonly rule_id: string;
+  readonly scope_type: "variant" | "group";
+  readonly scope_id: string;
+};
+type RuleRow = StoredRow & {
+  readonly code: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly rounding_kurus: number;
+  readonly manual_price: string;
+  readonly active: number;
+};
+type DailyRow = StoredRow & {
+  readonly kind: "daily" | "official" | "intraday";
+  readonly price_key: string;
+  readonly lot_id: string | null;
+  readonly priced_on: string;
+  readonly buy_price: number | null;
+  readonly sell_price: number | null;
+  readonly source: string;
+  readonly pinned: number;
+  readonly reason: string;
+  readonly code: string;
+};
+
+/** A lira in `Price4`. */
+const LIRA = 10_000;
+/** The step of each ending and what it leaves off the step: 12,90 is 13 lira less 10 kuruş. */
+const ENDINGS: Readonly<
+  Record<Exclude<Ending, "none">, readonly [number, number]>
+> = {
+  x0: [LIRA, 0],
+  x50: [LIRA / 2, 0],
+  x90: [LIRA, 1_000],
+  x99: [LIRA, 100],
+};
+
+/** The first price at or over the one worked out that ends the way the shop writes prices. */
+const endingAt = (price: number, ending: Ending): number => {
+  if (ending === "none") return Math.ceil(price / 100) * 100;
+  const [step, off] = ENDINGS[ending];
+  return Math.ceil((price + off) / step) * step - off;
+};
+
+const filterInput = z.object({
+  groups: z.array(IN.id).max(500).default([]),
+  brand: z.string().trim().max(120).default(""),
+  products: z.array(IN.id).max(5_000).default([]),
+});
+
+const changeInput = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("percent"),
+    percent: z.number().int().min(-9_999).max(100_000),
+  }),
+  z.object({
+    kind: z.literal("amount"),
+    amount: z.number().int().min(-1e11).max(1e11),
+  }),
+]);
+
+/** How many changed rows an answer lists; the count is always whole. */
+const SHOWN = 200;
+
+/** `pricing`: the rules, the day's prices, the suggestion, the bulk change and the history. */
+const pricingModule = (
+  world: RetailWorld,
+  { prices }: { readonly prices: Prices }
+): OperationTable => {
+  const { clock, data, operations, product, read, record } = world;
+  const daily = world.store<DailyRow>("daily_price");
+  const ruleStore = world.store<RuleRow>("price_rule");
+  const scopeStore = world.store<ScopeRow>("price_rule_scope");
+  const marginStore = world.store("margin_target");
+
+  // --- Fiyat kuralı -----------------------------------------------------------------------
+  const scopesOf = (rule: string): ScopeRow[] =>
+    scopeStore.list({ where: "rule_id = ?", params: [rule] });
+  const ruleRow = (row: RuleRow) => ({
+    id: row.id,
+    version: row.version,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    deleted_at: row.deleted_at,
+    code: row.code,
+    name: row.name,
+    kind: row.kind,
+    rounding: row.rounding_kurus,
+    manual_price: row.manual_price,
+    active: row.active === 1,
+    scopes: scopesOf(row.id).map(({ scope_id, scope_type }) => ({
+      type: scope_type,
+      record: scope_id,
+    })),
+  });
+  const writeScopes = (
+    rule: string,
+    scopes: readonly {
+      readonly type: "variant" | "group";
+      readonly record: string;
+    }[]
+  ): void => {
+    const keyOf = (type: string, id: string): string => `${type}|${id}`;
+    const wanted = new Map(
+      scopes.map((scope) => [keyOf(scope.type, scope.record), scope])
+    );
+    for (const row of scopesOf(rule))
+      if (!wanted.delete(keyOf(row.scope_type, row.scope_id)))
+        scopeStore.remove(row.id, row.version);
+    for (const { record: scoped, type } of wanted.values()) {
+      const taken = scopeStore.list({
+        where: "scope_type = ? AND scope_id = ?",
+        params: [type, scoped],
+      })[0];
+      if (taken !== undefined)
+        refuse("CONFLICT", "Bu ürün ya da grup başka bir kuralda.", {
+          field: "scopes",
+        });
+      scopeStore.insert({ rule_id: rule, scope_type: type, scope_id: scoped });
+    }
+  };
+  const rules: RecordService = {
+    list: ({ filters, limit, offset, search }) => {
+      const page = readPage<RuleRow>(data.db, {
+        select: "r.*",
+        from: "retail_price_rule r",
+        where: allOf([
+          { sql: "r.deleted_at IS NULL", params: [] },
+          searchClause("r.search", search),
+          inClause("r.kind", filters.kind),
+          ...(typeof filters.active === "boolean"
+            ? [{ sql: "r.active = ?", params: [filters.active ? 1 : 0] }]
+            : []),
+        ]),
+        orderBy: "r.code_key",
+        offset,
+        limit,
+      });
+      return { rows: page.rows.map(ruleRow), total: page.total };
+    },
+    get: (id) => {
+      const row = ruleStore.get(id);
+      return row === undefined ? null : ruleRow(row);
+    },
+    save: ({ id, values, version }, previous) => {
+      const value = fieldOf(values, previous);
+      const row = {
+        code: value("code"),
+        code_key: uniqueKey(value("code") as string),
+        name: value("name"),
+        kind: value("kind"),
+        rounding_kurus: value("rounding"),
+        manual_price: value("manual_price"),
+        active: value("active") === false ? 0 : 1,
+      };
+      const saved =
+        id === null
+          ? ruleStore.insert(row).id
+          : ruleStore.update(id, version as number, row).id;
+      if (Object.hasOwn(values, "scopes"))
+        writeScopes(saved, (value("scopes") ?? []) as never);
+      return saved;
+    },
+    remove: ({ id, version }) => {
+      writeScopes(id, []);
+      ruleStore.remove(id, version);
+    },
+  };
+
+  // --- Hedef kâr --------------------------------------------------------------------------
+  const EVERY = "*";
+  const MARGIN_SQL = `SELECT m.id, m.version, m.created_at, m.updated_at, m.deleted_at,
+      m.group_id AS "group", m.target_pct2 AS target, m.rounding AS rounding,
+      COALESCE(g.name, 'Bütün gruplar') AS group_name
+    FROM retail_margin_target m LEFT JOIN product_group g ON g.id = m.group_id
+    WHERE m.deleted_at IS NULL`;
+  const margins: RecordService = {
+    list: ({ limit, offset }) => {
+      const rows = read.all<StoredRow>(
+        `${MARGIN_SQL} ORDER BY m.group_id IS NOT NULL, g.name_sort`
+      );
+      return { rows: rows.slice(offset, offset + limit), total: rows.length };
+    },
+    get: (id) => read.one<StoredRow>(`${MARGIN_SQL} AND m.id = ?`, id) ?? null,
+    save: ({ id, values, version }, previous) => {
+      const value = fieldOf(values, previous);
+      const group = (value("group") ?? null) as string | null;
+      const key = group ?? EVERY;
+      const taken = marginStore.list({
+        where: "group_key = ?",
+        params: [key],
+      })[0];
+      if (taken !== undefined && taken.id !== id)
+        refuse("CONFLICT", "Bu grubun hedef kârı zaten var.", {
+          field: "group",
+        });
+      const row = {
+        group_id: group,
+        group_key: key,
+        target_pct2: value("target"),
+        rounding: value("rounding"),
+      };
+      return id === null
+        ? marginStore.insert(row).id
+        : marginStore.update(id, version as number, row).id;
+    },
+    remove: ({ id, version }) => {
+      marginStore.remove(id, version);
+    },
+  };
+
+  // --- Günlük fiyat -----------------------------------------------------------------------
+  const rowAt = (
+    kind: DailyRow["kind"],
+    key: string,
+    day: string
+  ): DailyRow | undefined =>
+    daily.list({
+      where: "kind = ? AND price_key = ? AND priced_on = ? AND lot_id IS NULL",
+      params: [kind, key, day],
+    })[0];
+  const putRow = (
+    kind: DailyRow["kind"],
+    key: string,
+    day: string,
+    patch: Readonly<Record<string, unknown>>
+  ): DailyRow => {
+    const stored = rowAt(kind, key, day);
+    return stored === undefined
+      ? daily.insert({ kind, price_key: key, priced_on: day, ...patch })
+      : daily.update(stored.id, stored.version, patch);
+  };
+  const latest = (key: string, day: string): DailyRow | undefined =>
+    read.one<DailyRow>(
+      `SELECT * FROM retail_daily_price WHERE kind = 'daily' AND price_key = ? AND priced_on <= ?
+        AND deleted_at IS NULL ORDER BY priced_on DESC LIMIT 1`,
+      key,
+      day
+    );
+  const dayRows = (day: string) =>
+    read.all(
+      `SELECT d.id, d.version, d.price_key AS key, d.buy_price AS buy, d.sell_price AS sell,
+          d.source, d.pinned = 1 AS pinned, d.updated_at AS updatedAt, d.reason
+        FROM retail_daily_price d WHERE d.kind = 'daily' AND d.priced_on = ?
+          AND d.deleted_at IS NULL ORDER BY d.price_key`,
+      day
+    );
+
+  // --- Toplu değişiklik -------------------------------------------------------------------
+  const picked = (filter: z.output<typeof filterInput>): VariantHead[] => {
+    const { brand, groups, products } = filter;
+    const where = [
+      "p.deleted_at IS NULL AND v.deleted_at IS NULL AND p.status = 'active'",
+    ];
+    const params: string[] = [];
+    if (groups.length > 0) {
+      where.push(`p.group_id IN (WITH RECURSIVE down(id) AS (
+          SELECT id FROM product_group WHERE id IN (${marks(groups)})
+          UNION SELECT g.id FROM product_group g JOIN down ON g.parent_id = down.id
+        ) SELECT id FROM down)`);
+      params.push(...groups);
+    }
+    if (products.length > 0) {
+      where.push(`p.id IN (${marks(products)})`);
+      params.push(...products);
+    }
+    const rows = read.all<{ id: string; brand: string }>(
+      `SELECT v.id AS id, p.brand AS brand FROM product_product p
+        JOIN product_variant v ON v.product_id = p.id
+        WHERE ${where.join(" AND ")} ORDER BY p.name_sort, p.id`,
+      ...params
+    );
+    const key = uniqueKey(brand);
+    return rows
+      .filter((row) => key === "" || uniqueKey(row.brand) === key)
+      .map((row) => world.headOf(row.id));
+  };
+  const setPrice = (head: VariantHead, price: number): void => {
+    const card = product.products.get(head.productId as ProductId);
+    if (card === null) return;
+    product.products.save({
+      ...card,
+      variants: card.variants.map((variant) =>
+        variant.id === head.variantId
+          ? { ...variant, salePrice: price as Price4 }
+          : variant
+      ),
+    });
+  };
+  const priceRow = (
+    head: VariantHead,
+    before: number | null,
+    after: number
+  ) => ({
+    product: head.productId,
+    code: head.code,
+    name: head.name,
+    before,
+    after,
+  });
+
+  // --- Öneri ------------------------------------------------------------------------------
+  const targetOf = (
+    group: string | null
+  ): { readonly target: number; readonly rounding: Ending } | undefined =>
+    read.one(
+      `WITH RECURSIVE up(id, depth) AS (
+         SELECT ?1, 1 WHERE ?1 IS NOT NULL
+         UNION ALL SELECT g.parent_id, up.depth + 1 FROM product_group g
+           JOIN up ON up.id = g.id WHERE g.parent_id IS NOT NULL)
+       SELECT m.target_pct2 AS target, m.rounding AS rounding FROM retail_margin_target m
+       LEFT JOIN up ON up.id = m.group_id
+       WHERE m.deleted_at IS NULL AND (m.group_key = '*' OR up.id IS NOT NULL)
+       ORDER BY m.group_key = '*', up.depth LIMIT 1`,
+      group
+    );
+
+  return {
+    ...record(PRICE_RULE as never, rules),
+    ...record(MARGIN_TARGET as never, margins),
+    ...operationTable(operations, "pricing", {
+      "pricing.quote": operation({
+        input: z.object({
+          product: IN.id,
+          quantity: IN.quantity.default(10_000),
+          lot: IN.id.nullable().default(null),
+          day: IN.day.optional(),
+        }),
+        run: ({ day, lot, product: id, quantity }) =>
+          prices.quote({
+            variantId: world.variantOf(id).variantId,
+            quantity,
+            lotId: lot,
+            ...(day === undefined ? {} : { day }),
+          }),
+      }),
+      "pricing.daily.list": operation({
+        input: z.object({ day: IN.day }),
+        run: ({ day }) => dayRows(day),
+      }),
+      "pricing.daily.save": operation({
+        input: z.object({
+          day: IN.day,
+          rows: z
+            .array(
+              z.object({
+                key: z.string().trim().min(1).max(64),
+                buy: IN.price.nullable().default(null),
+                sell: IN.price.nullable().default(null),
+              })
+            )
+            .min(1)
+            .max(200),
+        }),
+        undo: "Günün fiyatı",
+        run: ({ day, rows }) => {
+          for (const { buy, key, sell } of rows)
+            putRow("daily", key, day, {
+              buy_price: buy,
+              sell_price: sell,
+              source: "elle",
+            });
+          return dayRows(day);
+        },
+      }),
+      "pricing.daily.copyPrevious": operation({
+        input: z.object({ day: IN.day }),
+        undo: "Önceki günün fiyatları",
+        run: ({ day }) => {
+          const last = read.one<{ day: string | null }>(
+            `SELECT MAX(priced_on) AS day FROM retail_daily_price
+              WHERE kind = 'daily' AND priced_on < ? AND deleted_at IS NULL`,
+            day
+          )?.day;
+          if (last === null || last === undefined)
+            return refuse("NOT_FOUND", "Daha önce girilmiş fiyat yok.");
+          const rows = daily.list({
+            where: "kind = 'daily' AND priced_on = ?",
+            params: [last],
+          });
+          // What was typed for the day already stays.
+          for (const row of rows)
+            if (rowAt("daily", row.price_key, day) === undefined)
+              putRow("daily", row.price_key, day, {
+                buy_price: row.buy_price,
+                sell_price: row.sell_price,
+                source: `kopya ${last}`,
+              });
+          return dayRows(day);
+        },
+      }),
+      "pricing.rate.current": operation({
+        input: z.object({ key: z.string().trim().min(1).max(64) }),
+        run: ({ key }) => {
+          const row = latest(key, clock.today());
+          return row === undefined
+            ? null
+            : {
+                key,
+                day: row.priced_on,
+                buy: row.buy_price,
+                sell: row.sell_price,
+                source: row.source,
+                at: row.updated_at,
+                pinned: row.pinned === 1,
+                reason: row.reason,
+              };
+        },
+      }),
+      "pricing.rate.pin": operation({
+        input: z.object({
+          key: z.string().trim().min(1).max(64),
+          pinned: z.boolean().default(true),
+          sell: IN.price.optional(),
+          reason: z.string().trim().max(300).default(""),
+        }),
+        undo: "Fiyat sabitlendi",
+        run: ({ key, pinned, reason, sell }) => {
+          if (pinned && reason === "")
+            refuse("INVALID", "Neden sabitlediğinizi yazın.", {
+              field: "reason",
+            });
+          const today = clock.today();
+          const last = latest(key, today);
+          if (last === undefined && sell === undefined)
+            refuse("NOT_FOUND", "Bu fiyat henüz girilmemiş.", {
+              field: "sell",
+            });
+          putRow("daily", key, today, {
+            buy_price: last?.buy_price ?? null,
+            sell_price: sell ?? last?.sell_price ?? null,
+            pinned: pinned ? 1 : 0,
+            source: "elle",
+            reason,
+          });
+          return {};
+        },
+      }),
+      "pricing.suggest": operation({
+        input: filterInput,
+        run: (filter) => {
+          const rows = picked(filter).flatMap((head) => {
+            const target = targetOf(head.groupId);
+            if (target === undefined || head.purchasePrice === null) return [];
+            const after = endingAt(
+              mulDiv(head.purchasePrice, LIRA + target.target, LIRA),
+              target.rounding
+            );
+            return after === head.salePrice
+              ? []
+              : [
+                  {
+                    ...priceRow(head, head.salePrice, after),
+                    cost: head.purchasePrice,
+                    target: target.target,
+                  },
+                ];
+          });
+          return { total: rows.length, rows: rows.slice(0, SHOWN) };
+        },
+      }),
+      "pricing.setPrices": operation({
+        input: z.object({
+          rows: z
+            .array(z.object({ product: IN.id, price: IN.price }))
+            .min(1)
+            .max(5_000),
+        }),
+        undo: "Fiyatlar değişti",
+        run: ({ rows }) => {
+          for (const { price, product: id } of rows)
+            setPrice(world.variantOf(id), price);
+          return { changed: rows.length };
+        },
+      }),
+      "pricing.bulkChange.preview": operation({
+        input: filterInput.extend({
+          change: changeInput,
+          step: z.number().int().min(1).max(100_000).default(1),
+        }),
+        run: ({ change, step, ...filter }) => {
+          const { changed, ...answer } = bulk(filter, change, step);
+          return { ...answer, isEmpty: changed.length === 0 };
+        },
+      }),
+      "pricing.bulkChange": operation({
+        input: filterInput.extend({
+          change: changeInput,
+          step: z.number().int().min(1).max(100_000).default(1),
+        }),
+        undo: "Toplu fiyat değişikliği",
+        run: ({ change, step, ...filter }) => {
+          const { changed, ...answer } = bulk(filter, change, step);
+          if (changed.length === 0)
+            refuse("INVALID", "Seçime uyan, fiyatı olan ürün yok.");
+          for (const { after, head } of changed) setPrice(head, after);
+          return answer;
+        },
+      }),
+      "pricing.officialList.import": operation({
+        input: z.object({
+          day: IN.day,
+          dryRun: z.boolean().default(true),
+          rows: z
+            .array(
+              z.object({
+                code: z.string().trim().min(1).max(64),
+                price: IN.price,
+              })
+            )
+            .min(1)
+            .max(50_000),
+        }),
+        undo: "Resmî fiyat listesi",
+        run: ({ day, dryRun, rows }) => {
+          const missing: string[] = [];
+          let changed = 0;
+          for (const { code, price } of rows) {
+            const found = product.barcodes.lookup(code);
+            if (!found.found) {
+              missing.push(code);
+              continue;
+            }
+            const last = read.one<{ price: number | null }>(
+              `SELECT sell_price AS price FROM retail_daily_price
+                WHERE kind = 'official' AND price_key = ? AND priced_on <= ?
+                  AND deleted_at IS NULL ORDER BY priced_on DESC LIMIT 1`,
+              found.variantId,
+              day
+            );
+            if (last?.price === price) continue;
+            changed += 1;
+            if (!dryRun)
+              putRow("official", found.variantId, day, {
+                sell_price: price,
+                source: "dosya",
+              });
+          }
+          return {
+            changed,
+            same: rows.length - changed - missing.length,
+            missingCount: missing.length,
+            missing: missing.slice(0, SHOWN),
+          };
+        },
+      }),
+      "pricing.history": operation({
+        input: z.object({ product: IN.id }),
+        run: ({ product: id }) => {
+          const { variantId } = world.variantOf(id);
+          const card = read.all<{ at: string; before: string; after: string }>(
+            `SELECT at, json_extract(changes, '$.sale_price[0]') AS before,
+                json_extract(changes, '$.sale_price[1]') AS after
+              FROM data_journal WHERE table_name = 'product_variant' AND row_id = ?
+                AND op IN ('insert', 'update')
+                AND json_type(changes, '$.sale_price') = 'array'
+              ORDER BY seq DESC LIMIT 200`,
+            variantId
+          );
+          const table = read.all<{
+            at: string;
+            day: string;
+            kind: string;
+            after: number | null;
+            lot: string | null;
+          }>(
+            `SELECT d.updated_at AS at, d.priced_on AS day, d.kind AS kind, d.sell_price AS after,
+                l.lot_no AS lot FROM retail_daily_price d LEFT JOIN stock_lot l ON l.id = d.lot_id
+              WHERE d.price_key = ? AND d.deleted_at IS NULL ORDER BY d.priced_on DESC LIMIT 200`,
+            variantId
+          );
+          return [
+            ...card.map((row) => ({ ...row, source: "card", lot: null })),
+            ...table.map(({ after, at, kind, lot }) => ({
+              at,
+              before: null,
+              after,
+              source: kind === "official" ? "official" : "discount",
+              lot,
+            })),
+          ].sort((a, b) => b.at.localeCompare(a.at));
+        },
+      }),
+    }),
+  };
+
+  function bulk(
+    filter: z.output<typeof filterInput>,
+    change: z.output<typeof changeInput>,
+    step: number
+  ) {
+    if (
+      filter.groups.length === 0 &&
+      filter.products.length === 0 &&
+      filter.brand === ""
+    )
+      refuse("INVALID", "Grup, marka ya da ürün seçin.", { field: "groups" });
+    const heads = picked(filter);
+    const changed = heads.flatMap((head) => {
+      if (head.salePrice === null) return [];
+      const after = changedPrice(
+        head.salePrice,
+        change as PriceChange,
+        { scale: 4, minorDigits: 2 },
+        { step }
+      );
+      if (after < 0)
+        refuse("INVALID", `${head.name} için fiyat sıfırın altına iniyor.`, {
+          field: "change",
+        });
+      return after === head.salePrice ? [] : [{ head, after }];
+    });
+    return {
+      changed,
+      total: changed.length,
+      unpriced: heads.filter(({ salePrice }) => salePrice === null).length,
+      rows: changed
+        .slice(0, SHOWN)
+        .map(({ after, head }) => priceRow(head, head.salePrice, after)),
+    };
+  }
+};
+
+export { endingAt, pricingModule };

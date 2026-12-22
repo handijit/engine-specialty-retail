@@ -159,7 +159,7 @@ const TABLES = {
     },
     search: ["code", "name"],
     unique: [["code_key"]],
-    checks: ["kind = 'fixed' OR tariff_id IS NOT NULL"],
+    checks: ["kind <> 'rate_and_labor' OR tariff_id IS NOT NULL"],
   },
   price_rule_scope: {
     columns: {
@@ -190,9 +190,15 @@ const TABLES = {
       source: text,
       pinned: flag(),
       reason: text,
+      // What the discount label's barcode says: the label alone tells the reduced batch.
+      code: text,
+      code_key: {
+        sql: "TEXT NOT NULL DEFAULT ''",
+        spec: { type: "text", businessKey: "code" },
+      },
     },
     unique: [["kind", "price_key", "IFNULL(lot_id, '')", "priced_on"]],
-    index: [["price_key", "kind", "priced_on"]],
+    index: [["price_key", "kind", "priced_on"], ["code_key"], ["lot_id"]],
   },
   // stock
   unit: {

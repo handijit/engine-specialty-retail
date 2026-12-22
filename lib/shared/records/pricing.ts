@@ -1,0 +1,147 @@
+import { defineRecord } from "@handijitcom/engine-kit";
+
+/** Where a price comes from. A sector gives its parameters, never a new kind. */
+const PRICE_RULE_KINDS = Object.freeze([
+  { value: "fixed", label: "Sabit fiyat" },
+  { value: "official_price", label: "Resmî fiyat" },
+] as const);
+
+/** What a price typed by hand needs. */
+const MANUAL_PRICE_OPTIONS = Object.freeze([
+  { value: "free", label: "Serbest" },
+  { value: "within_limit", label: "Sınır içinde" },
+  { value: "reason", label: "Gerekçeyle" },
+  { value: "never", label: "Değiştirilemez" },
+] as const);
+
+/** How a suggested price ends: 12,90 or 13,00. */
+const MARGIN_ROUNDINGS = Object.freeze([
+  { value: "none", label: "Kuruşuna" },
+  { value: "x0", label: "Tam lira" },
+  { value: "x50", label: "50 kuruş" },
+  { value: "x90", label: "90 kuruş" },
+  { value: "x99", label: "99 kuruş" },
+] as const);
+
+const SCOPE_TYPES = Object.freeze([
+  { value: "variant", label: "Ürün" },
+  { value: "group", label: "Ürün grubu" },
+] as const);
+
+/** Fiyat kuralı (`pricing.rule`): the kind of price of a product or of a whole group. */
+const PRICE_RULE = defineRecord({
+  id: "price_rule",
+  module: "pricing",
+  class: "main",
+  channel: "pricing.rule",
+  terms: { one: "priceRule", many: "priceRule.plural" },
+  fields: {
+    code: { kind: "code", label: "Kod", required: true, search: true },
+    name: {
+      kind: "text",
+      label: "Ad",
+      required: true,
+      search: true,
+      maxLength: 80,
+    },
+    kind: {
+      kind: "choice",
+      label: "Tür",
+      required: true,
+      default: "fixed",
+      options: PRICE_RULE_KINDS,
+    },
+    rounding: {
+      kind: "number",
+      label: "Yuvarlama",
+      scale: "kurus",
+      required: true,
+      default: 1,
+      min: 1,
+    },
+    manual_price: {
+      kind: "choice",
+      label: "Elle fiyat",
+      required: true,
+      default: "reason",
+      options: MANUAL_PRICE_OPTIONS,
+    },
+    scopes: {
+      kind: "rows",
+      label: "Kapsam",
+      maxRows: 200,
+      columns: {
+        type: {
+          kind: "choice",
+          label: "Kapsam",
+          required: true,
+          options: SCOPE_TYPES,
+        },
+        record: { kind: "text", label: "Kayıt", required: true },
+      },
+    },
+    active: { kind: "boolean", label: "Etkin", default: true },
+  },
+  title: "name",
+  list: {
+    columns: [{ field: "code" }, { field: "name" }, { field: "kind" }],
+    defaultSort: { field: "code", direction: "asc" },
+    filters: [
+      { id: "kind", label: "Tür", field: "kind", kind: "choice" },
+      { id: "active", label: "Etkin", field: "active", kind: "boolean" },
+    ],
+  },
+});
+
+/** Hedef kâr (`pricing.margin`): the margin a group's suggested price is worked out with. */
+const MARGIN_TARGET = defineRecord({
+  id: "margin_target",
+  module: "pricing",
+  class: "main",
+  channel: "pricing.margin",
+  terms: { one: "marginTarget", many: "marginTarget.plural" },
+  fields: {
+    group: {
+      kind: "ref",
+      label: "Ürün grubu",
+      record: "product_group",
+      display: "name",
+      table: "product_group",
+      help: "Boş bırakılırsa hedefi olmayan bütün gruplar için geçerlidir.",
+    },
+    target: {
+      kind: "number",
+      label: "Hedef kâr (%)",
+      scale: "pct2",
+      required: true,
+      min: 0,
+      max: 100_000,
+      help: "Alış fiyatının üstüne eklenir.",
+    },
+    rounding: {
+      kind: "choice",
+      label: "Yuvarlama",
+      required: true,
+      default: "none",
+      options: MARGIN_ROUNDINGS,
+    },
+    group_name: { kind: "text", label: "Grup", readOnly: true },
+  },
+  title: "group_name",
+  list: {
+    columns: [
+      { field: "group_name" },
+      { field: "target", sortable: false },
+      { field: "rounding", sortable: false },
+    ],
+    defaultSort: { field: "group_name", direction: "asc" },
+  },
+});
+
+export {
+  MANUAL_PRICE_OPTIONS,
+  MARGIN_ROUNDINGS,
+  MARGIN_TARGET,
+  PRICE_RULE,
+  PRICE_RULE_KINDS,
+};

@@ -9,11 +9,18 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import { RETAIL_MIGRATION_CHAIN } from "./chain";
+import { createGoods } from "./goods";
+import { catalogModule } from "./modules/catalog";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import { partyModule } from "./modules/party";
+import { pricingModule } from "./modules/pricing";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
+import { stockModule } from "./modules/stock";
 import { transferModule } from "./modules/transfer";
+import { createPrices } from "./prices";
+import { createScan } from "./scan";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { RetailWorld } from "./world";
@@ -54,15 +61,30 @@ const createRetailDataHost = ({
       : { sector: { modules: sector.modules } }),
     operations: (engine) => {
       const world = createWorld(engine, { program, stylesheet });
+      const prices = createPrices(world);
+      const scan = createScan(world);
+      const goods = createGoods(world);
       const operations = {
         ...coreModule(world),
-        ...shellModule(world, { sources: [], hasRecords: () => false }),
+        ...partyModule(world),
+        ...catalogModule(world, { prices, scan }),
+        ...pricingModule(world, { prices }),
+        ...stockModule(world, { goods }),
+        ...shellModule(world, {
+          sources: world.registry.sources,
+          hasRecords: () =>
+            world.read.one(
+              "SELECT 1 FROM product_product WHERE deleted_at IS NULL LIMIT 1"
+            ) !== undefined,
+          scan,
+        }),
         ...dashboardModule(world),
         ...transferModule(world),
         ...sampleModule(world, sector.sample ?? NO_SAMPLE),
         ...sector.operations?.(world),
       };
       world.outputs.install();
+      if (program.isModuleOn("stock")) world.shop();
       return operations;
     },
   });

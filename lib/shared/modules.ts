@@ -4,6 +4,16 @@
  */
 const MODULE_LIST = [
   "core",
+  "party",
+  "hardware",
+  "catalog",
+  "pricing",
+  "stock",
+  "count",
+  "labels",
+  "purchase",
+  "expiry",
+  "replenish",
   "shell",
   "sample",
   "transfer",
@@ -14,6 +24,16 @@ type RetailModule = (typeof MODULE_LIST)[number];
 
 /** The module a module needs: a program that has the first must have the second. */
 const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
+  party: "core",
+  hardware: "core",
+  catalog: "party",
+  pricing: "catalog",
+  stock: "catalog",
+  count: "stock",
+  labels: "pricing",
+  purchase: "labels",
+  expiry: "labels",
+  replenish: "purchase",
   dashboard: "core",
 });
 
