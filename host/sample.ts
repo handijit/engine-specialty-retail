@@ -258,7 +258,9 @@ export const SAMPLE: RetailSampleScript = (call, tools) => {
         group: groupOf(product.group),
         barcode: product.plu === undefined ? barcodeOf(index) : null,
         unit: product.unit ?? "adet",
-        tracking: product.lots === undefined ? "none" : "lot",
+        ...(product.lots === undefined
+          ? { tracking: "none" }
+          : { tracking: "lot", expiry_kind: "use_by" }),
         vat_rate: product.vat ?? 100,
         sale_price: Math.round(product.price * ONE),
         purchase_price: Math.round(product.cost * ONE),

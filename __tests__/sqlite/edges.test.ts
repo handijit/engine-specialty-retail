@@ -7,6 +7,7 @@ import {
 } from "@handijitcom/engine-specialty-retail";
 import { describe, expect, it } from "vitest";
 
+import { createExpired } from "../../lib/sqlite/expired";
 import { createGoods } from "../../lib/sqlite/goods";
 import { sheetLines } from "@handijitcom/engine-specialty-retail";
 import { invoiceXml } from "../support/invoice";
@@ -153,7 +154,7 @@ describe("goods that were sold", () => {
       engine.variantOf(drug.id).variantId,
       "S1"
     ) as { id: string };
-    const goods = createGoods(engine);
+    const goods = createGoods(engine, { expired: createExpired(engine) });
     const leave = (no: string, kind: string) =>
       goods.leave({ type: "test.sale", id: no }, [
         {

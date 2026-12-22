@@ -255,7 +255,7 @@ describe("what may be sold", () => {
     expect(scan(shop.matrix(CODES[1], "YOK"))).toContain("bu kutu stokta yok");
     shop.moveTo("2027-02-01");
     expect(scan(shop.matrix(CODES[1], "YOK"))).toContain(
-      "son kullanma tarihi geçmiş"
+      "son kullanma tarihi geçti"
     );
   });
 

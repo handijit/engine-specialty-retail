@@ -2,6 +2,7 @@ import { PRODUCT_FIELDS, SYSTEM_UNITS } from "@handijitcom/domain-product";
 import { defineRecord } from "@handijitcom/engine-kit";
 import type { FieldMap, RecordDefinition } from "@handijitcom/engine-kit";
 
+import { EXPIRY_KIND_OPTIONS } from "../expiry";
 import { CARATS, GOLD_KINDS } from "../gold";
 import { omit } from "../omit";
 import { DAILY_PRICES } from "./pricing";
@@ -62,6 +63,14 @@ const PRODUCT = defineRecord({
       required: true,
       default: "none",
       options: TRACKING_OPTIONS,
+    },
+    expiry_kind: {
+      kind: "choice",
+      label: "Tarihin türü",
+      required: true,
+      options: EXPIRY_KIND_OPTIONS,
+      visibleWhen: { field: "tracking", is: ["lot"] },
+      help: "Ambalajda hangisi yazıyorsa onu seçin. Son tüketim tarihi geçen ürün satılamaz.",
     },
     vat_rate: {
       kind: "number",
@@ -204,6 +213,7 @@ const PRODUCT = defineRecord({
       "brand",
       "unit",
       "tracking",
+      "expiry_kind",
       "vat_rate",
       "sale_price",
       "purchase_price",

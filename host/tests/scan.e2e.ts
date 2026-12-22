@@ -122,7 +122,7 @@ test("codes read in a burst each land on their own product", async () => {
         .getByLabel(/^Lot no/)
         .fill(lot);
       await dialog(page)
-        .getByLabel(/^Son kullanma/)
+        .getByLabel(/^Son tüketim tarihi/)
         .fill("2027-01-20");
       await dialog(page)
         .getByRole("button", { name: "Ekle", exact: true })

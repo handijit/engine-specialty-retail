@@ -14,6 +14,7 @@ import { dayLock } from "./day-lock";
 import { createGold } from "./gold";
 import { createCheckout } from "./checkout";
 import { createClaims } from "./claims";
+import { createExpired } from "./expired";
 import { createGoods } from "./goods";
 import { createIdCheck, createIdentities } from "./idcheck";
 import { createLabels } from "./labels";
@@ -102,7 +103,8 @@ const createRetailDataHost = ({
       const gold = createGold(world);
       const prices = createPrices(world, { gold });
       const scan = createScan(world);
-      const goods = createGoods(world);
+      const expired = createExpired(world);
+      const goods = createGoods(world, { expired });
       const usages = createUsages(world);
       const labels = createLabels(world, { prices, usages });
       const purchases = createPurchases(world, { goods });
@@ -114,6 +116,7 @@ const createRetailDataHost = ({
       const idCheck = createIdCheck(world);
       const identities = createIdentities(world, idCheck);
       const sales = createSales(world, {
+        expired,
         gold,
         goods,
         idCheck,
@@ -123,7 +126,7 @@ const createRetailDataHost = ({
         till,
       });
       const checkout = createCheckout(world, { sales, till });
-      const claims = createClaims(world, { checkout, sales, scan });
+      const claims = createClaims(world, { checkout, expired, sales, scan });
       registerOutputs(world, { accounts, claims, identities, sales });
       const operations = {
         ...coreModule(world),
@@ -137,7 +140,7 @@ const createRetailDataHost = ({
         ...countModule(world, { goods, prices, scan }),
         ...labelsModule(world, { labels }),
         ...purchaseModule(world, { labels, purchases, scan }),
-        ...expiryModule(world, { goods, labels, prices, purchases }),
+        ...expiryModule(world, { expired, goods, labels, prices, purchases }),
         ...replenishModule(world, { purchases }),
         ...billingModule(world, { gold, goods, sales, till }),
         ...posModule(world, {

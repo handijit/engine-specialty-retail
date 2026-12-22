@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { paymentInput } from "./checkout";
 import type { Checkout } from "./checkout";
+import type { Expired } from "./expired";
 import { IN, refuse } from "./kit";
 import type { Sales } from "./sales";
 import type { Scan } from "./scan";
@@ -118,15 +119,17 @@ const createClaims = (
   world: RetailWorld,
   {
     checkout,
+    expired,
     sales,
     scan,
   }: {
     readonly checkout: Checkout;
+    readonly expired: Expired;
     readonly sales: Sales;
     readonly scan: Scan;
   }
 ): Claims => {
-  const { clock, headOf, outputs, program, read, registry } = world;
+  const { headOf, outputs, program, read, registry } = world;
   const { pos } = sales;
   const claims = world.store<ClaimRow>("claim");
   const claimLines = world.store<ClaimLineRow>("claim_line");
@@ -187,12 +190,12 @@ const createClaims = (
         });
       head = scanned.variant;
       lot = scanned.lotId;
-      if (scanned.expiresOn !== null && scanned.expiresOn < clock.today())
-        refuse(
-          "RESTRICTED",
-          `${head.name}: son kullanma tarihi geçmiş, verilemez.`,
-          { field: "code" }
-        );
+      expired.check({
+        head,
+        quantity,
+        lotId: lot,
+        expiresOn: scanned.expiresOn,
+      });
       if (isFollowed(head)) {
         const box = read.one<{ id: string }>(
           `SELECT id FROM stock_serial WHERE variant_id = ? AND serial_no = ? AND deleted_at IS NULL`,

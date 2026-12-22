@@ -8,6 +8,7 @@ import {
   omit,
 } from "@handijitcom/engine-specialty-retail";
 import type {
+  ExpiryKind,
   GroupId,
   ProductDetail,
   ProductId,
@@ -155,7 +156,12 @@ const catalogModule = (
       groupId,
       vatRate: (value("vat_rate") ?? groupVat(groupId)) as Pct2,
       tracking: (tracking === "box" ? "serial" : tracking) as never,
-      expiryKind: tracking === "lot" || tracking === "box" ? "use_by" : "none",
+      expiryKind:
+        tracking === "lot"
+          ? (value("expiry_kind") as ExpiryKind)
+          : tracking === "box"
+            ? "use_by"
+            : "none",
       issueRule: tracking === "lot" || tracking === "box" ? "fefo" : "fifo",
       weightGrams: (value("net_weight") ?? null) as number | null,
       flags: PRODUCT_FLAGS.filter((flag) => value(flag.value) === true).map(
@@ -282,6 +288,7 @@ const catalogModule = (
         const critical = policy?.critical ?? null;
         return {
           tracking: trackingOf(card),
+          expiry_kind: card.tracking === "lot" ? card.expiryKind : null,
           origin: customOf(card).origin ?? null,
           scale_plu: variant.scalePlu,
           net_weight: card.weightGrams,

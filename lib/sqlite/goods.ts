@@ -10,6 +10,7 @@ import type {
 } from "@handijitcom/domain-stock";
 import { isStockError } from "@handijitcom/domain-stock";
 
+import type { Expired } from "./expired";
 import { refuse } from "./kit";
 import { HAND_SOURCE } from "./sources";
 import type { RetailWorld, VariantHead } from "./world";
@@ -69,10 +70,10 @@ const soldRefusal = (error: unknown): unknown => {
  * Stock movements every module makes the same way: the batch that expires first leaves first, a
  * piece leaves by its number, and nothing leaves a warehouse that does not hold it.
  */
-const createGoods = ({
-  sequences,
-  stock,
-}: Pick<RetailWorld, "sequences" | "stock">): GoodsMoves => {
+const createGoods = (
+  { sequences, stock }: Pick<RetailWorld, "sequences" | "stock">,
+  { expired }: { readonly expired: Expired }
+): GoodsMoves => {
   /** A movement written by hand has a number of its own, which takes it back. */
   const handSource = (): MovementSource => ({
     type: HAND_SOURCE,
@@ -101,6 +102,10 @@ const createGoods = ({
             serialId = null,
             warehouse,
           }): MovementInput[] => {
+            // Whether it is sold or lent, a customer gets nothing past its day.
+            const isForCustomer = isSale || kind === "custody_out";
+            if (isForCustomer)
+              expired.check({ head, quantity, lotId, serialId });
             const base = {
               variantId: head.variantId,
               warehouseId: warehouse,
@@ -143,7 +148,7 @@ const createGoods = ({
               warehouseId: warehouse,
               quantity: quantity as Qty4,
               lotId: lotId as LotId | null,
-              ...(isSale ? { sellableOnly: true } : { returning: true }),
+              ...(isForCustomer ? { sellableOnly: true } : { returning: true }),
               taken,
             });
             const isShortSale = isSale && head.tracking === "none";

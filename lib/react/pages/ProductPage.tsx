@@ -15,6 +15,7 @@ import {
 import {
   CARATS,
   COIN_PRICES,
+  EXPIRY_KIND_OPTIONS,
   GOLD_KINDS,
   movementLabel,
   PRODUCT_FLAGS,
@@ -57,6 +58,7 @@ type Product = {
   readonly group: string;
   readonly unit: string;
   readonly tracking: string;
+  readonly expiry_kind: string | null;
   readonly vat_rate: number;
   readonly sale_price: number | null;
   readonly purchase_price: number | null;
@@ -512,6 +514,15 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       label="İzleme"
                       value={labelOf(TRACKING_OPTIONS, product.tracking)}
                     />
+                    {product.expiry_kind === null ? null : (
+                      <Fact
+                        label="Tarihin türü"
+                        value={labelOf(
+                          EXPIRY_KIND_OPTIONS,
+                          product.expiry_kind
+                        )}
+                      />
+                    )}
                     <Fact
                       label="Satış fiyatı (KDV dahil)"
                       value={price(product.sale_price)}

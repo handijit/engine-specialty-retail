@@ -14,6 +14,7 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
+  expiryName,
   OUTPUT,
   RECEIVING_STATUSES,
 } from "@handijitcom/engine-specialty-retail";
@@ -248,16 +249,22 @@ const HandDialog = ({
     () =>
       product === null
         ? Promise.resolve(null)
-        : call<{ name: string; unit: string; tracking: string }>(
-            "catalog.product:get",
-            product
-          ),
+        : call<{
+            name: string;
+            unit: string;
+            tracking: string;
+            expiry_kind: string | null;
+          }>("catalog.product:get", product),
     [product]
   );
   const [count, setCount] = useState<number | null>(ONE);
   const [lot, setLot] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
   const hasLot = card.data?.tracking === "lot";
+  const dayName = expiryName({
+    expiryKind: card.data?.expiry_kind ?? null,
+    isBox: false,
+  });
   return (
     <ActionDialog
       title={code === undefined ? "Ürün ekle" : "Lotu yazın"}
@@ -277,7 +284,7 @@ const HandDialog = ({
           ? { lot: "Lot numarasını yazın." }
           : {}),
         ...(hasLot && expiresOn === ""
-          ? { expiresOn: "Son kullanma tarihini seçin." }
+          ? { expiresOn: `${dayName}ni seçin.` }
           : {}),
       })}
       onSubmit={async () => {
@@ -331,11 +338,7 @@ const HandDialog = ({
                 </Field>
               </FormGridItem>
               <FormGridItem span={12}>
-                <Field
-                  label="Son kullanma tarihi"
-                  isRequired
-                  error={problem("expiresOn")}
-                >
+                <Field label={dayName} isRequired error={problem("expiresOn")}>
                   {(props) => (
                     <DateField
                       {...props}

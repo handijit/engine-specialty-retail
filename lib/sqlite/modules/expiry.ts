@@ -25,6 +25,7 @@ import { z } from "zod";
 
 import { sheetOutput } from "../documents";
 import { said } from "../goods";
+import type { Expired } from "../expired";
 import type { GoodsMoves, Leaving } from "../goods";
 import { IN, inGroups, refuse } from "../kit";
 import { money } from "../labels";
@@ -69,11 +70,13 @@ const daysBetween = (from: string, to: string): number =>
 const expiryModule = (
   world: RetailWorld,
   {
+    expired,
     goods,
     labels,
     prices,
     purchases,
   }: {
+    readonly expired: Expired;
     readonly goods: GoodsMoves;
     readonly labels: Labels;
     readonly prices: Prices;
@@ -394,6 +397,8 @@ const expiryModule = (
           for (const id of chosen) {
             const lot = lotOf(id);
             const head = world.headOf(lot.variant);
+            // Cheap or not, goods past this day are sold to nobody.
+            expired.check({ head, quantity: lot.quantity, lotId: id });
             const now = prices.listPrice(head).price;
             if (now === null)
               return refuse(

@@ -20,6 +20,9 @@ All notable changes to this package are documented here. The format follows
   special VAT base, repairs and keepsakes, the identity rule and its records.
 - The pharmacy's half: prescriptions and their months, İTS notices, reports and refills that are
   reminded of, controlled medicines, what is kept for a patient, the coolers' log.
+- Goods past their use-by day, and a medicine past its day, are sold and lent to nobody and get no discount
+  label, in a basket that waited over the night too; past the recommended day the cashier is told. A product
+  followed by its lots is asked which of the two days its package has.
 - Help topics and guided tours of the shared tasks; a sample shop with a till's history.
 - A bulk price change is written a slice at a time: it shows how far it is, leaves the other screens
   free, is finished after the program was cut off and is taken back the same way.

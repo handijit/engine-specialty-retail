@@ -16,6 +16,7 @@ export {
   MILLIGRAM,
 } from "./shared/gold";
 export type { GoldKind } from "./shared/gold";
+export { EXPIRY_KIND_OPTIONS, expiryName } from "./shared/expiry";
 export { LOTS_IN_STOCK_SQL } from "./shared/lots";
 export { ATTACHMENTS_CHANNEL, HARDWARE_CHANNELS } from "./shared/hardware";
 export type {

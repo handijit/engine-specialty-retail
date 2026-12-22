@@ -3,6 +3,7 @@ import {
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
+import { expiryName } from "@handijitcom/engine-specialty-retail";
 import {
   DateField,
   Field,
@@ -32,6 +33,7 @@ type StockProduct = {
   readonly name: string;
   readonly unit: string;
   readonly tracking: string;
+  readonly expiry_kind: string | null;
 };
 /** A batch as `expiry.list` answers it. */
 type ExpiringLot = {
@@ -62,6 +64,10 @@ const EnterStockDialog = ({
   const [expiresOn, setExpiresOn] = useState("");
   const [note, setNote] = useState("");
   const hasLot = product.tracking === "lot";
+  const dayName = expiryName({
+    expiryKind: product.expiry_kind,
+    isBox: false,
+  });
   return (
     <ActionDialog
       title={`Stok gir · ${product.name}`}
@@ -77,7 +83,7 @@ const EnterStockDialog = ({
           ? { lot: "Lot numarasını yazın." }
           : {}),
         ...(hasLot && expiresOn === ""
-          ? { expires_on: "Son kullanma tarihini seçin." }
+          ? { expires_on: `${dayName}ni seçin.` }
           : {}),
       })}
       onSubmit={async () => {
@@ -116,11 +122,7 @@ const EnterStockDialog = ({
                 </Field>
               </FormGridItem>
               <FormGridItem span={12}>
-                <Field
-                  label="Son kullanma tarihi"
-                  isRequired
-                  error={problem("expires_on")}
-                >
+                <Field label={dayName} isRequired error={problem("expires_on")}>
                   {(props) => (
                     <DateField
                       {...props}

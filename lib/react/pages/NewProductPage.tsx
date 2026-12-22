@@ -33,6 +33,7 @@ const NEW_FIELDS = [
   "vat_rate",
   "unit",
   "tracking",
+  "expiry_kind",
   "opening_stock",
   "critical",
   "shelf",

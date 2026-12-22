@@ -91,11 +91,12 @@ const openShop = (options: TestWorldOptions = {}): Shop => {
     rows: (channel, query = {}) =>
       world.call<{ rows: Row[] }>(`${channel}:list`, query).rows,
     group,
-    product: (values = {}) =>
+    product: (values: { readonly tracking?: string } = {}) =>
       save("catalog.product", {
         name: `Ürün ${String(++made)}`,
         group: group("Genel"),
         sale_price: 100 * ONE,
+        ...(values.tracking === "lot" ? { expiry_kind: "use_by" } : {}),
         ...values,
       }),
     supplier: (name = "Yıldız Toptan") =>

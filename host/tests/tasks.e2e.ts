@@ -89,6 +89,33 @@ test("a shop's day", async () => {
     await said(page, "Koli, içinde 12 adet");
   });
 
+  await test.step("which day the package has is asked of a product with lots, and named after it", async () => {
+    await menu(page, "Ürünler");
+    await button(page, "Yeni ürün").click();
+    await expect(page.getByLabel(/^Tarihin türü/)).toHaveCount(0);
+    await page.getByLabel(/^Ad/).fill("Ezine peyniri 350 g");
+    await page.getByLabel(/^İzleme/).click();
+    await page.getByRole("option", { name: "Lot ve son tarih" }).click();
+    await button(page, "Kaydet").click();
+    await expect(page.getByLabel(/^Tarihin türü/)).toHaveAttribute(
+      "aria-invalid",
+      "true"
+    );
+    await page.getByLabel(/^Tarihin türü/).click();
+    await page
+      .getByRole("option", { name: "Tavsiye edilen tüketim tarihi" })
+      .click();
+    await button(page, "Kaydet").click();
+    await button(page, "Diğer işlemler").click();
+    await page.getByRole("menuitem", { name: "Stok gir" }).click();
+    await expect(
+      dialog(page)
+        .getByLabel(/^Tavsiye edilen tüketim tarihi/)
+        .first()
+    ).toBeVisible();
+    await button(dialog(page), "Vazgeç").click();
+  });
+
   await test.step("a read code opens its product from any screen", async () => {
     await menu(page, "Bugün");
     await scan(app, CARTON);
@@ -158,7 +185,7 @@ test("a shop's day", async () => {
       .getByLabel(/^Kaç kez/)
       .fill("6");
     await dialog(page)
-      .getByLabel(/^Son kullanma/)
+      .getByLabel(/^Son tüketim tarihi/)
       .fill("2027-01-20");
     await button(dialog(page), "Ekle").click();
     await expect(row(page, /S-1300/)).toContainText("6 adet");

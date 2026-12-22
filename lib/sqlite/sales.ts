@@ -26,6 +26,7 @@ import type {
 import type { PromotionService } from "@handijitcom/domain-promotion";
 import { createDailyCounter } from "@handijitcom/engine-kit/sqlite";
 
+import type { Expired } from "./expired";
 import type { Gold, GoldBasis } from "./gold";
 import type { GoodsMoves } from "./goods";
 import type { IdCheck, IdOperation } from "./idcheck";
@@ -137,6 +138,7 @@ const percent = (pct2: number): string =>
 const createSales = (
   world: RetailWorld,
   {
+    expired,
     gold,
     goods,
     idCheck,
@@ -145,6 +147,7 @@ const createSales = (
     restrictions,
     till,
   }: {
+    readonly expired: Expired;
     readonly gold: Gold;
     readonly goods: GoodsMoves;
     readonly idCheck: IdCheck;
@@ -357,7 +360,19 @@ const createSales = (
       restrictions.check(headOfLine(line), at)
     );
     return {
-      notices: [...new Set(answers.flatMap(({ notices }) => notices))],
+      notices: [
+        ...new Set([
+          ...answers.flatMap(({ notices }) => notices),
+          ...lines.flatMap(
+            (line) =>
+              expired.notice({
+                head: headOfLine(line),
+                quantity: line.quantity,
+                lotId: (line.priceBasis as LineBasis | null)?.lotId ?? null,
+              }) ?? []
+          ),
+        ]),
+      ],
       requiredFields: [
         ...new Set(answers.flatMap(({ requiredFields }) => requiredFields)),
       ],
@@ -696,6 +711,12 @@ const createSales = (
         details: { notices: [...notices] },
       });
     const piece = pieceOf(head, picked);
+    expired.check({
+      head,
+      quantity,
+      lotId,
+      serialId: piece?.type === SERIAL ? piece.id : null,
+    });
     const { basis, unitPrice } = prices.quote({
       variantId: head.variantId,
       quantity,
@@ -727,12 +748,7 @@ const createSales = (
     { amount, code, expiresOn, lotId, quantity, serialNo, unitId, variant },
     times
   ) => {
-    if (expiresOn !== null && expiresOn < clock.today())
-      refuse(
-        "RESTRICTED",
-        `${variant.name}: son kullanma tarihi geçmiş, satılamaz.`,
-        { field: "code" }
-      );
+    expired.check({ head: variant, quantity, lotId, expiresOn });
     if (quantity === 0)
       refuse("INVALID", `${variant.name} için satış fiyatı girilmemiş.`, {
         field: "unit_price",

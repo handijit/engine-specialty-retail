@@ -47,6 +47,7 @@ const setup = (): World => {
       purchase_price: (index + 1) * 10 * ONE,
       critical: 5 * ONE,
       ...(tracking === "box" ? { barcode: BOX } : {}),
+      ...(tracking === "lot" ? { expiry_kind: "use_by" } : {}),
     }).id,
     tracking,
   }));
