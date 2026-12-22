@@ -143,9 +143,9 @@ describe("a sale", () => {
     expect(shop.call("pos.cart.updateLine", discount(1_000))).toMatchObject({
       total: tl(90),
     });
-    expect(shop.refused("pos.cart.updateLine", discount(1_100)).message).toContain(
-      "%10"
-    );
+    expect(
+      shop.refused("pos.cart.updateLine", discount(1_100)).message
+    ).toContain("%10");
     expect(
       shop.call("pos.cart.updateLine", discount(1_100, "Kutusu ezik"))
     ).toMatchObject({ total: tl(89) });
@@ -207,7 +207,9 @@ describe("a sale", () => {
     const { id, version } = shop.cart();
     shop.call("pos.cart.cancel", { cart: id, version });
     expect(shop.call<CartView>("pos.cart.open").lines).toEqual([]);
-    expect(shop.refused("pos.cart.get", { cart: "yok" }).code).toBe("NOT_FOUND");
+    expect(shop.refused("pos.cart.get", { cart: "yok" }).code).toBe(
+      "NOT_FOUND"
+    );
     expect(shop.refused("pos.sale.detail", { sale: shop.cart().id }).code).toBe(
       "NOT_FOUND"
     );
@@ -218,12 +220,12 @@ describe("a sale", () => {
     const tea = shop.stocked({ name: "Çay" });
     const sale = shop.sell(tea, 2, [cash(200)]);
     const row = shop.rows("pos.sale")[0] as Row;
-    expect(shop.refused("pos.sale:save", {
+    expect(
+      shop.refused("pos.sale:save", {
         id: row.id,
         version: row.version,
-      }).code).toBe(
-      "WRONG_STATUS"
-    );
+      }).code
+    ).toBe("WRONG_STATUS");
     shop.call("pos.cart.void", {
       cart: sale.id,
       version: row.version,

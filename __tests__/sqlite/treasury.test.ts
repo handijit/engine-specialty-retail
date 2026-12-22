@@ -1,0 +1,262 @@
+import { describe, expect, it } from "vitest";
+
+import { openJeweller } from "../support/jeweller";
+import { ONE } from "../support/shop";
+import type { Row, Shop } from "../support/shop";
+import { cash, openCounter, tl } from "../support/till";
+
+type Day = {
+  day: string;
+  blockers: object[];
+  items: { product: string; name: string; expected: number }[];
+  tills: {
+    accountId: string;
+    count: string;
+    summary: { session: { id: string }; expected: number };
+    comparisons: { label: string; expected: number }[];
+    lines: { label: string; amount: number }[];
+  }[];
+};
+
+const readDay = (shop: Shop) => shop.call<Day>("treasury.session.read");
+/** Every till counted as it should be; `more` over the lira till's count. */
+const counts = (day: Day, more: object = {}) =>
+  day.tills.map(({ comparisons, summary }, n) => ({
+    sessionId: summary.session.id,
+    counted: summary.expected,
+    comparisons: comparisons.map((row) => ({ ...row, reported: row.expected })),
+    ...(n === 0 ? more : {}),
+  }));
+
+describe("the day's end", () => {
+  it("compares the till, the card and the register's Z, and is printed", () => {
+    const shop = openCounter();
+    const ayse = shop.save("party.contact", { name: "Ayşe", kind: "customer" });
+    const tea = shop.stocked({ name: "Çay" });
+    shop.sell(tea, 1, [cash(100)]);
+    shop.sell(
+      tea,
+      2,
+      [
+        { method: "card", amount: tl(120) },
+        { method: "account", amount: tl(80) },
+      ],
+      { customer: ayse.id }
+    );
+    const day = readDay(shop);
+    expect(day).toMatchObject({
+      day: "2026-12-22",
+      blockers: [],
+      items: [],
+      tills: [
+        {
+          count: "denominations",
+          summary: { expected: tl(100) },
+          comparisons: [
+            { label: "Kart", expected: tl(120) },
+            { label: "Yazarkasa Z raporu", expected: tl(300) },
+          ],
+          lines: [{ label: "Veresiye bırakılan", amount: tl(80) }],
+        },
+      ],
+    });
+    const short = { counted: tl(90) };
+    expect(
+      shop.refused("treasury.session.close", { counts: counts(day, short) })
+        .code
+    ).toBe("INVALID");
+    const closed = shop.call<{ id: string; sessions: object[] }>(
+      "treasury.session.close",
+      { counts: counts(day, { ...short, note: "Para üstü yanlış verildi" }) }
+    );
+    expect(closed.sessions).toMatchObject([{ difference: tl(-10) }]);
+    const { html } = shop.call<{ html: string }>("outputs.render", {
+      output: "cash-close",
+      record: closed.id,
+    });
+    for (const text of [
+      "22.12.2026",
+      "Yazarkasa Z toplamı",
+      "Para üstü yanlış verildi",
+      "Satış",
+    ])
+      expect(html).toContain(text);
+    expect(shop.call("treasury.day.list", {})).toMatchObject({
+      total: 1,
+      rows: [{ day: "2026-12-22", zTotal: tl(300), difference: tl(-10) }],
+    });
+    // The next sale opens a day of its own; the finished sale of the closed one is given back.
+    const row = shop
+      .rows("pos.sale")
+      .find(({ total }) => total === tl(100)) as Row;
+    expect(shop.call("pos.sale.detail", { sale: row.id })).toMatchObject({
+      canVoid: false,
+      canReturn: true,
+    });
+  });
+
+  it("waits for the sales put aside", () => {
+    const shop = openCounter();
+    const { id, version } = shop.add(shop.stocked({ name: "Çay" }));
+    shop.call("pos.cart.hold", { cart: id, version });
+    const day = readDay(shop);
+    expect(
+      shop.refused("treasury.session.close", { counts: counts(day) }).message
+    ).toContain("1 satış beklemede");
+  });
+
+  it("stays as it was counted: nothing writes a closed day, an undo neither", () => {
+    const shop = openCounter();
+    const { id } = shop.call<{ id: string }>("treasury.session.close", {
+      counts: counts(readDay(shop)),
+    });
+    const { store } = shop.engine;
+    const write = (table: "day_end") => {
+      const row = store(table).get(id) as Row;
+      shop.engine.context.transaction(() =>
+        store(table).update(id, row.version, { z_total: 1 })
+      );
+    };
+    expect(() => {
+      write("day_end");
+    }).toThrow("kapanmış gün değişmez");
+  });
+
+  it("of a jeweller counts every currency, the coins and the scrap", () => {
+    const shop = openJeweller();
+    const [scrap, quarter] = [shop.gold("scrap"), shop.gold("coin")];
+    shop.funds(80_000);
+    for (const [product, gross, amount] of [
+      [scrap, 10, 54_044],
+      [quarter, 2, 20_000],
+    ] as const)
+      shop.call("pos.buyback", {
+        requestId: product.id,
+        items: [{ product: product.id, gross: gross * ONE }],
+        payments: [cash(amount)],
+      });
+    shop.add(quarter, 1);
+    shop.complete([{ method: "usd", amount: 26_000 }]);
+    const day = readDay(shop);
+    expect(day.tills.map(({ count }) => count)).toEqual([
+      "denominations",
+      "denominations",
+    ]);
+    expect(day.items).toMatchObject([
+      { name: "Çeyrek", expected: ONE },
+      { name: "Hurda 22", expected: 10 * ONE },
+    ]);
+    const items = [
+      { product: quarter.id, counted: 2 * ONE, note: "Dün sayılmamış" },
+      { product: scrap.id, counted: 9.5 * ONE },
+    ];
+    const close = (given: object[]) => ({ counts: counts(day), items: given });
+    expect(
+      shop.refused("treasury.session.close", close(items)).message
+    ).toContain("Hurda 22: sayım farkının nedenini yazın.");
+    expect(
+      shop.refused(
+        "treasury.session.close",
+        close([{ product: "x", counted: 1 }])
+      ).code
+    ).toBe("NOT_FOUND");
+    const { id } = shop.call<{ id: string }>(
+      "treasury.session.close",
+      close([items[0]!, { ...items[1], note: "Eritmede eksildi" }])
+    );
+    expect([shop.onHand(quarter.id), shop.onHand(scrap.id)]).toEqual([
+      2 * ONE,
+      9.5 * ONE,
+    ]);
+    const { html } = shop.call<{ html: string }>("outputs.render", {
+      output: "cash-close",
+      record: id,
+    });
+    expect(html).toContain("Dolar kasası");
+    expect(html).toContain("Sarrafiye ve hurda sayımı");
+    expect(html).toContain("Eritmede eksildi");
+  });
+
+  it("asks for the day's rate before a foreign till is closed", () => {
+    const shop = openCounter();
+    shop.save("treasury.account", {
+      name: "Euro kasası",
+      kind: "cash",
+      currency: "EUR",
+    });
+    expect(
+      shop.refused("treasury.session.close", { counts: counts(readDay(shop)) })
+        .message
+    ).toContain("önce günün kurunu");
+  });
+});
+
+describe("money outside a sale", () => {
+  it("is spent, moved between accounts and taken back", () => {
+    const shop = openCounter();
+    shop.funds(1_000);
+    const [till] = readDay(shop).tills;
+    const bank = shop.save("treasury.account", {
+      name: "İş Bankası",
+      kind: "bank",
+    });
+    shop.call("treasury.transfer", {
+      from: till?.accountId,
+      to: bank.id,
+      amount: tl(400),
+    });
+    expect([shop.held("Kasa"), shop.held("İş Bankası")]).toEqual([
+      tl(600),
+      tl(400),
+    ]);
+    const spent = shop.call<string>("treasury.expense", {
+      account: bank.id,
+      amount: tl(50),
+      description: "Elektrik",
+    });
+    shop.call("treasury.movement.reverse", {
+      movement: spent,
+      reason: "Mükerrer",
+    });
+    expect(shop.held("İş Bankası")).toBe(tl(400));
+    const tea = shop.stocked({ name: "Çay" });
+    const sale = shop.sell(tea, 1, [cash(100)]);
+    const { rows } = shop.call<{ rows: Row[] }>("treasury.movements", {
+      account: till?.accountId,
+      from: "2026-12-22",
+      to: "2026-12-22",
+    });
+    const own = rows.find(({ kind }) => kind === "sale") as Row;
+    expect(own).toMatchObject({ amount: tl(100), isTakenBack: false });
+    expect(sale.number).toBeDefined();
+    expect(
+      shop.refused("treasury.movement.reverse", {
+        movement: own.id,
+        reason: "x",
+      }).message
+    ).toContain("kendi satışından");
+  });
+
+  it("owed by the card company and the meal cards is paid out to the bank", () => {
+    const shop = openCounter();
+    const tea = shop.stocked({ name: "Çay" });
+    shop.sell(tea, 2, [{ method: "card", amount: tl(200) }]);
+    shop.sell(tea, 1, [{ method: "meal_card", amount: tl(100) }]);
+    shop.sell(tea, 1, [{ method: "transfer", amount: tl(100) }]);
+    const claims = shop.call<
+      { account: string; name: string; balance: number; rows: Row[] }[]
+    >("treasury.intermediary.statement");
+    const meal = claims.find(({ name }) => name === "Yemek kartı alacağı");
+    expect(meal).toMatchObject({ balance: tl(100), rows: [{}] });
+    shop.call("treasury.intermediary.settle", {
+      account: meal?.account,
+      movements: meal?.rows.map(({ movementId }) => movementId),
+      commission: tl(6),
+    });
+    expect(shop.held("Yemek kartı alacağı")).toBe(0);
+    const banks = shop
+      .rows("treasury.account")
+      .filter(({ kind }) => kind === "bank");
+    expect(banks).toMatchObject([{ balance: tl(194) }]);
+  });
+});

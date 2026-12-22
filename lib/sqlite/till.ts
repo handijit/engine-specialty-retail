@@ -4,7 +4,7 @@ import type { Account } from "@handijitcom/domain-treasury";
 import { refuse } from "./kit";
 import type { RetailWorld } from "./world";
 
-const CLAIM = "retail.claim-account";
+const CLAIM = "retail.claim_account";
 
 /**
  * What a third party owes the shop is an account of its own, kept apart from the cards' by an

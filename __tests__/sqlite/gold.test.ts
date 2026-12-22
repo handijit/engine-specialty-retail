@@ -161,7 +161,10 @@ describe("gold as money", () => {
   it("is bought over the counter: weighed, paid, in stock and signed for", () => {
     const shop = openJeweller();
     const scrap = shop.gold("scrap");
-    const ali = shop.save("party.contact", { name: "Ali Er", kind: "customer" });
+    const ali = shop.save("party.contact", {
+      name: "Ali Er",
+      kind: "customer",
+    });
     shop.funds(60_000);
     const asked = {
       requestId: request(),
@@ -230,9 +233,9 @@ describe("gold as money", () => {
     const own = shop.rows("idcheck.rule")[0] as Row;
     shop.save("idcheck.rule", { image: false }, own);
     const bought = shop.call<Done>("pos.buyback", asked(known));
-    expect(
-      shop.call("pos.sale.detail", { sale: bought.id })
-    ).toMatchObject({ identity: { fullName: "Ali Er" } });
+    expect(shop.call("pos.sale.detail", { sale: bought.id })).toMatchObject({
+      identity: { fullName: "Ali Er" },
+    });
     expect(slipOf(shop, "buyback-slip", bought)).toContain("10000000146");
   });
 
@@ -244,8 +247,8 @@ describe("gold as money", () => {
     expect(shop.held("Dolar kasası")).toBe(10_000);
     expect(shop.held("Kasa")).toBe(tl(2_100));
     shop.add(shop.gold("coin", { name: "Gram 2", price_key: "coin.gram" }), 1);
-    expect(shop.refusedComplete([{ method: "eur", amount: 100 }])).toMatchObject(
-      { details: { reason: "rateMissing" } }
-    );
+    expect(
+      shop.refusedComplete([{ method: "eur", amount: 100 }])
+    ).toMatchObject({ details: { reason: "rateMissing" } });
   });
 });

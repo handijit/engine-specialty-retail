@@ -304,6 +304,7 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
       valid_to: optionalDay,
       active: flag(true),
     },
+    search: ["code", "name"],
     unique: [["code_key"]],
     index: [["scope_type", "scope_ref"]],
   },

@@ -53,7 +53,10 @@ describe("a debt collected", () => {
     });
     expect(shop.debt(ayse)).toBe(tl(80));
     expect(
-      shop.rows("pos.sale").map(({ open_debt }) => open_debt).toSorted()
+      shop
+        .rows("pos.sale")
+        .map(({ open_debt }) => open_debt)
+        .toSorted()
     ).toEqual([0, 0, tl(80)]);
     expect(
       shop.call<{ html: string }>("outputs.render", {
@@ -70,9 +73,8 @@ describe("a debt collected", () => {
       limit: 1,
     }).rows;
     const spent = shop.call<string>("treasury.expense", {
-      account: shop
-        .rows("treasury.account")
-        .find(({ name }) => name === "Kasa")?.id,
+      account: shop.rows("treasury.account").find(({ name }) => name === "Kasa")
+        ?.id,
       amount: tl(5),
       description: "Kırtasiye",
     });
@@ -124,9 +126,9 @@ describe("an invoice", () => {
     const ayse = person(shop);
     const known = shop.sell(tea, 3, [cash(99.99)], { customer: ayse.id });
     const draft = draftOf(shop, known);
-    expect(
-      shop.refused("billing.invoice.draft", { sale: known.id }).code
-    ).toBe("CONFLICT");
+    expect(shop.refused("billing.invoice.draft", { sale: known.id }).code).toBe(
+      "CONFLICT"
+    );
     const { number } = issue(shop, draft);
     expect(number).toMatch(/^SFT/);
     const { document, sale: from } = invoiceOf(shop, draft);
@@ -145,9 +147,7 @@ describe("an invoice", () => {
     expect(
       shop.rows("billing.invoice", { filters: { "no-e-document": true } })
     ).toMatchObject([{ number, sale: known.id, contact: ayse.id }]);
-    const row = shop
-      .rows("pos.sale")
-      .find(({ id }) => id === known.id) as Row;
+    const row = shop.rows("pos.sale").find(({ id }) => id === known.id) as Row;
     expect(
       shop.refused("pos.cart.void", {
         cart: known.id,
@@ -180,9 +180,9 @@ describe("an invoice", () => {
     });
     expect(cut.total).toBe(total - 777);
     const sale = shop.complete([{ method: "cash", amount: cut.total }]);
-    expect(
-      shop.refused("billing.invoice.return", { sale: sale.id }).code
-    ).toBe("NOT_FOUND");
+    expect(shop.refused("billing.invoice.return", { sale: sale.id }).code).toBe(
+      "NOT_FOUND"
+    );
     const invoice = draftOf(shop, sale);
     issue(shop, invoice);
     for (const back of [
@@ -288,8 +288,8 @@ describe("an invoice", () => {
     const record = { ...asked, number: "EFT2026000000001", uuid: "" };
     shop.call("billing.invoice.eDocument", record);
     shop.call("billing.invoice.eDocument", { ...record, number: "" });
-    expect(shop.refused("billing.invoice.detail", { invoice: "yok" }).code).toBe(
-      "NOT_FOUND"
-    );
+    expect(
+      shop.refused("billing.invoice.detail", { invoice: "yok" }).code
+    ).toBe("NOT_FOUND");
   });
 });
