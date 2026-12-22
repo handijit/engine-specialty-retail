@@ -92,11 +92,7 @@ const createCheckout = (
         };
       }),
     printed,
-    // A sale no till took money for (an institution pays it all) has no till day of its own.
-    isOfToday: ({ businessDay, sessionRef }) =>
-      sessionRef === null
-        ? businessDay === clock.today()
-        : sessionRef === till.session(),
+    isOfToday: ({ sessionRef }) => sessionRef === till.session(),
     sell: ({ contact, fill, note, payments, requestId, staff }) => {
       const { id } = pos.carts.open({
         customer: { type: CONTACT, id: contact },

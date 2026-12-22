@@ -181,10 +181,11 @@ describe("an invoice", () => {
     const ofPerson = (contact: string): readonly Row[] =>
       shop.rows("billing.invoice", { filters: { contact: [contact] } });
     expect(ofPerson(ayse.id)).toMatchObject([{ number }]);
-    // Somebody without an account has no invoice, not everybody's.
+    // Somebody never invoiced has none, not everybody's; nor has somebody who is not here.
     expect(
       ofPerson(shop.save("party.contact", { name: "Can", kind: "customer" }).id)
     ).toEqual([]);
+    expect(ofPerson("00000000-0000-7000-8000-000000000000")).toEqual([]);
     const row = shop.rows("pos.sale").find(({ id }) => id === known.id) as Row;
     expect(
       shop.refused("pos.cart.void", {

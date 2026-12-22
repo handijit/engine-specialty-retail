@@ -78,7 +78,7 @@ const movementView = (row: MovementListRow): MovementView => ({
   id: row.id,
   number: row.number,
   kind: row.kind,
-  kindLabel: KIND_LABELS[row.kind] ?? row.kind,
+  kindLabel: KIND_LABELS[row.kind] as string,
   method: row.method,
   amount: row.amount,
   currency: row.currency,
