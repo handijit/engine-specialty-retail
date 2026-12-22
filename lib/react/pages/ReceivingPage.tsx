@@ -982,7 +982,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                               srLabel: "Satır işlemleri",
                               align: "end" as const,
                               render: (line: Line) => (
-                                <div className="retail-chosen__actions">
+                                <div className="retail-row__actions">
                                   {line.supplierName === null ? null : (
                                     <WriteButton
                                       type="button"

@@ -21,6 +21,13 @@
   align-items: center;
 }
 
+/* What is done with a row stays on its line. */
+.retail-row__actions {
+  display: flex;
+  gap: var(--hd-space-1);
+  justify-content: flex-end;
+}
+
 /* The line over a table while its rows are chosen. */
 .retail-chosen {
   display: flex;
