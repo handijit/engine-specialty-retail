@@ -43,6 +43,27 @@ describe("the warehouses", () => {
   });
 });
 
+describe("pieces kept one by one", () => {
+  it("cost what their card says and tell their own movements", () => {
+    const shop = openShop();
+    const ring = shop.product({
+      tracking: "serial",
+      purchase_price: 120 * ONE,
+      vat_rate: 2_000,
+    });
+    const [first] = [1, 2].map(() =>
+      shop.save("stock.unit", { product: ring.id, gross: ONE, net: ONE })
+    ) as [Row, Row];
+    expect(first["unit_cost"]).toBe(100 * ONE);
+    expect(
+      shop.call("stock.item.movements", { product: ring.id })
+    ).toMatchObject({ total: 2 });
+    expect(
+      shop.call("stock.item.movements", { product: ring.id, unit: first.id })
+    ).toMatchObject({ total: 1, rows: [{ serialNo: first["code"] }] });
+  });
+});
+
 describe("goods by the count", () => {
   it("say they were entered by hand, a lot too, at the card's cost", () => {
     const shop = openShop();
