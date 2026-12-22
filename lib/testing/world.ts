@@ -67,13 +67,28 @@ type TestWorld = {
 const createTestWorld = ({
   company = "Örnek İşletme",
   program = TEST_PROGRAM,
+  sector = {},
   stylesheet = "",
   ...options
 }: TestWorldOptions = {}): TestWorld => {
   const directory = mkdtempSync(join(tmpdir(), "engine-specialty-retail-"));
   let id = 0;
+  /** The sector's own channels, which its program names to main. */
+  const own = new Set<string>();
   const open = (): DataHost => {
-    const host = createRetailDataHost({ program, stylesheet, ...options });
+    const host = createRetailDataHost({
+      program,
+      stylesheet,
+      ...options,
+      sector: {
+        ...sector,
+        operations: (world) => {
+          const operations = sector.operations?.(world) ?? {};
+          for (const channel of Object.keys(operations)) own.add(channel);
+          return operations;
+        },
+      },
+    });
     const ready = host.answer(++id, {
       type: "init",
       dataDirectory: join(directory, "data"),
@@ -98,7 +113,7 @@ const createTestWorld = ({
     input?: unknown
   ): T => {
     // A page reaches only the channels main was given: one left out there works in no program.
-    if (!known.has(channel) && options.sector === undefined)
+    if (!known.has(channel) && !own.has(channel))
       throw new Error(`${channel} is not one of RETAIL_CHANNELS`);
     return ask({ type: "op", channel, input, actorId: null }) as T;
   };

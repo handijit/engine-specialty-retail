@@ -6,55 +6,25 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
-import type { ElectronApplication, Locator, Page } from "@playwright/test";
+import type { ElectronApplication, Page } from "@playwright/test";
 
 import { invoiceXml } from "../../__tests__/support/invoice";
-import { answerDialogs, menu, openRow, scan, settings } from "./drive";
+import {
+  answerDialogs,
+  button,
+  choose,
+  dialog,
+  field,
+  find,
+  menu,
+  openRow,
+  said,
+  scan,
+  settings,
+  tab,
+} from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
-const button = (page: Page | Locator, name: string | RegExp) =>
-  page.getByRole("button", { name, exact: typeof name === "string" }).first();
-const dialog = (page: Page) => page.getByRole("dialog").last();
-const field = (box: Page | Locator, name: string | RegExp) =>
-  box.getByRole("textbox", { name }).first();
-const tab = (page: Page, name: RegExp) =>
-  page.getByRole("tab", { name }).click();
-const said = (page: Page, text: string | RegExp) =>
-  expect(page.getByText(text).first()).toBeVisible();
-/** Finds a record by typing, as the keyboard does it: the list opens, Enter takes the first. */
-const find = async (box: Locator, text: string): Promise<void> => {
-  const page = box.page();
-  await box.focus();
-  await page.keyboard.press("Enter");
-  await page.keyboard.type(text);
-  await page
-    .getByRole("option", { name: new RegExp(text) })
-    .first()
-    .waitFor();
-  await page.keyboard.press("Enter");
-  await expect(box).toContainText(text);
-};
-/** Takes an option of a short list with the keyboard. */
-const choose = async (box: Locator, text: string): Promise<void> => {
-  const page = box.page();
-  await box.focus();
-  await page.keyboard.press("Enter");
-  const option = page.getByRole("option", { name: text }).first();
-  await option.waitFor();
-  // Down to it: letters typed at once would be a scanner's.
-  for (let at = 0; at < 30; at += 1) {
-    const isOn = await option.evaluate(
-      (node, box) =>
-        node.id !== "" &&
-        box?.getAttribute("aria-activedescendant") === node.id,
-      await box.elementHandle()
-    );
-    if (isOn) break;
-    await page.keyboard.press("ArrowDown");
-  }
-  await page.keyboard.press("Enter");
-  await expect(box).toContainText(text);
-};
 /** The preview a slip opens in, closed as the user does; not a click of the task. */
 const closePreview = async (page: Page): Promise<void> => {
   await page.getByRole("dialog").first().waitFor();

@@ -18,7 +18,7 @@ describe("a person's account", () => {
     const shop = openCounter(openShop({ now: () => Date.parse(now) }));
     const ayse = shop.save("party.contact", { name: "Ayşe", kind: "customer" });
     const tea = shop.stocked({ name: "Çay" });
-    const sale = shop.sell(tea, 1, [{ method: "account", amount: tl(100) }], {
+    const sale = shop.sale(tea, 1, [{ method: "account", amount: tl(100) }], {
       customer: ayse.id,
     });
     const state = () =>
@@ -63,7 +63,7 @@ describe("a person's account", () => {
       name: "Çay",
       barcode: "8690000000012",
     });
-    const sale = shop.sell(tea, 1, [cash(100)], { customer: ayse.id });
+    const sale = shop.sale(tea, 1, [cash(100)], { customer: ayse.id });
     const draft = shop.call<Row>("billing.invoice.draft", { sale: sale.id });
     const { number } = shop.call<{ number: string }>("billing.invoice.issue", {
       invoice: draft.id,
@@ -165,7 +165,7 @@ describe("a person's account", () => {
       });
     const [ayse, twin] = [person("Ayşe Kara"), person("Ayşe Karaa")];
     const tea = shop.stocked({ name: "Çay" });
-    shop.sell(tea, 1, [{ method: "account", amount: tl(100) }], {
+    shop.sale(tea, 1, [{ method: "account", amount: tl(100) }], {
       customer: twin.id,
     });
     expect(

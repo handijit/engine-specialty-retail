@@ -30,7 +30,12 @@ type Shop = TestWorld & {
   readonly refused: (
     channel: string,
     input?: unknown
-  ) => { code: string; message: string; fields: { field: string }[] };
+  ) => {
+    code: string;
+    message: string;
+    fields: { field: string }[];
+    details?: Readonly<Record<string, unknown>>;
+  };
 };
 
 /** A shop to test in: 22 December 2026, Turkish noon. */

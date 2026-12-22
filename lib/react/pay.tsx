@@ -6,6 +6,7 @@ import {
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
+import { newId } from "@handijitcom/data";
 import { today } from "@handijitcom/date";
 import { settlePayments } from "@handijitcom/domain-pos";
 import type { PaymentMethod } from "@handijitcom/domain-pos";
@@ -25,6 +26,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { quantity, QuantityField, refusalDetails } from "./kit";
 import type { Page } from "./kit";
+import { ID_PAPERS, PapersPanel, useDiscardPapers } from "./papers";
 import { WeighButton } from "./scale";
 import { useSettled } from "./use-settled";
 
@@ -66,6 +68,8 @@ type Identity = {
   readonly docType: string;
   readonly address: string;
   readonly phone: string;
+  /** The document's photo, a paper of domain-attachment. */
+  readonly attachment: string | null;
 };
 type IdAsked = {
   readonly required: boolean;
@@ -228,6 +232,7 @@ const NO_IDENTITY: Identity = {
   docType: "",
   address: "",
   phone: "",
+  attachment: null,
 };
 
 /** Kimlik: what the rule asks for at this amount. */
@@ -235,11 +240,16 @@ const IdentityFields = ({
   asked,
   identity,
   onChange,
+  onPhoto,
+  photos,
   problems,
 }: {
   readonly asked: IdAsked;
   readonly identity: Identity;
   readonly onChange: (identity: Identity) => void;
+  /** The papers the photo is kept under until the payment is written. */
+  readonly photos: string;
+  readonly onPhoto: (attachment: string | null) => void;
   readonly problems: Readonly<Record<string, string>>;
 }): ReactElement => (
   <>
@@ -266,6 +276,21 @@ const IdentityFields = ({
         </FormGridItem>
       )
     )}
+    {asked.image ? (
+      <FormGridItem span={12}>
+        <PapersPanel
+          type={ID_PAPERS}
+          id={photos}
+          title="Kimliğin görüntüsü"
+          onChange={(papers) => onPhoto(papers[0]?.id ?? null)}
+        />
+        {problems["identity.attachment"] === undefined ? null : (
+          <Alert tone="danger" variant="inline">
+            {problems["identity.attachment"]}
+          </Alert>
+        )}
+      </FormGridItem>
+    ) : null}
   </>
 );
 
@@ -316,7 +341,8 @@ const PayDialog = ({
   total,
 }: PayDialogProps): ReactElement => {
   const { call } = useEngine();
-  const requestId = useRef(crypto.randomUUID());
+  const discardPapers = useDiscardPapers();
+  const [requestId] = useState<string>(() => newId());
   const load = useLoad(
     () =>
       Promise.all([
@@ -432,7 +458,7 @@ const PayDialog = ({
     setProblems({});
     try {
       await onPay({
-        requestId: requestId.current,
+        requestId,
         identity: idAsked?.required === true ? identity : null,
         payments: lines
           .filter((line) => (line.amount ?? 0) > 0)
@@ -492,9 +518,19 @@ const PayDialog = ({
       title={title}
       submitLabel={submitLabel}
       isSubmitting={isSaving}
-      isDirty={isDirty || isChanged || Object.keys(more).length > 0}
+      isDirty={
+        isDirty ||
+        isChanged ||
+        Object.keys(more).length > 0 ||
+        Object.values(identity).some(Boolean)
+      }
       error={error ?? load.error}
-      onClose={onClose}
+      onClose={() => {
+        // Nobody bought: the photo of their document is not kept.
+        if (identity.attachment !== null)
+          void discardPapers(ID_PAPERS, requestId);
+        onClose();
+      }}
       onSubmit={submit}
       {...(missing === null || load.data === null
         ? {}
@@ -595,6 +631,10 @@ const PayDialog = ({
             asked={idAsked}
             identity={identity}
             onChange={setIdentity}
+            photos={requestId}
+            onPhoto={(attachment) =>
+              setIdentity((typed) => ({ ...typed, attachment }))
+            }
             problems={problems}
           />
         )}

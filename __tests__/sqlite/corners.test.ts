@@ -272,7 +272,7 @@ describe("what may be sold", () => {
         lot,
         expires_on: expiresOn,
       });
-    const sale = shop.sell(jam, 2, [cash(200)]);
+    const sale = shop.sale(jam, 2, [cash(200)]);
     shop.giveBack(sale, [1]);
     shop.giveBack(sale, [1]);
     expect(shop.onHand(jam.id)).toBe(2 * ONE);
@@ -284,8 +284,8 @@ describe("the sales", () => {
     const shop = openCounter();
     const tea = shop.stocked({ name: "Çay" });
     const ayse = customer(shop);
-    const sale = shop.sell(tea, 1, [cash(100)], { customer: ayse.id });
-    shop.sell(tea, 1, [cash(100)]);
+    const sale = shop.sale(tea, 1, [cash(100)], { customer: ayse.id });
+    shop.sale(tea, 1, [cash(100)]);
     const listed = (filters: object) =>
       shop.rows("pos.sale", { filters }).length;
     expect(listed({ contact: [ayse.id] })).toBe(1);
@@ -345,7 +345,7 @@ describe("the sales", () => {
       shop.stocked({ name: "Çay" }),
       shop.stocked({ name: "Süt" }),
     ];
-    const sale = shop.sell(tea, 1, [cash(100)]);
+    const sale = shop.sale(tea, 1, [cash(100)]);
     const asked = { requestId: request(), payments: [cash(100)] };
     const first = shop.giveBack(sale, [1], asked);
     expect(shop.giveBack(sale, [1], asked)).toEqual(first);
@@ -353,7 +353,7 @@ describe("the sales", () => {
       notices: [],
       vatBaseLines: [],
     });
-    const other = shop.sell(tea, 1, [cash(100)]);
+    const other = shop.sale(tea, 1, [cash(100)]);
     const { cart } = shop.call<{ cart: CartView }>("pos.sale.detail", {
       sale: other.id,
     });
@@ -395,7 +395,7 @@ describe("the papers", () => {
     const tea = shop.stocked({ name: "Çay", vat_rate: 1_000 });
     const of = (sale: string) => shop.call("billing.invoice.of", { sale });
     expect(of("yok")).toBeNull();
-    const sale = shop.sell(tea, 1, [{ method: "account", amount: tl(100) }], {
+    const sale = shop.sale(tea, 1, [{ method: "account", amount: tl(100) }], {
       customer: ayse.id,
     });
     expect(of(sale.id)).toBeNull();
@@ -412,7 +412,7 @@ describe("the papers", () => {
     });
     const back = shop.giveBack(sale, [1]);
     expect(of(back.id)).toBeNull();
-    shop.sell(tea, 1, [{ method: "account", amount: tl(100) }], {
+    shop.sale(tea, 1, [{ method: "account", amount: tl(100) }], {
       customer: ayse.id,
     });
     const paid = shop.call<{ id: string }>("billing.collect", {
@@ -563,7 +563,7 @@ describe("a prescription's corners", () => {
     expect(shop.refused("claims.claim.addLine", { claim: row.id }).code).toBe(
       "NOT_FOUND"
     );
-    const { lines } = shop.read(row, second, "B1");
+    const { lines } = shop.addBox(row, second, "B1");
     shop.call("claims.claim.updateLine", {
       line: lines[0]?.id,
       version: lines[0]?.version,
@@ -640,9 +640,11 @@ describe("a prescription answered again", () => {
     const shop = openPharmacy();
     shop.receive(CODES[1], ["B1", "B2"]);
     const row = shop.claim();
-    shop.read(row, CODES[1], "B1");
+    shop.addBox(row, CODES[1], "B1");
     // A second box of the same medicine is on the same line.
-    expect(shop.read(row, CODES[1], "B2").lines).toMatchObject([{ boxes: 2 }]);
+    expect(shop.addBox(row, CODES[1], "B2").lines).toMatchObject([
+      { boxes: 2 },
+    ]);
     const say = (more: object) => {
       shop.call("claims.claim.recordManual", {
         ...answer(40, 160, more),
@@ -932,7 +934,7 @@ describe("a program with fewer modules", () => {
       goldPrice: null,
     });
     const tea = small.stocked({ name: "Çay" });
-    small.sell(tea, 1, [cash(100)]);
+    small.sale(tea, 1, [cash(100)]);
     expect(html(small, "privacy-notice", customer(small).id)).not.toContain(
       "reçete"
     );

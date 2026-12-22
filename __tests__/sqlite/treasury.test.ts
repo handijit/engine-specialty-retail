@@ -33,8 +33,8 @@ describe("the day's end", () => {
     const shop = openCounter();
     const ayse = shop.save("party.contact", { name: "Ayşe", kind: "customer" });
     const tea = shop.stocked({ name: "Çay" });
-    shop.sell(tea, 1, [cash(100)]);
-    shop.sell(
+    shop.sale(tea, 1, [cash(100)]);
+    shop.sale(
       tea,
       2,
       [
@@ -220,7 +220,7 @@ describe("money outside a sale", () => {
     });
     expect(shop.held("İş Bankası")).toBe(tl(400));
     const tea = shop.stocked({ name: "Çay" });
-    const sale = shop.sell(tea, 1, [cash(100)]);
+    const sale = shop.sale(tea, 1, [cash(100)]);
     const { rows } = shop.call<{ rows: Row[] }>("treasury.movements", {
       account: till?.accountId,
       from: "2026-12-22",
@@ -269,9 +269,9 @@ describe("money outside a sale", () => {
   it("owed by the card company and the meal cards is paid out to the bank", () => {
     const shop = openCounter();
     const tea = shop.stocked({ name: "Çay" });
-    shop.sell(tea, 2, [{ method: "card", amount: tl(200) }]);
-    shop.sell(tea, 1, [{ method: "meal_card", amount: tl(100) }]);
-    shop.sell(tea, 1, [{ method: "transfer", amount: tl(100) }]);
+    shop.sale(tea, 2, [{ method: "card", amount: tl(200) }]);
+    shop.sale(tea, 1, [{ method: "meal_card", amount: tl(100) }]);
+    shop.sale(tea, 1, [{ method: "transfer", amount: tl(100) }]);
     const claims = shop.call<
       { account: string; name: string; balance: number; rows: Row[] }[]
     >("treasury.intermediary.statement");

@@ -24,7 +24,6 @@ import type {
   PosServiceOptions,
 } from "@handijitcom/domain-pos/sqlite";
 import type { PromotionService } from "@handijitcom/domain-promotion";
-import { EngineError } from "@handijitcom/engine-kit";
 import { createDailyCounter } from "@handijitcom/engine-kit/sqlite";
 
 import type { Gold, GoldBasis } from "./gold";
@@ -755,10 +754,9 @@ const createSales = (
   ) => {
     try {
       return prices.quote({ variantId, unitId, quantity: ONE }).unitPrice;
-    } catch (error) {
+    } catch {
       // Not priced yet: it is still found, and adding it says what is missing.
-      if (error instanceof EngineError) return null;
-      throw error;
+      return null;
     }
   };
   const find: Sales["find"] = (text) =>

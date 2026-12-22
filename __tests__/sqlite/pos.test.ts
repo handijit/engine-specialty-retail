@@ -264,7 +264,7 @@ describe("a sale", () => {
   it("is taken back whole on its day and changes in no other way", () => {
     const shop = openCounter();
     const tea = shop.stocked({ name: "Çay" });
-    const sale = shop.sell(tea, 2, [cash(200)]);
+    const sale = shop.sale(tea, 2, [cash(200)]);
     const row = shop.rows("pos.sale")[0] as Row;
     expect(
       shop.refused("pos.sale:save", {
@@ -294,7 +294,7 @@ describe("a sale", () => {
       shop.stocked({ name: "Çay", barcode: MILK }),
       shop.stocked({ name: "Süt" }),
     ];
-    const sale = shop.sell(tea, 1, [cash(100)]);
+    const sale = shop.sale(tea, 1, [cash(100)]);
     const found = (text: string) =>
       shop.call<Row[]>("pos.return.find", { text }).map(({ id }) => id);
     expect(found(sale.number)).toEqual([sale.id]);

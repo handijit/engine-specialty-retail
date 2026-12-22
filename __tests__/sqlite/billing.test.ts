@@ -42,10 +42,10 @@ describe("a debt collected", () => {
     const shop = openCounter();
     const ayse = person(shop);
     const tea = shop.stocked({ name: "Çay" });
-    shop.sell(tea, 1, [cash(100)]);
+    shop.sale(tea, 1, [cash(100)]);
     const owe = [{ method: "account", amount: tl(100) }];
-    shop.sell(tea, 1, owe, { customer: ayse.id });
-    shop.sell(tea, 1, owe, { customer: ayse.id });
+    shop.sale(tea, 1, owe, { customer: ayse.id });
+    shop.sale(tea, 1, owe, { customer: ayse.id });
     const paid = shop.call<{ id: string; number: string }>("billing.collect", {
       contact: ayse.id,
       amount: tl(120),
@@ -101,7 +101,7 @@ describe("a debt collected", () => {
         .code
     ).toBe("NOT_FOUND");
     const tea = shop.stocked({ name: "Çay" });
-    const sale = shop.sell(tea, 1, [{ method: "account", amount: tl(100) }], {
+    const sale = shop.sale(tea, 1, [{ method: "account", amount: tl(100) }], {
       customer: ayse.id,
     });
     const { html } = shop.call<{ html: string }>("outputs.render", {
@@ -119,12 +119,12 @@ describe("an invoice", () => {
   it("is the sale's to the kuruş, and posts no second debt", () => {
     const shop = openCounter();
     const tea = shop.stocked({ name: "Çay", sale_price: 333_300 });
-    const sale = shop.sell(tea, 3, [cash(99.99)]);
+    const sale = shop.sale(tea, 3, [cash(99.99)]);
     expect(
       shop.refused("billing.invoice.draft", { sale: sale.id }).message
     ).toContain("kimse seçilmemiş");
     const ayse = person(shop);
-    const known = shop.sell(tea, 3, [cash(99.99)], { customer: ayse.id });
+    const known = shop.sale(tea, 3, [cash(99.99)], { customer: ayse.id });
     const draft = draftOf(shop, known);
     expect(shop.refused("billing.invoice.draft", { sale: known.id }).code).toBe(
       "CONFLICT"
@@ -214,7 +214,7 @@ describe("an invoice", () => {
     const shop = openCounter();
     const ayse = person(shop);
     const tea = shop.stocked({ name: "Çay", sale_price: 333_300 });
-    const sale = shop.sell(tea, 3, [cash(99.99)], { customer: ayse.id });
+    const sale = shop.sale(tea, 3, [cash(99.99)], { customer: ayse.id });
     const back = shop.giveBack(sale, [1]);
     const stale = draftOf(shop, sale);
     expect(invoiceOf(shop, stale).document.totals.payable).toBe(
@@ -235,7 +235,7 @@ describe("an invoice", () => {
     expect(
       shop.refused("billing.invoice.return", { sale: back.id }).message
     ).toContain("faturadan önce");
-    const other = shop.sell(tea, 1, [cash(33.33)], { customer: ayse.id });
+    const other = shop.sale(tea, 1, [cash(33.33)], { customer: ayse.id });
     const whole = shop.giveBack(other, [1]);
     expect(shop.refused("billing.invoice.draft", { sale: other.id }).code).toBe(
       "WRONG_STATUS"
@@ -274,7 +274,7 @@ describe("an invoice", () => {
       district: "İzmit",
     });
     const tea = shop.stocked({ name: "Çay" });
-    const sale = shop.sell(tea, 1, [cash(100)], { customer: firm.id });
+    const sale = shop.sale(tea, 1, [cash(100)], { customer: firm.id });
     const draft = draftOf(shop, sale);
     expect(issue(shop, draft).number).toMatch(/^EFT/);
     const asked = { invoice: draft.id };

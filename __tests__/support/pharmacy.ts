@@ -72,7 +72,7 @@ const openPharmacy = () => {
       kind: "normal",
       ...values,
     });
-  const read = (row: Row, code: string, serial: string): ClaimView =>
+  const addBox = (row: Row, code: string, serial: string): ClaimView =>
     shop.call<ClaimView>("claims.claim.addLine", {
       claim: row.id,
       text: matrix(code, serial),
@@ -95,17 +95,19 @@ const openPharmacy = () => {
     matrix,
     receive,
     claim,
-    read,
+    addBox,
     detail,
     finish,
     /** A finished prescription of one box: 20 lira from the patient, 80 from the institution. */
     given: (
       serial: string,
-      more: { readonly examFee?: number } & object = {},
+      more: Readonly<Record<string, unknown>> & {
+        readonly examFee?: number;
+      } = {},
       values: object = {}
     ): Row => {
       const row = claim(values);
-      read(row, CODES[1], serial);
+      addBox(row, CODES[1], serial);
       shop.call(
         "claims.claim.complete",
         finish(row, {

@@ -14,6 +14,9 @@ const RETAIL_OUTPUT_CHANNELS = Object.freeze([
   "outputs.excel",
 ] as const);
 
+/** The records of the photos and papers: main's attachment service asks for them, never a page. */
+const ATTACHMENT_RECORDS_CHANNEL = "attachment-records";
+
 /** The hand-written operations (engine document section 5.2), each with its access. */
 const RETAIL_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
   Object.freeze({
@@ -193,7 +196,16 @@ const RETAIL_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
 const RETAIL_CHANNELS = engineChannels({
   records: [...RECORDS, ...SERVICE_RECORDS],
   operations: { ...ENGINE_KIT_OPERATIONS, ...RETAIL_OPERATIONS },
-  internal: [...ENGINE_KIT_INTERNAL_CHANNELS, ...RETAIL_OUTPUT_CHANNELS],
+  internal: [
+    ...ENGINE_KIT_INTERNAL_CHANNELS,
+    ...RETAIL_OUTPUT_CHANNELS,
+    ATTACHMENT_RECORDS_CHANNEL,
+  ],
 });
 
-export { RETAIL_CHANNELS, RETAIL_OPERATIONS, RETAIL_OUTPUT_CHANNELS };
+export {
+  ATTACHMENT_RECORDS_CHANNEL,
+  RETAIL_CHANNELS,
+  RETAIL_OPERATIONS,
+  RETAIL_OUTPUT_CHANNELS,
+};

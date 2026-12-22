@@ -75,3 +75,47 @@ export const isFocused = (field: Locator): Promise<void> =>
   expect
     .poll(() => field.evaluate((node) => node === document.activeElement))
     .toBe(true);
+
+export const button = (page: Page | Locator, name: string | RegExp) =>
+  page.getByRole("button", { name, exact: typeof name === "string" }).first();
+export const dialog = (page: Page) => page.getByRole("dialog").last();
+export const field = (box: Page | Locator, name: string | RegExp) =>
+  box.getByRole("textbox", { name }).first();
+export const tab = (page: Page, name: RegExp) =>
+  page.getByRole("tab", { name }).click();
+export const said = (page: Page, text: string | RegExp) =>
+  expect(page.getByText(text).first()).toBeVisible();
+/** Finds a record by typing, as the keyboard does it: the list opens, Enter takes the first. */
+export const find = async (box: Locator, text: string): Promise<void> => {
+  const page = box.page();
+  await box.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(text);
+  await page
+    .getByRole("option", { name: new RegExp(text) })
+    .first()
+    .waitFor();
+  await page.keyboard.press("Enter");
+  await expect(box).toContainText(text);
+};
+/** Takes an option of a short list with the keyboard. */
+export const choose = async (box: Locator, text: string): Promise<void> => {
+  const page = box.page();
+  await box.focus();
+  await page.keyboard.press("Enter");
+  const option = page.getByRole("option", { name: text }).first();
+  await option.waitFor();
+  // Down to it: letters typed at once would be a scanner's.
+  for (let at = 0; at < 30; at += 1) {
+    const isOn = await option.evaluate(
+      (node, box) =>
+        node.id !== "" &&
+        box?.getAttribute("aria-activedescendant") === node.id,
+      await box.elementHandle()
+    );
+    if (isOn) break;
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("Enter");
+  await expect(box).toContainText(text);
+};

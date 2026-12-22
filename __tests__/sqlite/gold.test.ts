@@ -361,5 +361,11 @@ describe("what the shop owes its maker", () => {
       reason: "Mükerrer",
     });
     expect(shop.debt(maker)).toBe(tl(-500));
+    shop.call("billing.pay", {
+      contact: maker.id,
+      amount: tl(100),
+      method: "cash",
+    });
+    expect(shop.debt(maker)).toBe(tl(-400));
   });
 });

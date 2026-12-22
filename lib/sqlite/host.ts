@@ -18,6 +18,7 @@ import { createClaims } from "./claims";
 import { createGoods } from "./goods";
 import { createIdCheck, createIdentities } from "./idcheck";
 import { createLabels } from "./labels";
+import { attachmentsModule } from "./modules/attachments";
 import { billingModule } from "./modules/billing";
 import { catalogModule } from "./modules/catalog";
 import { claimsModule } from "./modules/claims";
@@ -123,6 +124,7 @@ const createRetailDataHost = ({
       registerOutputs(world, { accounts, claims, identities, sales });
       const operations = {
         ...coreModule(world),
+        ...attachmentsModule(world),
         ...partyModule(world, { accounts }),
         ...staffModule(world),
         ...treasuryModule(world, { goods, till }),

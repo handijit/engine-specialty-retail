@@ -27,7 +27,7 @@ describe("a prescription", () => {
       shop.receive(code, [`K${String(n)}`]);
     const row = shop.claim();
     for (const [n, code] of CODES.entries())
-      shop.read(row, code, `K${String(n)}`);
+      shop.addBox(row, code, `K${String(n)}`);
     shop.call(
       "claims.claim.complete",
       shop.finish(row, {
@@ -88,7 +88,7 @@ describe("a prescription", () => {
     expect(refused(shop.matrix(CODES[0], "YOK")).message).toContain(
       "bu kutu stokta yok"
     );
-    shop.read(row, CODES[0], "A1");
+    shop.addBox(row, CODES[0], "A1");
     expect(refused(shop.matrix(CODES[0], "A1")).code).toBe("CONFLICT");
     expect(
       refused(
@@ -125,7 +125,7 @@ describe("a prescription", () => {
       ends_on: "2026-12-01",
     });
     const row = shop.claim();
-    shop.read(row, CODES[0], "A1");
+    shop.addBox(row, CODES[0], "A1");
     shop.call("claims.claim.addLine", { claim: row.id, product: cream.id });
     const add = shop.call<ReturnType<typeof shop.detail>>(
       "claims.claim.addLine",
@@ -455,7 +455,7 @@ describe("an institution's month", () => {
       ...more,
     });
     const late = shop.claim();
-    shop.read(late, CODES[1], "B4");
+    shop.addBox(late, CODES[1], "B4");
     expect(
       shop.refused("claims.claim.recordManual", {
         ...answer(20, 80, { group: "A" }),

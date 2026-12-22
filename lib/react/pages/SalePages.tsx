@@ -46,6 +46,7 @@ import {
 } from "../kit";
 import type { Frame } from "../kit";
 import { StaffField } from "../people";
+import { ID_PAPERS, PapersCard } from "../papers";
 import { ReasonDialog } from "../reason-dialog";
 import type { RegisterLine } from "../register/cart";
 import { UsageDialog } from "../register/usage-dialog";
@@ -91,7 +92,10 @@ type SaleDetail = {
   readonly returnOf: { readonly id: string; readonly number: string } | null;
   readonly canVoid: boolean;
   readonly canReturn: boolean;
-  readonly identity: { readonly fullName: string } | null;
+  readonly identity: {
+    readonly fullName: string;
+    readonly photos: string | null;
+  } | null;
 };
 type SaleInvoice = {
   readonly id: string;
@@ -475,6 +479,13 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
                     ]}
                   />
                 </ContentCard>
+                {typeof detail.identity?.photos === "string" ? (
+                  <PapersCard
+                    type={ID_PAPERS}
+                    id={detail.identity.photos}
+                    title="Kimliğin görüntüsü"
+                  />
+                ) : null}
                 {returns.length === 0 ? null : (
                   <TableCard title="İadeler">
                     <DataTable

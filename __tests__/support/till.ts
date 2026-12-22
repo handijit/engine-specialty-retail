@@ -53,7 +53,7 @@ type Counter = {
     payments: readonly Pay[],
     more?: object
   ) => ReturnType<Shop["refused"]>;
-  readonly sell: (
+  readonly sale: (
     product: Row,
     quantity: number,
     payments: readonly Pay[],
@@ -106,7 +106,7 @@ const openCounter = (shop: Shop = openShop()): Shop & Counter => {
       shop.call<Done>("pos.cart.complete", paid(payments, more)),
     refusedComplete: (payments, more = {}) =>
       shop.refused("pos.cart.complete", paid(payments, more)),
-    sell: (product, quantity, payments, head) => {
+    sale: (product, quantity, payments, head) => {
       counter.add(product, quantity);
       if (head !== undefined) counter.head(head);
       return counter.complete(payments);

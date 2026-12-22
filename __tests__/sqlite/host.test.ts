@@ -2,7 +2,9 @@ import {
   defineSectorModule,
   migrateModules,
 } from "@handijitcom/engine-kit/sqlite";
+import { newId } from "@handijitcom/data";
 import {
+  ATTACHMENT_RECORDS_CHANNEL,
   MODULE_LIST,
   defineRetailProgram,
 } from "@handijitcom/engine-specialty-retail";
@@ -183,6 +185,40 @@ describe("the data process", () => {
     expect(world.call("sector.none")).toBeNull();
     expect(world.call("sector.count")).toEqual({ ok: true, rows: 2 });
     expect(world.refusal("sector.none")).toBeUndefined();
+  });
+
+  it("keeps the papers' records for main, where the program has papers", async () => {
+    const ask = (world: ReturnType<typeof open>) =>
+      world.data.request({
+        type: "op",
+        channel: ATTACHMENT_RECORDS_CHANNEL,
+        input: {
+          method: "listDocuments",
+          args: [{ entity: { type: "stock.unit", id: newId() } }],
+        },
+        actorId: null,
+      });
+    await expect(ask(open())).resolves.toMatchObject({ ok: true, value: [] });
+    const bare = defineRetailProgram({
+      id: "bare",
+      name: "Bare",
+      glyph: "program-frame",
+      modules: ["core", "party"],
+    });
+    await expect(ask(open({ program: bare }))).rejects.toThrow();
+  });
+
+  it("answers only the channels a page is given, and says a fault of the data process", async () => {
+    const world = open();
+    expect(() => world.call("billing.unknown")).toThrow("RETAIL_CHANNELS");
+    await expect(
+      world.data.request({
+        type: "op",
+        channel: "billing.unknown",
+        input: undefined,
+        actorId: null,
+      })
+    ).rejects.toThrow();
   });
 
   it("says why a file does not open", () => {

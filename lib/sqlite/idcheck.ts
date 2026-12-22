@@ -98,7 +98,10 @@ type IdRecordRow = StoredRow & {
 type Identities = {
   /** Keeps the identity behind a sale or a purchase; what the rule asks for must be there. */
   readonly add: (cart: string, identity: Identity) => string;
-  readonly of: (cart: string) => Identity | null;
+  /** With where the document's photo is kept, for its page. */
+  readonly of: (
+    cart: string
+  ) => (Identity & { readonly photos: string | null }) | null;
 };
 
 /** What a rule may ask for, by the name it is kept under. */
@@ -155,6 +158,11 @@ const createIdentities = (
             nationalId: row.national_id,
             docType: row.doc_type,
             attachment: row.attachment_id,
+            photos:
+              read.one<{ id: string }>(
+                "SELECT entity_id AS id FROM attachment_document WHERE id = ?",
+                row.attachment_id
+              )?.id ?? null,
             ...(JSON.parse(row.extra_json) as {
               address: string;
               phone: string;
