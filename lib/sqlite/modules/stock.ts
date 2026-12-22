@@ -27,7 +27,7 @@ import { z } from "zod";
 import type { Gold } from "../gold";
 import type { GoodsMoves } from "../goods";
 import type { Labels } from "../labels";
-import { IN, refuse } from "../kit";
+import { freeCode, IN, refuse } from "../kit";
 import { withoutVat } from "../purchase";
 import { HAND_SOURCE } from "../sources";
 import { hit, lotQuantity } from "../world";
@@ -226,17 +226,19 @@ const stockModule = (
         refuse("INVALID", `${head.name} tek tek izlenen bir ürün değil.`, {
           field: "product",
         });
-      const code = textOf(value("code")).trim() || nextUnitCode();
+      const codes = freeCode(
+        unitStore,
+        textOf(value("code")).trim() || nextUnitCode()
+      );
       const cost = (value("unit_cost") ??
         withoutVat(head.purchasePrice ?? 0, head.vatRate)) as Price4;
       const serialId = stock.serials.register({
         variantId: head.variantId,
-        serialNo: code,
+        serialNo: codes.code,
         unitCost: cost,
       });
       const { id: saved } = unitStore.insert({
-        code,
-        code_key: uniqueKey(code),
+        ...codes,
         variant_id: head.variantId,
         serial_id: serialId,
         hold,

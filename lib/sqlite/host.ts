@@ -6,7 +6,6 @@ import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
   OperationTable,
-  SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
 import { createAccounts } from "./account";
@@ -52,6 +51,7 @@ import { createSales } from "./sales";
 import { createScan } from "./scan";
 import { ENGINE } from "./schema";
 import { createTill } from "./till";
+import type { RetailSampleScript } from "./sample-script";
 import { createUsages } from "./usages";
 import { createWorld } from "./world";
 import type { RetailWorld } from "./world";
@@ -64,13 +64,13 @@ type RetailDataHostOptions = {
   readonly sector?: {
     readonly modules?: readonly EngineModule[];
     readonly operations?: (world: RetailWorld) => OperationTable;
-    readonly sample?: SampleScript;
+    readonly sample?: RetailSampleScript;
   };
   /** The clock in milliseconds; default `Date.now()`. */
   readonly now?: () => number;
 };
 
-const NO_SAMPLE: SampleScript = () => undefined;
+const NO_SAMPLE: RetailSampleScript = () => undefined;
 
 /** The data process's host of a program on the engine, over `data.sqlite`. */
 const createRetailDataHost = ({

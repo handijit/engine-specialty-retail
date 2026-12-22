@@ -33,6 +33,7 @@ import { GroupField } from "../groups-field";
 import { Badge, listFooter, ProductPicker } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
+import { useLanding } from "../use-landing";
 import { useRows } from "../use-rows";
 
 type Session = {
@@ -129,6 +130,7 @@ type Scope = (typeof COUNT_SCOPES)[number]["value"];
 /** Sayım başlat: what is counted, where and how. */
 const NewCountPage: FC = () => {
   const navigation = useNavigation<Route>();
+  const { land, refused } = useLanding();
   const { call } = useEngine();
   const [scope, setScope] = useState<Scope>("all");
   const [mode, setMode] =
@@ -178,8 +180,9 @@ const NewCountPage: FC = () => {
         ids: ids[scope],
         ...(own === null ? {} : { warehouse: own }),
       });
-      navigation.replace({ view: "count", id });
+      land(() => navigation.replace({ view: "count", id }));
     } catch (failure) {
+      refused(failure);
       setError(sayError(failure));
       setBusy(false);
     }

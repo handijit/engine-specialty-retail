@@ -1,4 +1,5 @@
 import type { FieldIssue, JsonValue } from "@handijitcom/data";
+import { uniqueKey } from "@handijitcom/data";
 import type { SqlValue } from "@handijitcom/data/sqlite";
 import { EngineError } from "@handijitcom/engine-kit";
 import type { SqlConnection } from "@handijitcom/data/sqlite";
@@ -30,6 +31,26 @@ const refuse = (
   const fields: readonly FieldIssue[] =
     field === undefined ? [] : [{ field, message }];
   throw new EngineError(message, code, { fields, details });
+};
+
+/** The code a person gives a record, refused in a sentence when another one has it. */
+const freeCode = (
+  store: {
+    readonly list: (query: {
+      readonly where: string;
+      readonly params: readonly SqlValue[];
+    }) => readonly { readonly id: string }[];
+  },
+  code: string,
+  id: string | null = null
+): { readonly code: string; readonly code_key: string } => {
+  const key = uniqueKey(code);
+  const [taken] = store.list({ where: "code_key = ?", params: [key] });
+  if (taken !== undefined && taken.id !== id)
+    refuse("CONFLICT", `${code} kodu başka bir kayıtta kullanılıyor.`, {
+      field: "code",
+    });
+  return { code, code_key: key };
 };
 
 /** Reads of the open file. */
@@ -72,4 +93,4 @@ const inGroups = (ids: readonly string[]): string =>
   ) SELECT id FROM down)`;
 
 export type { Reader, RetailRefusal };
-export { createReader, IN, inGroups, marks, refuse };
+export { createReader, freeCode, IN, inGroups, marks, refuse };

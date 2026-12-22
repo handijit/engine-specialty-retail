@@ -24,7 +24,7 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { IN, refuse } from "../kit";
+import { freeCode, IN, refuse } from "../kit";
 import type { RestrictionRow, Restrictions } from "../restrictions";
 import type { RetailWorld } from "../world";
 
@@ -258,8 +258,7 @@ const promotionsModule = (
       const scope = value("scope") as RestrictionRow["scope_type"];
       const fields = (value("required_fields") ?? "") as string;
       const row = {
-        code: value("code"),
-        code_key: uniqueKey(value("code") as string),
+        ...freeCode(store, value("code") as string, id),
         name: value("name"),
         kind: value("kind"),
         scope_type: scope,

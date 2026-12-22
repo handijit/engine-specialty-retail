@@ -52,6 +52,7 @@ import type { RegisterLine } from "../register/cart";
 import { UsageDialog } from "../register/usage-dialog";
 import type { Route } from "../routes";
 import { ScanBox } from "../scan";
+import { useLanding } from "../use-landing";
 import { useRows } from "../use-rows";
 
 type SaleRow = {
@@ -268,6 +269,7 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
   const [dialog, setDialog] = useState<"void" | "usage" | null>(null);
+  const { land } = useLanding();
   const load = useLoad(
     () =>
       Promise.all([
@@ -298,7 +300,7 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
           : "billing.invoice.draft",
         { sale: id }
       );
-      navigation.navigate({ view: "invoice", id: made });
+      land(() => navigation.navigate({ view: "invoice", id: made }));
     } catch (error) {
       toast.error(sayError(error));
     }
@@ -568,6 +570,7 @@ type Way = "plan" | "cash" | "exchange";
 const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
+  const { land, refused } = useLanding();
   const requestId = useRef(crypto.randomUUID());
   const [sale, setSale] = useState<string | null>(given ?? null);
   const [found, setFound] = useState<readonly CartSummary[]>([]);
@@ -617,14 +620,17 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
           ? { payments: [{ method: "cash", amount: worth?.due }] }
           : {}),
       }
-    );
+    ).catch((error: unknown) => {
+      refused(error);
+      throw error;
+    });
     toast.success(`İade ${number} alındı.`, {
       action: {
         label: "Fişi yazdır",
         onClick: () => void print({ output: "sale-slip", record: id }),
       },
     });
-    navigation.replace({ view: "sale", id });
+    land(() => navigation.replace({ view: "sale", id }));
   };
   return (
     <Wizard

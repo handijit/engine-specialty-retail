@@ -1,13 +1,13 @@
 // The rest of the host's sample: a week at the till, the jeweller's counter and the pharmacy's
 // prescriptions, written through the engine's operations as a user would.
-import type { SampleScript } from "@handijitcom/engine-kit/sqlite";
+import type { RetailSampleScript } from "@handijitcom/engine-specialty-retail/sqlite";
 
 const ONE = 10_000;
 const GS = "\u001D";
 
 type Row = { readonly id: string; readonly version: number };
-type Call = Parameters<SampleScript>[0];
-type Tools = Parameters<SampleScript>[1];
+type Call = Parameters<RetailSampleScript>[0];
+type Tools = Parameters<RetailSampleScript>[1];
 type Goods = {
   readonly idOf: (name: string) => string;
   readonly groupOf: (name: string) => string;
@@ -37,7 +37,7 @@ const grams = (value: number): number => Math.round(value * ONE);
 /** A week of sales, a campaign, people who owe and the evenings the till was counted. */
 export const tillSample = (
   call: Call,
-  { has, on, today }: Tools,
+  { has, isTillNew, on, today }: Tools,
   { groupOf, idOf, shift }: Goods
 ): void => {
   const save = (channel: string, values: object): Row =>
@@ -125,8 +125,10 @@ export const tillSample = (
     });
 
   const readDay = () => call<Day>("treasury.session.read");
+  // A till the shop opened itself has no evenings before: the sample begins with today's.
+  const isNew = isTillNew();
   if (has("treasury"))
-    on(shift(today, -7), () => {
+    on(isNew ? shift(today, -7) : today, () => {
       call("treasury.expense", {
         account: readDay().tills[0]?.accountId,
         amount: tl(20_000),
@@ -150,7 +152,7 @@ export const tillSample = (
     ],
     [["Bulaşık deterjanı 750 ml", 1]],
   ];
-  if (has("pos"))
+  if (has("pos") && isNew)
     for (let back = 6; back >= 1; back -= 1)
       on(shift(today, -back), () => {
         baskets.forEach((basket, index) => {

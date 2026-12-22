@@ -1,6 +1,6 @@
 // The host's sample: a small market with weighed, dated and pieced goods, written through the
 // engine's operations as a user would.
-import type { SampleScript } from "@handijitcom/engine-kit/sqlite";
+import type { RetailSampleScript } from "@handijitcom/engine-specialty-retail/sqlite";
 
 import { tillSample } from "./sample-till";
 
@@ -221,7 +221,8 @@ const barcodeOf = (index: number): string => {
 const shift = (day: string, days: number): string =>
   new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 
-export const SAMPLE: SampleScript = (call, { has, on, today }) => {
+export const SAMPLE: RetailSampleScript = (call, tools) => {
+  const { has, on, today } = tools;
   /** A record's channels answer `{ row }`, an operation its value. */
   const save = (channel: string, values: object): Row =>
     call<{ readonly row: Row }>(`${channel}:save`, values).row;
@@ -487,5 +488,5 @@ export const SAMPLE: SampleScript = (call, { has, on, today }) => {
     call("labels.enqueue", {
       products: [idOf("Pirinç 1 kg"), idOf("Makarna 500 g")],
     });
-  tillSample(call, { has, on, today }, { groupOf, idOf, shift });
+  tillSample(call, tools, { groupOf, idOf, shift });
 };

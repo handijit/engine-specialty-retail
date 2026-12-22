@@ -27,7 +27,6 @@ import type { ComponentProps, FC, ReactElement } from "react";
 import { useState } from "react";
 import { CashCoin, FileMedical, UpcScan } from "react-bootstrap-icons";
 
-import { useDayStarted } from "../day-start";
 import { moneyOf, quantity, statusOf } from "../kit";
 import { useProgram, useSector } from "../program-context";
 import type { Route } from "../routes";
@@ -174,7 +173,6 @@ const TodayPage: FC = () => {
   const { call, has } = useEngine();
   const { menu } = useProgram();
   const { hasClaims, hasGold } = useSector();
-  const isDayStarted = useDayStarted();
   const load = useLoad(
     () =>
       Promise.all([
@@ -442,9 +440,7 @@ const TodayPage: FC = () => {
               tip: "Yarım kalan işler ve günü geçenler burada görünür.",
             }
       }
-      {...(has("messaging") && hasClaims && isDayStarted
-        ? { aside: <Reminders /> }
-        : {})}
+      {...(has("messaging") && hasClaims ? { aside: <Reminders /> } : {})}
     />
   );
 };

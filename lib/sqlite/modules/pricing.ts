@@ -22,7 +22,7 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { IN, inGroups, marks, refuse } from "../kit";
+import { freeCode, IN, inGroups, marks, refuse } from "../kit";
 import type { Prices } from "../prices";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
@@ -185,8 +185,7 @@ const pricingModule = (
     save: ({ id, values, version }, previous) => {
       const value = fieldOf(values, previous);
       const row = {
-        code: value("code"),
-        code_key: uniqueKey(value("code") as string),
+        ...freeCode(ruleStore, value("code") as string, id),
         name: value("name"),
         kind: value("kind"),
         rounding_kurus: value("rounding"),

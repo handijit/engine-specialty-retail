@@ -39,6 +39,7 @@ import {
 import type { Frame, Page } from "../kit";
 import { useProgram } from "../program-context";
 import type { Route } from "../routes";
+import { useLanding } from "../use-landing";
 import { useRows } from "../use-rows";
 import { useSheet } from "../use-sheet";
 import type { Sheet } from "../use-sheet";
@@ -259,6 +260,7 @@ const NewReceivingPage: FC<{
   readonly supplier?: string;
 }> = ({ order, supplier: given }) => {
   const navigation = useNavigation<Route>();
+  const { land, refused } = useLanding();
   const { call } = useEngine();
   const { isReading, readSheet } = useSheet();
   const [source, setSource] = useState<Source>(
@@ -322,8 +324,9 @@ const NewReceivingPage: FC<{
               ...(order === undefined ? {} : { order }),
             }
       );
-      navigation.replace({ view: "receiving", id });
+      land(() => navigation.replace({ view: "receiving", id }));
     } catch (failure) {
+      refused(failure);
       const { name, reason } = refusalDetails(failure);
       if (reason === "supplierMissing") setMissing({ name: name as string });
       else setError(sayError(failure));

@@ -54,6 +54,7 @@ import {
   useRun,
 } from "../kit";
 import type { Route } from "../routes";
+import { useLanding } from "../use-landing";
 import { useRows } from "../use-rows";
 
 type StockLot = {
@@ -232,6 +233,7 @@ type Returned = {
 /** Tedarikçiye iade: goods go back at once and leave the stock. */
 const SupplierReturnPage: FC = () => {
   const navigation = useNavigation<Route>();
+  const { land, refused } = useLanding();
   const { call } = useEngine();
   const [isBusy, setBusy] = useState(false);
   const [supplier, setSupplier] = useState<string | null>(null);
@@ -264,8 +266,11 @@ const SupplierReturnPage: FC = () => {
         ),
       });
       toast.success(`${number} numaralı iade yazıldı, ürünler stoktan düştü.`);
-      navigation.replace({ view: "supplier", id: supplier, tab: "documents" });
+      land(() =>
+        navigation.replace({ view: "supplier", id: supplier, tab: "documents" })
+      );
     } catch (failure) {
+      refused(failure);
       setError(sayError(failure));
       setBusy(false);
     }

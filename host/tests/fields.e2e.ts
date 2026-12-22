@@ -21,11 +21,8 @@ const keeps = async (
   await open();
   for (const [name, value] of Object.entries(values)) {
     const box = asked(page, name);
-    // A menu that is still closing takes the keyboard back from what is typed at once.
-    await expect(async () => {
-      await box.fill(value);
-      await expect(box).toHaveValue(value, { timeout: 200 });
-    }).toPass({ timeout: 5_000 });
+    await box.fill(value);
+    await expect(box).toHaveValue(value);
   }
   await button(dialog(page), "Kaydet").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);

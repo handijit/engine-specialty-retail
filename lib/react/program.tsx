@@ -1,6 +1,7 @@
 import type { ProgramBridge } from "@handijitcom/app-kit";
 import {
   createHelpScreenOf,
+  DayStart,
   EngineProvider,
   FirstStart,
   ImportPage,
@@ -17,7 +18,6 @@ import type {
 import { useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
-import { DayStart } from "./day-start";
 import { DevicesProvider } from "./devices";
 import { helpOf } from "./help";
 import { MENU, SETTINGS_ITEM } from "./menu";
@@ -329,7 +329,13 @@ const RetailProgram: FC<RetailProgramProps> = ({
               <ScannerProvider>
                 <GlobalScan />
                 <BulkPriceRunProvider>
-                  <DayStart>{screenOf(route)}</DayStart>
+                  {program.isModuleOn("messaging") ? (
+                    <DayStart channel="messaging.reminders.scan">
+                      {screenOf(route)}
+                    </DayStart>
+                  ) : (
+                    screenOf(route)
+                  )}
                 </BulkPriceRunProvider>
               </ScannerProvider>
             </DevicesProvider>
