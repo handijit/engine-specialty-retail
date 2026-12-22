@@ -644,6 +644,7 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
       {isAdding ? (
         <ProgramRecordDialog
           record="item_debt"
+          spans={{ note: 12 }}
           title="Yeni emanet ya da borç"
           onClose={() => setAdding(false)}
           onSaved={() => {

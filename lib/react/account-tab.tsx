@@ -285,23 +285,6 @@ const AccountTab = ({
           />
         </TableCard>
       )}
-      <div className="retail-chosen__actions">
-        <Button
-          type="button"
-          size={UISize.SMALL}
-          variant={UIVariant.SECONDARY}
-          disabled={account === undefined}
-          onClick={() =>
-            void print({
-              output: "reconciliation",
-              record: contact,
-              params: { currency, ...range },
-            })
-          }
-        >
-          Mutabakat mektubu
-        </Button>
-      </div>
       <StatementTable
         currency={currency}
         rows={(statement.data?.rows ?? []).map((line) => {
@@ -326,6 +309,23 @@ const AccountTab = ({
         error={statement.error}
         onRetry={statement.reload}
         emptyText="Bu tarihler arasında hareket yok."
+        footer={
+          <Button
+            type="button"
+            size={UISize.SMALL}
+            variant={UIVariant.GHOST}
+            disabled={account === undefined}
+            onClick={() =>
+              void print({
+                output: "reconciliation",
+                record: contact,
+                params: { currency, ...range },
+              })
+            }
+          >
+            Mutabakat mektubu
+          </Button>
+        }
       />
       {due === null ? null : (
         <DueDialog

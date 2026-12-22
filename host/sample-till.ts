@@ -414,6 +414,13 @@ export const tillSample = (
       reference: "SNL-1120",
     });
     claim("Hasan Çelik", [boxOf(2, 1)]);
+    save("stock.item-debt", {
+      contact: person("Hasan Çelik"),
+      product: medicines[0]?.id,
+      quantity: ONE,
+      kind: "held_for_customer",
+      note: "Yarın alacak",
+    });
     if (has("cooler"))
       for (const [back, value, note] of [
         [3, 48, undefined],
