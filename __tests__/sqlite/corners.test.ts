@@ -779,37 +779,41 @@ describe("a prescription answered again", () => {
   });
 });
 
-describe("what is weighed on the scale", () => {
-  it("is invoiced as its label says, also after another line came back", () => {
+describe("goods cheaper than a kuruş", () => {
+  it("are invoiced as sold and as given back when no unit price says it", () => {
     const shop = openCounter();
-    const tomato = shop.stocked({
-      name: "Domates",
-      unit: "kg",
-      scale_plu: 12,
-      sale_price: 1_000,
-    });
+    const pin = shop.stocked({ name: "Raptiye", sale_price: 1 }, 500);
+    const dot = shop.stocked({ name: "Pul", sale_price: 17 });
     const tea = shop.stocked({ name: "Çay" });
     const ayse = customer(shop);
-    const sold = () => {
-      // 100,01 lira over a tonne: no price of four decimals gives it.
-      shop.add(tomato, 1_000, { amount: 10_001 });
-      shop.add(tea, 1);
+    const sold = (goods: Row, quantity: number) => {
+      shop.add(goods, quantity);
+      shop.add(tea);
       shop.head({ customer: ayse.id });
-      const sale = shop.complete([cash(200.01)]);
-      return { sale, total: sale.total };
+      return shop.complete([cash(101)]);
     };
-    const invoiced = (sale: Done) => {
-      const { id } = shop.call<Row>("billing.invoice.draft", { sale: sale.id });
+    const invoiced = (sale: Done, kind: string) => {
+      const { id } = shop.call<Row>(`billing.invoice.${kind}`, {
+        sale: sale.id,
+      });
       return shop.call<{ document: { totals: { payable: number } } }>(
         "billing.invoice.detail",
         { invoice: id }
       ).document.totals.payable;
     };
-    const whole = sold();
-    expect(invoiced(whole.sale)).toBe(whole.total);
-    const partly = sold();
-    shop.giveBack(partly.sale, [0, 1]);
-    expect(invoiced(partly.sale)).toBe(partly.total - tl(100));
+    // 150 of 206 for two kuruş are one kuruş; their own price would say two.
+    const whole = sold(pin, 206);
+    const { id, version } = shop.call<Row>("billing.invoice.draft", {
+      sale: whole.id,
+    });
+    shop.call("billing.invoice.issue", { invoice: id, version });
+    const back = shop.giveBack(whole, [150, 1]);
+    expect(back.total).toBe(tl(100.01));
+    expect(invoiced(back, "return")).toBe(back.total);
+    // Three for a kuruş, one back for nothing: the two left are still a kuruş.
+    const partly = sold(dot, 3);
+    shop.giveBack(partly, [1, 1]);
+    expect(invoiced(partly, "draft")).toBe(1);
   });
 });
 
