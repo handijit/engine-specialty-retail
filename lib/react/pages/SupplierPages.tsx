@@ -335,6 +335,7 @@ const PAPER_STATUSES: Readonly<
   cancelled: { label: "İptal", tone: "neutral" },
 };
 const FINISHED = { label: "Kesinleşti", tone: "success" } as const;
+const ORDERED = { label: "Verildi", tone: "info" } as const;
 
 /** A supplier: who they are, what they sell for, and the papers with them. */
 const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
@@ -515,9 +516,10 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       key: "status",
                       label: "Durum",
                       isAlwaysVisible: true,
-                      render: ({ status }) => {
+                      render: ({ status, type }) => {
                         const { label, tone } =
-                          PAPER_STATUSES[status] ?? FINISHED;
+                          PAPER_STATUSES[status] ??
+                          (type === "purchase_order" ? ORDERED : FINISHED);
                         return <StatusBadge tone={tone}>{label}</StatusBadge>;
                       },
                     },

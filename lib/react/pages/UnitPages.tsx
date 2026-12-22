@@ -23,7 +23,6 @@ import {
   DataTable,
   FormGrid,
   formatDate,
-  formatNumber,
   StatusBadge,
   UISize,
   UIVariant,
@@ -66,7 +65,8 @@ const TABS = {
 type TabId = keyof typeof TABS;
 const TAB_IDS = Object.keys(TABS) as TabId[];
 
-const grams = (value: number): string => `${formatNumber(value / ONE, 4)} g`;
+const grams = (value: number): string =>
+  `${(value / ONE).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} g`;
 /** Where a piece is, with what keeps it from being sold. */
 const stateOf = ({
   hold,

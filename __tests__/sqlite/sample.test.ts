@@ -18,6 +18,14 @@ describe("the sample shop", () => {
       counts: [{ status: "open" }],
       returnLists: [{ status: "draft" }],
     });
+    const [tea] = shop.rows("catalog.product", { search: "Çay" });
+    expect(
+      shop
+        .call<{
+          rows: { date: string }[];
+        }>("stock.item.movements", { product: tea?.id })
+        .rows.map(({ date }) => date)
+    ).toEqual(["2026-12-17", "2026-11-12"]);
     shop.call("sample.clear");
     expect(shop.call("dashboard.today")).toMatchObject({
       products: 0,

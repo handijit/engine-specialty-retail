@@ -244,7 +244,9 @@ const createWorld = (
       cards.remove(row, previous);
     },
   };
-  const stock = createStockService(data, { negativeStock: () => "allow" });
+  // A movement's moment is a business fact: it is the company's day, a sample's past one too.
+  const facts = { ...data, now: clock.now };
+  const stock = createStockService(facts, { negativeStock: () => "allow" });
   const product = createProductService(data, {
     flags: PRODUCT_FLAGS.map(({ value }) => value),
     onEvent: (event) => {
@@ -289,7 +291,7 @@ const createWorld = (
       })
     );
   };
-  const item = stockItem(data, product, stock, {
+  const item = stockItem(facts, product, stock, {
     warehouse: shop,
     documentOf: movementDocuments(read),
     supplierName: (account) =>
