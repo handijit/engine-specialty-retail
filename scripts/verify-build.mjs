@@ -24,7 +24,7 @@ const RULES = {
   react: {
     allow: [
       PURE,
-      /^@handijitcom\/[a-z][a-z-]*\/(react|program-react|records|calendar)$/,
+      /^@handijitcom\/[a-z][a-z-]*\/(browser|react|program-react|records|calendar)$/,
       "react",
       "react/jsx-runtime",
       "react-bootstrap-icons",
