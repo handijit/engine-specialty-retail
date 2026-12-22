@@ -35,7 +35,13 @@ All notable changes to this package are documented here. The format follows
 - The sample loads beside a till the shop opened itself; a sample script is told whether the till is new
   (`isTillNew`). Clearing it never refuses: a sample record the shop's own work stands on (a product sold, a
   customer who paid, a sale taken back) stays whole with its stock, money and debt, and the rest goes.
-- Requires @handijitcom/engine-kit ^2.17.0, @handijitcom/app-kit ^8.8.0, @handijitcom/ui ^4.22.0,
-  @handijitcom/data ^2.16.0, @handijitcom/tr-codes ^1.4.0, @handijitcom/domain-product ^3.5.1,
+- A sector's ready lists (`sector.setup`): written once into a new file, before the first start asks for a
+  sample, and the file's own from then on. `createSectorWriter` with `daysFrom`, `ean13`, `fixed4` and `kurus`
+  is what a program's ready lists and sample write with.
+- A supplier's taxes beside VAT are named on the receiving, its slip and the export, and are part of the cost.
+- An open list or product shows the new prices when a bulk price change ends or is taken back.
+- Requires @handijitcom/engine-kit ^2.17.2, @handijitcom/app-kit ^8.8.0, @handijitcom/ui ^4.22.0,
+  @handijitcom/data ^2.16.0, @handijitcom/tr-codes ^1.5.0, @handijitcom/domain-commercial-document ^2.16.1,
+  @handijitcom/domain-product ^3.5.1,
   @handijitcom/domain-treasury ^3.10.0, @handijitcom/domain-party ^1.12.0, @handijitcom/report ^1.6.4
   and @handijitcom/devices ^1.1.0.

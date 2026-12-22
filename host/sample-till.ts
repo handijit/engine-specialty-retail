@@ -1,83 +1,35 @@
 // The rest of the host's sample: a week at the till, the jeweller's counter and the pharmacy's
 // prescriptions, written through the engine's operations as a user would.
-import type { RetailSampleScript } from "@handijitcom/engine-specialty-retail/sqlite";
+import {
+  daysFrom as shift,
+  fixed4 as grams,
+  kurus as tl,
+} from "@handijitcom/engine-specialty-retail/sqlite";
+import type {
+  RetailSampleScript,
+  SectorRow as Row,
+  SectorWriter,
+} from "@handijitcom/engine-specialty-retail/sqlite";
 
 const ONE = 10_000;
 const GS = "\u001D";
 
-type Row = { readonly id: string; readonly version: number };
 type Call = Parameters<RetailSampleScript>[0];
 type Tools = Parameters<RetailSampleScript>[1];
-type Goods = {
+type Goods = SectorWriter & {
   readonly idOf: (name: string) => string;
   readonly groupOf: (name: string) => string;
-  readonly shift: (day: string, days: number) => string;
 };
-type Payment = Readonly<Record<string, unknown>> & {
-  readonly method: string;
-  /** What it pays; the rest of the sale when it is not said. */
-  readonly amount?: number;
-};
-
-/** A day at the till, as its end reads it. */
-type Day = {
-  readonly tills: readonly {
-    readonly accountId: string;
-    readonly summary: {
-      readonly session: { readonly id: string };
-      readonly expected: number;
-    };
-    readonly comparisons: readonly { readonly expected: number }[];
-  }[];
-};
-
-const tl = (value: number): number => Math.round(value * 100);
-const grams = (value: number): number => Math.round(value * ONE);
-
 /** A week of sales, a campaign, people who owe and the evenings the till was counted. */
 export const tillSample = (
   call: Call,
   { has, isTillNew, on, today }: Tools,
-  { groupOf, idOf, shift }: Goods
+  { closeDay, groupOf, idOf, post, save, sell, till }: Goods
 ): void => {
-  const save = (channel: string, values: object): Row =>
-    call<{ readonly row: Row }>(`${channel}:save`, values).row;
-  const versionOf = (channel: string, id: string): number =>
-    call<{ readonly row: Row }>(`${channel}:get`, id).row.version;
   let asked = 0;
   const requestId = (): string => {
     asked += 1;
-    return `ornek-${today}-${String(asked)}`;
-  };
-  const sell = (
-    lines: readonly (readonly [product: string, quantity: number])[],
-    payments: readonly Payment[] = [{ method: "cash" }],
-    head: object = {}
-  ): string => {
-    const { id } = call<Row>("pos.cart.current");
-    let cart: Row & { readonly total: number } = call("pos.cart.current");
-    for (const [product, quantity] of lines)
-      cart = call("pos.cart.add", {
-        cart: id,
-        product,
-        quantity: Math.round(quantity * ONE),
-      });
-    if (Object.keys(head).length > 0)
-      cart = call("pos.cart.head", {
-        cart: id,
-        version: cart.version,
-        ...head,
-      });
-    const said = payments.reduce((sum, { amount = 0 }) => sum + amount, 0);
-    return call<Row>("pos.cart.complete", {
-      cart: id,
-      version: cart.version,
-      requestId: requestId(),
-      payments: payments.map((payment) => ({
-        amount: cart.total - said,
-        ...payment,
-      })),
-    }).id;
+    return `ornek-tezgah-${today}-${String(asked)}`;
   };
   const people = new Map<string, string>(
     (
@@ -124,13 +76,12 @@ export const tillSample = (
       valid_to: shift(today, 11),
     });
 
-  const readDay = () => call<Day>("treasury.session.read");
   // A till the shop opened itself has no evenings before: the sample begins with today's.
   const isNew = isTillNew();
   if (has("treasury"))
     on(isNew ? shift(today, -7) : today, () => {
       call("treasury.expense", {
-        account: readDay().tills[0]?.accountId,
+        account: till(),
         amount: tl(20_000),
         kind: "income",
         description: "Açılış parası",
@@ -174,16 +125,7 @@ export const tillSample = (
               head
             );
         });
-        call("treasury.session.close", {
-          counts: readDay().tills.map(({ comparisons, summary }) => ({
-            sessionId: summary.session.id,
-            counted: summary.expected,
-            comparisons: comparisons.map((row) => ({
-              ...row,
-              reported: row.expected,
-            })),
-          })),
-        });
+        closeDay();
       });
   if (has("pos")) {
     sell(
@@ -334,10 +276,7 @@ export const tillSample = (
           id: receiving.id,
           code: boxOf(index, serial),
         });
-    call("purchase.receiving.post", {
-      id: receiving.id,
-      version: versionOf("purchase.receiving", receiving.id),
-    });
+    post(receiving.id);
     const sgk = save("party.contact", { name: "SGK", kind: "institution" });
     save("claims.report", {
       patient: person("Elif Kara"),

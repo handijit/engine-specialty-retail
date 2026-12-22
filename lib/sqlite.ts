@@ -5,5 +5,19 @@ export type {
   RetailSampleExtra,
   RetailSampleScript,
 } from "./sqlite/sample-script";
+export type { RetailSetupScript } from "./sqlite/sector-setup";
+export {
+  createSectorWriter,
+  daysFrom,
+  ean13,
+  fixed4,
+  kurus,
+} from "./sqlite/sector-writer";
+export type {
+  SectorLine,
+  SectorPayment,
+  SectorRow,
+  SectorWriter,
+} from "./sqlite/sector-writer";
 export { RETAIL_SCHEMA_V1_SQL, RETAIL_TABLES } from "./sqlite/schema";
 export type { RetailWorld } from "./sqlite/world";

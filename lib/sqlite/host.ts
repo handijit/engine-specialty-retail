@@ -52,6 +52,8 @@ import { createScan } from "./scan";
 import { ENGINE } from "./schema";
 import { createTill } from "./till";
 import type { RetailSampleScript } from "./sample-script";
+import { installSetup } from "./sector-setup";
+import type { RetailSetupScript } from "./sector-setup";
 import { createUsages } from "./usages";
 import { createWorld } from "./world";
 import type { RetailWorld } from "./world";
@@ -60,10 +62,11 @@ type RetailDataHostOptions = {
   readonly program: RetailProgramDefinition;
   /** The documents' stylesheet (`readDocumentCss()` of `@handijitcom/print/node`). */
   readonly stylesheet: string;
-  /** The sector's data part: its `paket_` tables, its operations and its sample. */
+  /** The sector's data part: its `paket_` tables, its operations, its ready lists and its sample. */
   readonly sector?: {
     readonly modules?: readonly EngineModule[];
     readonly operations?: (world: RetailWorld) => OperationTable;
+    readonly setup?: RetailSetupScript;
     readonly sample?: RetailSampleScript;
   };
   /** The clock in milliseconds; default `Date.now()`. */
@@ -171,6 +174,7 @@ const createRetailDataHost = ({
       if (program.isModuleOn("promotions")) installRestrictions(world);
       if (program.isModuleOn("claims")) installNotices(world);
       if (program.isModuleOn("idcheck")) installIdRule(world);
+      installSetup(world, operations, sector.setup);
       return operations;
     },
   });

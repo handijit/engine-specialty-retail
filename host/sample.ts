@@ -1,12 +1,19 @@
 // The host's sample: a small market with weighed, dated and pieced goods, written through the
 // engine's operations as a user would.
-import type { RetailSampleScript } from "@handijitcom/engine-specialty-retail/sqlite";
+import {
+  createSectorWriter,
+  daysFrom as shift,
+  ean13,
+} from "@handijitcom/engine-specialty-retail/sqlite";
+import type {
+  RetailSampleScript,
+  SectorRow as Row,
+} from "@handijitcom/engine-specialty-retail/sqlite";
 
 import { tillSample } from "./sample-till";
 
 const ONE = 10_000;
 
-type Row = { readonly id: string; readonly version: number };
 type Sampled = {
   readonly name: string;
   readonly group: string;
@@ -209,36 +216,19 @@ const PARENTS: Readonly<Record<string, string>> = {
 };
 
 /** The same EAN-13 for the same product every time, its check digit computed. */
-const barcodeOf = (index: number): string => {
-  const body = `869000${String(index + 1).padStart(6, "0")}`;
-  const sum = [...body].reduce(
-    (total, digit, at) => total + Number(digit) * (at % 2 === 0 ? 1 : 3),
-    0
-  );
-  return `${body}${String((10 - (sum % 10)) % 10)}`;
-};
-
-const shift = (day: string, days: number): string =>
-  new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
+const barcodeOf = (index: number): string =>
+  ean13(`869000${String(index + 1).padStart(6, "0")}`);
 
 export const SAMPLE: RetailSampleScript = (call, tools) => {
   const { has, on, today } = tools;
-  /** A record's channels answer `{ row }`, an operation its value. */
-  const save = (channel: string, values: object): Row =>
-    call<{ readonly row: Row }>(`${channel}:save`, values).row;
-  const versionOf = (channel: string, id: string): number =>
-    call<{ readonly row: Row }>(`${channel}:get`, id).row.version;
-  const groups = new Map<string, string>();
+  const writer = createSectorWriter(call, tools);
+  const { post, receive, row, save } = writer;
   const groupOf = (name: string): string => {
-    const known = groups.get(name);
-    if (known !== undefined) return known;
     const parent = PARENTS[name];
-    const { id } = save("catalog.group", {
+    return writer.group(
       name,
-      ...(parent === undefined ? {} : { parent: groupOf(parent) }),
-    });
-    groups.set(name, id);
-    return id;
+      parent === undefined ? {} : { parent: groupOf(parent) }
+    );
   };
   const [wholesaler, dairy] = [
     {
@@ -402,44 +392,22 @@ export const SAMPLE: RetailSampleScript = (call, tools) => {
     const order = orders[0] as string;
     call("replenish.order.finalize", {
       id: order,
-      version: versionOf("replenish.order", order),
+      version: row("replenish.order", order).version,
     });
   }
   if (has("purchase")) {
-    const receive = (
-      supplier: Row,
-      number: string,
-      rows: readonly (readonly [string, number, number])[]
-    ) => {
-      const { id } = call<Row>("purchase.receiving.start", {
-        source: "manual",
-        supplier: supplier.id,
-        number,
-      });
-      for (const [name, pieces, price] of rows)
-        call("purchase.receiving.line", {
-          id,
-          product: idOf(name),
-          quantity: pieces * ONE,
-          unitPrice: Math.round(price * ONE),
-        });
-      return id;
-    };
     on(shift(today, -5), () => {
       const id = receive(wholesaler, "YLD2026000000412", [
-        ["Makarna 500 g", 40, 17.2],
-        ["Çay 1 kg", 12, 201.5],
-        ["Su 0,5 L", 48, 4.1],
+        [idOf("Makarna 500 g"), 40, 17.2],
+        [idOf("Çay 1 kg"), 12, 201.5],
+        [idOf("Su 0,5 L"), 48, 4.1],
       ]);
       call("purchase.receiving.fill", { id });
-      call("purchase.receiving.post", {
-        id,
-        version: versionOf("purchase.receiving", id),
-      });
+      post(id);
     });
     const open = receive(dairy, "OVA2026000001187", [
-      ["Günlük süt 1 L", 24, 33.4],
-      ["Tereyağı 250 g", 10, 119],
+      [idOf("Günlük süt 1 L"), 24, 33.4],
+      [idOf("Tereyağı 250 g"), 10, 119],
     ]);
     call("purchase.receiving.scan", {
       id: open,
@@ -488,5 +456,5 @@ export const SAMPLE: RetailSampleScript = (call, tools) => {
     call("labels.enqueue", {
       products: [idOf("Pirinç 1 kg"), idOf("Makarna 500 g")],
     });
-  tillSample(call, tools, { groupOf, idOf, shift });
+  tillSample(call, tools, { ...writer, groupOf, idOf });
 };

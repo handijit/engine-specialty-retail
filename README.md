@@ -13,6 +13,11 @@ one-line entries; everything a user sees and every rule of the data comes from h
 | `/testing`    | tests            | `createTestWorld`                                             |
 | `/styles.css` | the page         | the one stylesheet a program imports                          |
 
+A program's data process gives its sector's part to `createRetailDataHost({ program, stylesheet, sector })`:
+`setup` writes the ready lists of a new file (product groups with their VAT, scale labels, labour) once,
+before the first start; `sample` writes the sample. Both write through the engine's operations, with
+`createSectorWriter(call, context)`: `save`, `group`, `sell`, `receive`, `post`, `closeDay`.
+
 `host/src` is a whole program on the engine and shows each entry's use.
 
 ## Commands
