@@ -102,9 +102,9 @@ test("a shop's day", async () => {
     await more(page, "Toplu fiyat değiştir");
     await pick(page, page, "Ürün grubu", "Kuru gıda");
     await page.getByRole("textbox", { name: /^Oran/ }).fill("10");
-    await said(page, "4 ürünün fiyatı değişecek");
+    await said(page, "5 ürünün fiyatı değişecek");
     await button(page, "Fiyatları değiştir").click();
-    await said(page, "4 ürünün fiyatı değişti.");
+    await said(page, "5 ürünün fiyatı değişti.");
     await menu(page, "Ürünler");
     await expect(row(page, /Çay 1 kg/)).toContainText("285,90 TL");
     await button(page, "Geri al").click();
