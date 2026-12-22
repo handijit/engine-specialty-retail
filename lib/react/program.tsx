@@ -18,7 +18,7 @@ import { useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
 import { DevicesProvider } from "./devices";
-import { HELP } from "./help";
+import { helpOf } from "./help";
 import { MENU, SETTINGS_ITEM } from "./menu";
 import { AccountPage } from "./pages/AccountPages";
 import { BulkPricesPage } from "./pages/BulkPricesPage";
@@ -125,6 +125,7 @@ const RetailProgram: FC<RetailProgramProps> = ({ program, bridge }) => {
   // then drawn again and reads what is left.
   const [imports, setImports] = useState(0);
   const items = useMemo(() => itemsOf(program), [program]);
+  const help = useMemo(() => helpOf(program), [program]);
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
     [items]
@@ -285,7 +286,7 @@ const RetailProgram: FC<RetailProgramProps> = ({ program, bridge }) => {
           kindLabels={kindLabels}
         />
       }
-      help={HELP}
+      help={help}
       helpScreenOf={helpScreenOf}
       firstRun={(done) => (
         <FirstStart
