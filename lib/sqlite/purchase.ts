@@ -7,6 +7,7 @@ import type {
 } from "@handijitcom/domain-commercial-document";
 import type { WarehouseId } from "@handijitcom/domain-stock";
 
+import { GOLD_BASE_CODE } from "./sales";
 import { DOCUMENT_SOURCE } from "./sources";
 import type { GoodsMoves } from "./goods";
 import type { RetailWorld, StoredRow, VariantHead } from "./world";
@@ -41,6 +42,8 @@ type AskedLine = {
   readonly discountRate?: number;
   readonly discountAmount?: number;
   readonly vatRate: number;
+  /** What VAT is taken on when the supplier's file has less than the whole amount (gold). */
+  readonly specialVatBase?: number | null;
   /** The taxes beside VAT and the withheld VAT the supplier wrote on the line. */
   readonly taxes?: Pick<LineInput, "otherTaxes" | "otv" | "withholding">;
   readonly origin?: LineOrigin;
@@ -49,6 +52,18 @@ type AskedLine = {
 /** A price without the VAT it includes, and the reverse. */
 const withoutVat = (price: number, vatRate: number): Price4 =>
   mulDiv(price, 10_000, 10_000 + vatRate) as Price4;
+/**
+ * The rate a purchase is written with when its supplier's file does not say: VAT on gold is on its
+ * labour alone, so the whole price takes none.
+ */
+const purchaseVat = ({
+  gold,
+  vatRate,
+}: Pick<VariantHead, "gold" | "vatRate">): number =>
+  gold === null ? vatRate : 0;
+/** What the card's purchase price comes to without VAT. */
+const cardCost = (head: VariantHead): Price4 =>
+  withoutVat(head.purchasePrice ?? 0, purchaseVat(head));
 const withVat = (price: number, vatRate: number): Price4 =>
   mulDiv(price, 10_000 + vatRate, 10_000) as Price4;
 
@@ -111,6 +126,7 @@ const createPurchases = (
     head,
     origin,
     quantity,
+    specialVatBase = null,
     taxes = {},
     unitPrice,
     vatRate,
@@ -124,7 +140,13 @@ const createPurchases = (
     discountAmount: discountAmount as Kurus,
     vatRate: vatRate as Pct2,
     ...taxes,
-    exemptionCode: vatRate === 0 ? NO_VAT_REASON : null,
+    specialVatBase: specialVatBase as Kurus | null,
+    exemptionCode:
+      vatRate === 0
+        ? NO_VAT_REASON
+        : specialVatBase === null
+          ? null
+          : GOLD_BASE_CODE,
     tracksStock: head !== null,
     warehouse: { type: "stock.warehouse", id: world.shop() },
     priceBasis: origin === undefined ? null : { ...origin },
@@ -140,7 +162,7 @@ const createPurchases = (
   const costOf = (head: VariantHead): Price4 => {
     const average = stock.averageCost(head.variantId);
     if (average > 0) return average;
-    return withoutVat(head.purchasePrice ?? 0, head.vatRate);
+    return cardCost(head);
   };
 
   /** A return to a supplier made final: the goods leave and what we owe falls. */
@@ -161,7 +183,7 @@ const createPurchases = (
           head,
           quantity,
           unitPrice: unitPrice ?? costOf(head),
-          vatRate: head.vatRate,
+          vatRate: purchaseVat(head),
         })
       ),
     });
@@ -206,4 +228,4 @@ const createPurchases = (
 };
 
 export type { AskedLine, LineOrigin, Purchases, ReturnLine };
-export { createPurchases, withoutVat, withVat };
+export { cardCost, createPurchases, purchaseVat, withVat };

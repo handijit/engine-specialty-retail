@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { invoiceXml } from "../support/invoice";
+import { openJeweller } from "../support/jeweller";
 import { ONE, openShop } from "../support/shop";
 import type { Row, Shop } from "../support/shop";
 
@@ -567,5 +568,54 @@ describe("the net cost", () => {
         bonus: ONE,
       })
     ).toEqual({ netCost: 90 * ONE });
+  });
+});
+
+describe("gold bought for the counter", () => {
+  it("takes no VAT on the bullion: by hand none, from a file on what the supplier says", () => {
+    const shop = openJeweller();
+    const supplier = shop.save("party.contact", {
+      name: "Kapalıçarşı Zincir",
+      kind: "wholesaler",
+      tax_number: "1234567890",
+    });
+    const quarter = shop.gold("coin");
+    const written = start(shop, { source: "manual", supplier: supplier.id });
+    shop.call("purchase.receiving.line", {
+      id: written.id,
+      product: quarter.id,
+      quantity: 2 * ONE,
+      unitPrice: 9_500 * ONE,
+    });
+    shop.call("purchase.receiving.fill", { id: written.id });
+    post(shop, written);
+    expect(owed(shop, supplier.id)).toBe(1_900_000);
+    expect(cost(shop, quarter)).toBe(9_500 * ONE);
+    expect(shop.call("catalog.product:get", quarter.id)).toMatchObject({
+      purchase_price: 9_500 * ONE,
+    });
+
+    // Three coins of 10.000 lira, 600 of them the labour VAT is on.
+    const xml = invoiceXml([
+      { name: "Çeyrek", quantity: 3, price: 10_000, special: 600 },
+    ]);
+    const filed = start(shop, { source: "xml", xml });
+    const { line } = compare(shop, filed).lines[0]!;
+    shop.call("purchase.receiving.mapItem", {
+      id: filed.id,
+      line,
+      product: quarter.id,
+    });
+    const said = (values: object) =>
+      shop.call("purchase.receiving.line", { id: filed.id, line, ...values });
+    expect(said({ discountRate: 0, vatRate: 2_000 })).toMatchObject({
+      totals: { vat: 12_000 },
+    });
+    // One coin did not come: its share of the base goes with it.
+    expect(said({ quantity: 2 * ONE })).toMatchObject({
+      totals: { vat: 8_000 },
+    });
+    expect(said({ vatRate: 0 })).toMatchObject({ totals: { vat: 0 } });
+    expect(said({ quantity: 3 * ONE })).toMatchObject({ totals: { vat: 0 } });
   });
 });

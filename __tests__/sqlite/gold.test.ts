@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { movementLabel } from "@handijitcom/engine-specialty-retail";
+
 import { openJeweller } from "../support/jeweller";
 import { ONE } from "../support/shop";
 import type { Row } from "../support/shop";
@@ -157,6 +159,33 @@ describe("gold as money", () => {
       { store: "MAĞAZA", quantity: 2 * ONE },
     ]);
     expect(slipOf(shop, "sale-slip", sale)).toContain("Hurda 22 5 g");
+    // The coins say whose sale they came in, and count by their gold in the report.
+    const [moved] = shop.call<{ rows: { kind: string; document: Document }[] }>(
+      "stock.item.movements",
+      { product: quarter.id }
+    ).rows;
+    type Document = { view: string; label: string };
+    expect(moved?.document).toMatchObject({ view: "sale", id: sale.id });
+    expect(movementLabel(moved?.kind ?? "", moved?.document ?? null)).toBe(
+      "Müşteriden alım"
+    );
+    expect(movementLabel("scrap", null)).toBe("Fire");
+    // Two quarters: 3,508 g x 916.
+    expect(
+      shop
+        .call<{ rows: { values: { name: string; fine: number } }[] }>(
+          "dashboard.report.page",
+          {
+            id: "idcheck.scrap",
+            request: {
+              filters: { period: { from: "2026-12-01", to: "2026-12-31" } },
+              limit: 10,
+            },
+          }
+        )
+        .rows.find(({ values }) => values.name === "Çeyrek")?.values.fine
+    ).toBe(32_133);
+    expect(movementLabel("yeni", null)).toBe("yeni");
     const [row] = shop.rows("pos.sale");
     shop.call("pos.cart.void", {
       cart: sale.id,

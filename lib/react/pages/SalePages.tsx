@@ -218,7 +218,7 @@ const lineColumns: ComponentProps<typeof DataTable<RegisterLine>>["columns"] = [
     render: ({ detail, name }) => (
       <>
         {name}
-        {detail === null ? null : <span className="retail-note">{detail}</span>}
+        {detail === null ? null : <p className="retail-note">{detail}</p>}
       </>
     ),
   },

@@ -33,7 +33,7 @@ import { refuse } from "./kit";
 import type { PriceBasis, Prices } from "./prices";
 import type { Restrictions } from "./restrictions";
 import type { Scanned } from "./scan";
-import { SALE_SOURCE } from "./sources";
+import { SALE_SOURCE, TENDER_SOURCE } from "./sources";
 import type { Till } from "./till";
 import type { RetailWorld, StoredRow, VariantHead } from "./world";
 
@@ -43,7 +43,6 @@ const VARIANT = "product.variant";
 const UNIT = "retail.unit";
 const SERIAL = "stock.serial";
 const PAYMENT_SOURCE = "pos.payment";
-const TENDER_SOURCE = "retail.goods_tender";
 /** GİB's code of the special VAT base of gold jewellery (KDV Kanunu md. 23/e). */
 const GOLD_BASE_CODE = "805";
 

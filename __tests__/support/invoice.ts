@@ -8,6 +8,8 @@ type InvoiceLine = {
   readonly discount?: number;
   /** ÖTV of list (IV), a percentage of the line; VAT is taken on it too. */
   readonly otv?: number;
+  /** What VAT is taken on when that is not the whole line (gold less its bullion), in lira. */
+  readonly special?: number;
 };
 
 const kurus = (value: number): string => value.toFixed(2);
@@ -41,6 +43,7 @@ const invoiceXml = (
         otv = 0,
         price,
         quantity,
+        special: vatBase,
         vat: rate = 20,
       },
       at
@@ -54,7 +57,7 @@ const invoiceXml = (
 <cbc:InvoicedQuantity unitCode="C62">${String(quantity)}</cbc:InvoicedQuantity>
 <cbc:LineExtensionAmount currencyID="TRY">${kurus(amounts[at] as number)}</cbc:LineExtensionAmount>
 ${discount === 0 ? "" : `<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID="TRY">${kurus(discount)}</cbc:Amount></cac:AllowanceCharge>`}
-<cac:TaxTotal><cbc:TaxAmount currencyID="TRY">${kurus(special + ((amount + special) * rate) / 100)}</cbc:TaxAmount>${subtotal("0015", amount + special, rate)}${otv === 0 ? "" : subtotal("0074", amount, otv)}</cac:TaxTotal>
+<cac:TaxTotal><cbc:TaxAmount currencyID="TRY">${kurus(special + ((amount + special) * rate) / 100)}</cbc:TaxAmount>${subtotal("0015", vatBase ?? amount + special, rate)}${otv === 0 ? "" : subtotal("0074", amount, otv)}</cac:TaxTotal>
 <cac:Item><cbc:Name>${name}</cbc:Name>${code === undefined ? "" : `<cac:SellersItemIdentification><cbc:ID>${code}</cbc:ID></cac:SellersItemIdentification>`}${gtin === undefined ? "" : `<cac:StandardItemIdentification><cbc:ID>${gtin}</cbc:ID></cac:StandardItemIdentification>`}</cac:Item>
 <cac:Price><cbc:PriceAmount currencyID="TRY">${String(price)}</cbc:PriceAmount></cac:Price></cac:InvoiceLine>`;
     }

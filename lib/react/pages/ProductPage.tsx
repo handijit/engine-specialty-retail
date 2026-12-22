@@ -16,7 +16,7 @@ import {
   CARATS,
   COIN_PRICES,
   GOLD_KINDS,
-  MOVEMENT_KINDS,
+  movementLabel,
   PRODUCT_FLAGS,
   TRACKING_OPTIONS,
 } from "@handijitcom/engine-specialty-retail";
@@ -239,6 +239,7 @@ const Movements = ({
   readonly unit: string;
 }): ReactElement => {
   const open = useOpen<Route>();
+  const hasLots = useEngine().has("expiry");
   return (
     <DataTable<Movement>
       label="Hareketler"
@@ -255,7 +256,7 @@ const Movements = ({
           key: "kind",
           label: "Hareket",
           isAlwaysVisible: true,
-          render: ({ kind }) => labelOf(MOVEMENT_KINDS, kind),
+          render: ({ document, kind }) => movementLabel(kind, document),
         },
         {
           key: "quantity",
@@ -272,7 +273,7 @@ const Movements = ({
         },
         {
           key: "lot",
-          label: "Lot",
+          label: hasLots ? "Lot" : "Kod",
           render: ({ lotNo, serialNo }) => serialNo ?? lotNo ?? "–",
         },
         {
@@ -303,7 +304,8 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
 }) => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
-  const { call, term } = useEngine();
+  const { call, has, term } = useEngine();
+  const hasLots = has("expiry");
   const { run } = useRun();
   const { flags, isLoose, menu } = useProgram();
   const fields = useProductFields();
@@ -411,7 +413,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         }
         meta={[
           `Ürün kodu ${product.code}`,
-          price(product.sale_price),
+          ...(product.sale_price === null ? [] : [price(product.sale_price)]),
           ...(product.critical !== null && stock.belowCritical
             ? [`Kritik seviye ${quantity(product.critical, unit)}`]
             : []),
@@ -699,7 +701,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           },
           {
             id: "stock",
-            label: "Stok ve lotlar",
+            label: hasLots ? "Stok ve lotlar" : "Stok",
             frame: "cards",
             content: (
               <>
@@ -909,7 +911,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         isOpen={dialog === "close"}
         variant="neutral"
         title="Ürün satışa kapatılsın mı?"
-        description="Ürün listede kalır; sipariş önerisine ve toplu fiyat değişikliğine girmez. İstediğinizde yeniden açabilirsiniz."
+        description={`Ürün listede kalır; ${has("replenish") ? "sipariş önerisine ve " : ""}toplu fiyat değişikliğine girmez. İstediğinizde yeniden açabilirsiniz.`}
         confirmLabel="Satışa kapat"
         onClose={close}
         onConfirm={() => setActive(false)}

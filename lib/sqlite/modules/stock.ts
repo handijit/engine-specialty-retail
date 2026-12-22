@@ -28,7 +28,7 @@ import type { Gold } from "../gold";
 import type { GoodsMoves } from "../goods";
 import type { Labels } from "../labels";
 import { freeCode, IN, refuse } from "../kit";
-import { withoutVat } from "../purchase";
+import { cardCost } from "../purchase";
 import { HAND_SOURCE } from "../sources";
 import { hit, lotQuantity } from "../world";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
@@ -230,8 +230,7 @@ const stockModule = (
         unitStore,
         textOf(value("code")).trim() || nextUnitCode()
       );
-      const cost = (value("unit_cost") ??
-        withoutVat(head.purchasePrice ?? 0, head.vatRate)) as Price4;
+      const cost = (value("unit_cost") ?? cardCost(head)) as Price4;
       const serialId = stock.serials.register({
         variantId: head.variantId,
         serialNo: codes.code,
@@ -529,7 +528,7 @@ const stockModule = (
             quantity: quantity as Qty4,
           };
           stock.goods.check([{ ...line, lot, expiresOn: expires_on }]);
-          const unitCost = withoutVat(head.purchasePrice ?? 0, head.vatRate);
+          const unitCost = cardCost(head);
           stock.post(source, [
             {
               ...line,

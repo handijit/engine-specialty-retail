@@ -28,6 +28,7 @@ import { sheetOutput } from "../documents";
 import { said } from "../goods";
 import { IN, inGroups, marks, refuse } from "../kit";
 import { netCost } from "../prices";
+import { purchaseVat } from "../purchase";
 import type { Purchases } from "../purchase";
 import { hit } from "../world";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
@@ -590,7 +591,7 @@ const replenishModule = (
                   head,
                   quantity,
                   unitPrice: unitPrice ?? purchases.costOf(head),
-                  vatRate: head.vatRate,
+                  vatRate: purchaseVat(head),
                 });
               }),
             });
@@ -637,7 +638,7 @@ const replenishModule = (
                 head,
                 quantity,
                 unitPrice,
-                vatRate: head.vatRate,
+                vatRate: purchaseVat(head),
               });
             }),
           });

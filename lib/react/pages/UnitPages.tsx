@@ -14,7 +14,7 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
-  MOVEMENT_KINDS,
+  movementLabel,
   UNIT_HOLDS,
   UNIT_STATUSES,
 } from "@handijitcom/engine-specialty-retail";
@@ -413,7 +413,8 @@ const UnitPage: FC<{ readonly id: string }> = ({ id }) => {
                       key: "kind",
                       label: "Hareket",
                       isAlwaysVisible: true,
-                      render: ({ kind }) => labelOf(MOVEMENT_KINDS, kind),
+                      render: ({ document, kind }) =>
+                        movementLabel(kind, document),
                     },
                     {
                       key: "warehouse",

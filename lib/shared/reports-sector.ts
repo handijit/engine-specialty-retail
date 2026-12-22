@@ -38,6 +38,9 @@ const COIN_FINENESS_SQL = `CASE ${COIN_SQL} WHEN 'coin.gram' THEN ${String(finen
 const COIN_GRAMS_SQL = `CASE ${COIN_SQL} ${Object.entries(COIN_GRAMS)
   .map(([key, grams]) => `WHEN '${key}' THEN ${String(grams)}`)
   .join(" ")} END`;
+/** The fine gold (`Qty4` grams) of so many coins. */
+const COIN_FINE_SQL = (quantity: string): string =>
+  `CAST(ROUND(CAST(${quantity} AS REAL) * ${COIN_GRAMS_SQL} / 10000 * ${COIN_FINENESS_SQL} / 1000) AS INTEGER)`;
 const PATIENT_JOIN = `JOIN party_contact h ON h.id = c.patient_contact_id
   JOIN party_contact i ON i.id = c.institution_contact_id`;
 const BY_INSTITUTION = {
@@ -262,7 +265,7 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
           WHERE t.quantity > 0 AND json_extract(p.custom_json, '$.gold') = 'scrap'
           UNION ALL SELECT v.id, ${PRODUCT_SQL}, ${COIN_CARAT_SQL} || ' ayar', t.quantity / 10000,
             t.quantity * ${COIN_GRAMS_SQL} / 10000,
-            CAST(ROUND(CAST(t.quantity AS REAL) * ${COIN_GRAMS_SQL} / 10000 * ${COIN_FINENESS_SQL} / 1000) AS INTEGER)
+            ${COIN_FINE_SQL("t.quantity")}
           FROM stock_item_total t JOIN product_variant v ON v.id = t.variant_id ${PRODUCT_JOIN}
           WHERE t.quantity > 0 AND json_extract(p.custom_json, '$.gold') = 'coin')`,
       params: [day as string],
@@ -293,13 +296,13 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
     keywords: "bozdurma eski altın",
     source: `SELECT * FROM (
         SELECT l.id AS id, c.business_day AS day, c.receipt_no AS number, c.customer_name AS person, l.name AS name,
-          u.symbol AS unit, l.quantity AS gross, COALESCE(json_extract(l.price_basis, '$.fine'), 0) AS fine,
+          u.symbol AS unit, l.quantity AS gross, COALESCE(json_extract(l.price_basis, '$.fine'), ${COIN_FINE_SQL("l.quantity")}) AS fine,
           l.total AS value, 'Alım' AS kind_name
         FROM pos_cart_line l JOIN pos_cart c ON c.id = l.cart_id JOIN product_variant v ON v.id = l.item_id
         JOIN product_product p ON p.id = v.product_id JOIN product_unit u ON u.id = p.base_unit_id
         WHERE c.kind = 'purchase' AND c.status = 'completed' AND l.deleted_at IS NULL
         UNION ALL SELECT g.id, c.business_day, c.receipt_no, c.customer_name, p.name, u.symbol, g.gross_qty,
-          COALESCE(g.fine_qty, 0), g.value, 'Ödemede'
+          COALESCE(g.fine_qty, ${COIN_FINE_SQL("g.gross_qty")}), g.value, 'Ödemede'
         FROM retail_goods_tender g JOIN pos_payment y ON y.id = g.payment_id JOIN pos_cart c ON c.id = y.cart_id
         JOIN product_variant v ON v.id = g.variant_id JOIN product_product p ON p.id = v.product_id
         JOIN product_unit u ON u.id = p.base_unit_id

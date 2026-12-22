@@ -17,7 +17,7 @@ import type {
   ProductUnitId,
   VariantId,
 } from "@handijitcom/domain-product";
-import type { Price4, Qty4 } from "@handijitcom/decimal";
+import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
 import { mulDiv } from "@handijitcom/decimal";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
@@ -36,7 +36,7 @@ import { said } from "../goods";
 import { IN, refuse } from "../kit";
 import type { Labels } from "../labels";
 import { netCost } from "../prices";
-import { withoutVat, withVat } from "../purchase";
+import { cardCost, purchaseVat, withVat } from "../purchase";
 import { DOCUMENT_SOURCE } from "../sources";
 import type { AskedLine, Purchases } from "../purchase";
 import type { Scan } from "../scan";
@@ -180,8 +180,7 @@ const purchaseModule = (
   const expectedOf = (line: DocumentLine): number =>
     mulDiv(line.quantity, purchases.factorOf(line), ONE);
   /** The price a product was last bought for, without VAT: its supplier's term, else its card. */
-  const lastPrice = (head: VariantHead): number =>
-    withoutVat(head.purchasePrice ?? 0, head.vatRate);
+  const lastPrice = (head: VariantHead): number => cardCost(head);
 
   /** Keeps the document's lines, with one changed, added or left out. */
   const writeLines = (
@@ -258,7 +257,7 @@ const purchaseModule = (
           unit: head.unit,
           received: quantity,
           unitPrice: lastPrice(head),
-          vatRate: head.vatRate,
+          vatRate: purchaseVat(head),
         },
       ];
     });
@@ -419,6 +418,7 @@ const purchaseModule = (
             unitPrice: line.unitPrice,
             discountAmount: line.discountAmount,
             vatRate: line.vatRate,
+            specialVatBase: line.specialVatBase,
             taxes: {
               otv: line.otv,
               otherTaxes: line.otherTaxes,
@@ -469,7 +469,8 @@ const purchaseModule = (
                   ? 0
                   : mulDiv(lastPrice(found.head), found.factor, ONE)),
               discountRate,
-              vatRate: vatRate ?? found?.head.vatRate ?? 2_000,
+              vatRate:
+                vatRate ?? (found === null ? 2_000 : purchaseVat(found.head)),
               origin: {
                 name: name === "" ? code : name,
                 sellerCode,
@@ -667,7 +668,7 @@ const purchaseModule = (
     });
     for (const variant of received.keys()) {
       const head = world.headOf(variant);
-      const cost = withVat(costOf(variant), head.vatRate);
+      const cost = withVat(costOf(variant), purchaseVat(head));
       if (cost > 0 && cost !== head.purchasePrice)
         product.variants.setPurchasePrice(variant as VariantId, cost);
       if (options.shelfLabels && (before.get(variant) as number) <= 0)
@@ -997,7 +998,7 @@ const purchaseModule = (
                 quantity: quantity ?? receivedOf(id).get(head.variantId) ?? ONE,
                 unitPrice: unitPrice ?? lastPrice(head),
                 discountRate: discountRate ?? 0,
-                vatRate: vatRate ?? head.vatRate,
+                vatRate: vatRate ?? purchaseVat(head),
               }),
             ]);
           } else
@@ -1014,7 +1015,18 @@ const purchaseModule = (
                           ...line,
                           ...(quantity === undefined
                             ? {}
-                            : { quantity: quantity as Qty4 }),
+                            : {
+                                quantity: quantity as Qty4,
+                                specialVatBase:
+                                  line.specialVatBase === null ||
+                                  line.specialVatBase === undefined
+                                    ? null
+                                    : (mulDiv(
+                                        line.specialVatBase,
+                                        quantity,
+                                        line.quantity
+                                      ) as Kurus),
+                              }),
                           ...(unitPrice === undefined
                             ? {}
                             : { unitPrice: unitPrice as Price4 }),
@@ -1024,10 +1036,11 @@ const purchaseModule = (
                                 discountRates: [discountRate] as never,
                                 discountAmount: 0 as never,
                               }),
-                          ...(vatRate === undefined
+                          ...(vatRate === undefined || vatRate === line.vatRate
                             ? {}
                             : {
                                 vatRate: vatRate as never,
+                                specialVatBase: null,
                                 exemptionCode: vatRate === 0 ? "351" : null,
                               }),
                         },

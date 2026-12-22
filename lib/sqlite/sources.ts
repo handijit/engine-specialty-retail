@@ -8,6 +8,8 @@ const DOCUMENT_SOURCE = "commercialdocument.document";
 const HAND_SOURCE = "retail.movement";
 /** Scrap given for a debt: the goods and what they paid carry the same source. */
 const SCRAP_SOURCE = "retail.scrap_payment";
+/** Gold taken as money in a sale: the goods' own movement names the payment's line. */
+const TENDER_SOURCE = "retail.goods_tender";
 /** The stock movements of an approved count carry it as their source. */
 const COUNT_SOURCE = "retail.count";
 
@@ -30,6 +32,8 @@ type MovementDocument = {
 const FROM: Readonly<Record<string, string>> = {
   [SALE_SOURCE]: `SELECT CASE kind WHEN 'sale' THEN 'Satış ' WHEN 'return' THEN 'İade ' ELSE 'Alım ' END
       || receipt_no AS label, 'sale' AS view, id FROM pos_cart WHERE id = ?`,
+  [TENDER_SOURCE]: `SELECT 'Satış ' || c.receipt_no AS label, 'sale' AS view, c.id FROM retail_goods_tender g
+    JOIN pos_payment y ON y.id = g.payment_id JOIN pos_cart c ON c.id = y.cart_id WHERE g.id = ?`,
   [COUNT_SOURCE]: `SELECT 'Sayım ' || no AS label, 'count' AS view, id
     FROM retail_count_session WHERE id = ?`,
   [DOCUMENT_SOURCE]: `SELECT CASE WHEN r.id IS NULL THEN 'İade ' ELSE 'Mal kabul ' END
@@ -72,4 +76,5 @@ export {
   PERIOD_SOURCE,
   SALE_SOURCE,
   SCRAP_SOURCE,
+  TENDER_SOURCE,
 };

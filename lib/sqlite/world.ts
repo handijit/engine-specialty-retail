@@ -53,7 +53,10 @@ import {
 import type { StockItem, StockService } from "@handijitcom/domain-stock/sqlite";
 import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
-import type { RetailProgramDefinition } from "@handijitcom/engine-specialty-retail";
+import type {
+  GoldKind,
+  RetailProgramDefinition,
+} from "@handijitcom/engine-specialty-retail";
 import {
   CONTACT_KINDS,
   PRODUCT_FLAGS,
@@ -119,6 +122,8 @@ type VariantHead = {
   readonly vatRate: number;
   readonly salePrice: number | null;
   readonly purchasePrice: number | null;
+  /** What it is to a jeweller; null for what is not gold. */
+  readonly gold: GoldKind | null;
   readonly barcode: string | null;
 };
 
@@ -230,6 +235,7 @@ type RetailWorld = EngineWorld & {
 const HEAD_SQL = `SELECT v.id AS variantId, p.id AS productId, p.code AS code, p.name AS name,
     u.symbol AS unit, u.decimals AS decimals, p.tracking AS tracking, p.kind AS kind, p.expiry_kind AS expiryKind, p.group_id AS groupId,
     p.brand AS brand, p.vat_rate AS vatRate, v.sale_price AS salePrice, v.purchase_price AS purchasePrice,
+    json_extract(p.custom_json, '$.gold') AS gold,
     (SELECT b.code FROM product_barcode b WHERE b.variant_id = v.id AND b.deleted_at IS NULL
       ORDER BY b.product_unit_id IS NOT NULL, b.created_at, b.id LIMIT 1) AS barcode
   FROM product_variant v JOIN product_product p ON p.id = v.product_id

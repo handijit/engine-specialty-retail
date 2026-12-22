@@ -41,6 +41,15 @@ const MOVEMENT_KINDS = Object.freeze([
   { value: "custody_return", label: "Borç geri geldi" },
 ] as const);
 
+/** A movement's name; goods that came in by a sale's page were bought from a customer. */
+const movementLabel = (
+  kind: string,
+  document: { readonly view: string | null } | null
+): string =>
+  kind === "receipt" && document?.view === "sale"
+    ? "Müşteriden alım"
+    : (MOVEMENT_KINDS.find(({ value }) => value === kind)?.label ?? kind);
+
 const productField = {
   kind: "ref",
   label: "Ürün",
@@ -282,6 +291,7 @@ const ITEM_DEBT = defineRecord({
 
 export {
   MOVEMENT_KINDS,
+  movementLabel,
   ITEM_DEBT,
   ITEM_DEBT_KINDS,
   LOT,

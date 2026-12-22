@@ -95,13 +95,21 @@ const routeOf = ({ id, kind }: SearchHit): Route | null =>
 
 /** The sidebar in the program's words; a page with no item of its own is under its nearest. */
 const itemsOf = ({ currencies, menu, term }: RetailProgramDefinition) => {
+  // A goldsmith's wholesalers and workshops are on the people's list, not a tab of the deliveries.
+  const isGold = currencies.includes("HAS-G");
+  const matchesOf = (id: MenuItemId) => [
+    ...(MENU[id].matches ?? []).filter(
+      (view) => view !== "supplier" || !isGold
+    ),
+    ...(isGold && id === "people" ? (["supplier"] as const) : []),
+  ];
   const homeless = (id: MenuItemId, home: MenuItemId) =>
     menu.includes(id)
       ? []
       : [
           {
             home,
-            views: [MENU[id].route.view, ...(MENU[id].matches ?? [])],
+            views: [MENU[id].route.view, ...matchesOf(id)],
           },
         ];
   const moved = [
@@ -109,23 +117,15 @@ const itemsOf = ({ currencies, menu, term }: RetailProgramDefinition) => {
     ...homeless("receiving", "units"),
     ...homeless("replenish", "receiving"),
   ];
-  // A goldsmith's wholesalers and workshops are on the people's list, not a tab of the deliveries.
-  const isGold = currencies.includes("HAS-G");
   return menu.map((id) => {
     const { icon, route, term: word } = MENU[id];
-    const matches = [
-      ...(MENU[id].matches ?? []).filter(
-        (view) => view !== "supplier" || !isGold
-      ),
-      ...(isGold && id === "people" ? (["supplier"] as const) : []),
-    ];
     return {
       id,
       label: term(word),
       icon,
       route,
       matches: [
-        ...matches,
+        ...matchesOf(id),
         ...moved.flatMap(({ home, views }) => (home === id ? views : [])),
       ],
     };
