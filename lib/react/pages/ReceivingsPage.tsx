@@ -174,6 +174,7 @@ const Deliveries = ({
   };
   readonly tab: TabId;
 }): ReactElement => {
+  const { term } = useEngine();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const list = useRows<Receiving>("purchase.receiving", {
@@ -187,7 +188,7 @@ const Deliveries = ({
       search={{
         value: search,
         onChange: setSearch,
-        placeholder: "Tedarikçi ya da belge no",
+        placeholder: `${term("supplier")} ya da belge no`,
       }}
       isLoading={list.isLoading}
       error={list.error}
@@ -217,7 +218,7 @@ const Deliveries = ({
         columns={[
           {
             key: "supplier",
-            label: "Tedarikçi",
+            label: term("supplier"),
             isAlwaysVisible: true,
             render: ({ supplier_name }) => supplier_name,
           },
@@ -262,7 +263,7 @@ const NewReceivingPage: FC<{
 }> = ({ order, supplier: given }) => {
   const navigation = useNavigation<Route>();
   const isOnScreen = useOnScreen();
-  const { call } = useEngine();
+  const { call, term } = useEngine();
   const { isReading, readSheet } = useSheet();
   const [source, setSource] = useState<Source>(
     order === undefined ? "xml" : "manual"
@@ -292,12 +293,10 @@ const NewReceivingPage: FC<{
   );
   const problem = (): string | null => {
     if (source === "xml")
-      return xml === null
-        ? "Tedarikçinin gönderdiği XML dosyasını seçin."
-        : null;
+      return xml === null ? "Size gönderilen XML dosyasını seçin." : null;
     if (source === "sheet" && sheet === null) return "Excel dosyasını seçin.";
     return supplier === null && order === undefined
-      ? "Tedarikçiyi seçin."
+      ? "Malı kimden aldığınızı seçin."
       : null;
   };
   const start = async (createSupplier = false): Promise<void> => {
@@ -340,7 +339,7 @@ const NewReceivingPage: FC<{
       testId="new-receiving"
       title="Mal kabul başlat"
       back={{
-        label: "Mal kabul",
+        label: term("receivingMenu"),
         onClick: () => navigation.navigate({ view: "receivings" }),
       }}
       nextStep={{
@@ -351,10 +350,10 @@ const NewReceivingPage: FC<{
       tabs={[
         {
           id: "document",
-          label: "Tedarikçi ve belge",
+          label: "Gelen belge",
           frame: "cards",
           content: (
-            <ContentCard title="Tedarikçi ve belge">
+            <ContentCard title="Gelen belge">
               <FormGrid>
                 {error === null ? null : (
                   <FormGridItem span={12}>
@@ -408,7 +407,7 @@ const NewReceivingPage: FC<{
                       }
                     />
                     <Fact
-                      label="Tedarikçi"
+                      label={term("supplier")}
                       span={6}
                       value={from.data?.party_name ?? null}
                     />
@@ -418,7 +417,7 @@ const NewReceivingPage: FC<{
                   <FormGridItem span={12}>
                     <FileUpload
                       label="Fatura dosyası"
-                      hint="Tedarikçinin gönderdiği e-Fatura ya da e-Arşiv dosyası (.xml)"
+                      hint="Size gönderilen e-Fatura ya da e-Arşiv dosyası (.xml)"
                       accept=".xml"
                       dropLabel="XML dosyasını buraya bırakın ya da seçin"
                       removeLabel="Kaldır"

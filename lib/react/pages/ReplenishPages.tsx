@@ -98,7 +98,7 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
   const navigation = useNavigation<Route>();
   const isOnScreen = useOnScreen();
   const open = useOpen<Route>();
-  const { call } = useEngine();
+  const { call, term } = useEngine();
   const { isBusy, run } = useRun();
   const [basis, setBasis] = useState<Basis>({
     method: "critical",
@@ -299,7 +299,7 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
                   },
                   {
                     key: "supplier",
-                    label: "Tedarikçi",
+                    label: term("supplier"),
                     width: "minmax(130px, 1fr)",
                     align: "end",
                     render: (row) => (
@@ -623,6 +623,7 @@ const Orders = ({
 }: Pick<TabProps, "frame"> & {
   readonly filters?: Readonly<Record<string, unknown>>;
 }): ReactElement => {
+  const { term } = useEngine();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const list = useRows<Order>("replenish.order", { search, filters });
@@ -632,7 +633,7 @@ const Orders = ({
       search={{
         value: search,
         onChange: setSearch,
-        placeholder: "Tedarikçi ya da sipariş no",
+        placeholder: `${term("supplier")} ya da sipariş no`,
       }}
       isLoading={list.isLoading}
       error={list.error}
@@ -659,7 +660,7 @@ const Orders = ({
         columns={[
           {
             key: "supplier",
-            label: "Tedarikçi",
+            label: term("supplier"),
             isAlwaysVisible: true,
             render: ({ party_name }) => party_name,
           },
@@ -858,7 +859,7 @@ const OrderProductDialog = ({
 const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
-  const { call, print, saveFile } = useEngine();
+  const { call, print, saveFile, term } = useEngine();
   const { run } = useRun();
   const [dialog, setDialog] = useState<"add" | "day" | "cancel" | null>(null);
   const load = useLoad(
@@ -1008,7 +1009,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
                 >
                   <FormGrid>
                     <Fact
-                      label="Tedarikçi"
+                      label={term("supplier")}
                       value={order.party_name}
                       onOpen={open("supplier", order.supplier)}
                     />

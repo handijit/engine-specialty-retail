@@ -411,13 +411,14 @@ const ByMargin: FC = () => {
 
 /** Toplu fiyat değiştir: by a rate or by the margin aimed at. */
 const BulkPricesPage: FC<{ readonly tab?: string }> = ({ tab = "rate" }) => {
+  const { term } = useEngine();
   const navigation = useNavigation<Route>();
   return (
     <RecordPage
       testId="bulk-prices"
       title="Toplu fiyat değiştir"
       back={{
-        label: "Ürünler",
+        label: term("productsMenu"),
         onClick: () => navigation.navigate({ view: "products" }),
       }}
       activeTabId={tab}

@@ -413,7 +413,7 @@ const createSales = (
       }
       const { requiredFields, vatBaseLines } = demands(cart);
       if (requiredFields.includes("customer") && cart.customer === null)
-        refuse("RESTRICTED", "Bu satış için müşteri seçilmeli.", {
+        refuse("RESTRICTED", "Ürünün kime satıldığını seçin.", {
           field: "customer",
         });
       if (requiredFields.includes("note") && cart.note === "")

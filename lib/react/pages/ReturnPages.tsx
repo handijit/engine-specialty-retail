@@ -234,7 +234,7 @@ type Returned = {
 const SupplierReturnPage: FC = () => {
   const navigation = useNavigation<Route>();
   const isOnScreen = useOnScreen();
-  const { call } = useEngine();
+  const { call, term } = useEngine();
   const [isBusy, setBusy] = useState(false);
   const [supplier, setSupplier] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -244,7 +244,7 @@ const SupplierReturnPage: FC = () => {
   const save = async (): Promise<void> => {
     setError(
       supplier === null
-        ? "Tedarikçiyi seçin."
+        ? "Ürünleri kime iade ettiğinizi seçin."
         : lines.length === 0
           ? "İade edilecek ürün ekleyin."
           : null
@@ -284,7 +284,7 @@ const SupplierReturnPage: FC = () => {
         testId="supplier-return"
         title="Tedarikçiye iade"
         back={{
-          label: "Mal kabul",
+          label: term("receivingMenu"),
           onClick: () => navigation.navigate({ view: "receivings" }),
         }}
         nextStep={{
@@ -451,7 +451,7 @@ const NewListDialog = ({
       onClose={onClose}
       check={() =>
         supplier === null
-          ? { supplier: "Ürünlerin gideceği tedarikçiyi seçin." }
+          ? { supplier: "Ürünlerin kime gideceğini seçin." }
           : {}
       }
       onSubmit={async () => {
@@ -492,6 +492,7 @@ const NewListDialog = ({
 
 /** İade listeleri: what waits to go back, by supplier. */
 const ReturnListsPage: FC = () => {
+  const { term } = useEngine();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const [isOpening, setOpening] = useState(false);
@@ -510,7 +511,7 @@ const ReturnListsPage: FC = () => {
         search={{
           value: search,
           onChange: setSearch,
-          placeholder: "Tedarikçi ya da liste no",
+          placeholder: `${term("supplier")} ya da liste no`,
         }}
         isLoading={list.isLoading}
         error={list.error}
@@ -542,7 +543,7 @@ const ReturnListsPage: FC = () => {
             },
             {
               key: "supplier",
-              label: "Tedarikçi",
+              label: term("supplier"),
               isAlwaysVisible: true,
               render: ({ supplier_name }) => supplier_name,
             },
@@ -596,7 +597,7 @@ type ListLine = {
 const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
-  const { call, print } = useEngine();
+  const { call, print, term } = useEngine();
   const { run } = useRun();
   const [dialog, setDialog] = useState<"add" | "convert" | "cancel" | null>(
     null
@@ -705,7 +706,7 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
                 <ContentCard title="Liste">
                   <FormGrid>
                     <Fact
-                      label="Tedarikçi"
+                      label={term("supplier")}
                       value={list.supplier_name}
                       onOpen={open("supplier", list.supplier)}
                     />

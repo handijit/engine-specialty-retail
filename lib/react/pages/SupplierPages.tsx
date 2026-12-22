@@ -112,7 +112,7 @@ const SuppliersPage: FC = () => {
         {...listFooter(list)}
       >
         <DataTable<Supplier>
-          label="Tedarikçiler"
+          label={term("supplier.plural")}
           rows={list.rows}
           getRowKey={({ id }) => id}
           onRowActivate={({ id }) =>
@@ -121,7 +121,7 @@ const SuppliersPage: FC = () => {
           columns={[
             {
               key: "name",
-              label: "Tedarikçi",
+              label: term("supplier"),
               isAlwaysVisible: true,
               render: ({ name }) => name,
             },
@@ -209,6 +209,7 @@ const TermsTable = ({
   readonly supplier?: string;
   readonly onChanged: () => void;
 }): ReactElement => {
+  const { term } = useEngine();
   const open = useOpen<Route>();
   const { run } = useRun();
   const [edited, setEdited] = useState<Term | null>(null);
@@ -236,7 +237,7 @@ const TermsTable = ({
             ? [
                 {
                   key: "supplier",
-                  label: "Tedarikçi",
+                  label: term("supplier"),
                   render: ({ supplier: id, supplier_name }: Term) => (
                     <Reference
                       text={supplier_name}

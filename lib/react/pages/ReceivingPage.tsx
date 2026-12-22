@@ -636,7 +636,7 @@ type Dialog =
 const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
-  const { call, print } = useEngine();
+  const { call, print, term } = useEngine();
   const printLabels = usePrintLabels();
   const { isBusy, run } = useRun();
   const [tab, setTab] = useState<string | null>(null);
@@ -675,7 +675,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
     load.reload();
   };
   const back = {
-    label: "Mal kabul",
+    label: term("receivingMenu"),
     onClick: () => navigation.navigate({ view: "receivings" }),
   };
   if (data === null)
@@ -904,7 +904,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                 <ContentCard title="Belge">
                   <FormGrid>
                     <Fact
-                      label="Tedarikçi"
+                      label={term("supplier")}
                       value={receiving.supplier_name}
                       onOpen={open("supplier", receiving.supplier)}
                     />

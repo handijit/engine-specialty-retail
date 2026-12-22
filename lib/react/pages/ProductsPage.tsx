@@ -577,6 +577,7 @@ const ExpiringList = ({ frame, onChanged }: TabProps): ReactElement => {
 const DebtList = ({ frame }: TabProps): ReactElement => {
   const [search, setSearch] = useState("");
   const open = useOpen<Route>();
+  const { term } = useEngine();
   const { run } = useRun();
   const [isAdding, setAdding] = useState(false);
   const [closing, setClosing] = useState<Debt | null>(null);
@@ -602,7 +603,7 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
         search={{
           value: search,
           onChange: setSearch,
-          placeholder: "Müşteri ya da ürün adı",
+          placeholder: `${term("customer")} ya da ürün adı`,
         }}
         isLoading={list.isLoading}
         error={list.error}
@@ -612,8 +613,7 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
         onClearFilter={() => setSearch("")}
         empty={{
           title: "Açık emanet ya da borç yok.",
-          description:
-            "Müşteri için ayrılan ya da eksik verilen ürünü buraya yazın.",
+          description: `${term("customer")} için ayrılan ya da eksik verilen ürünü buraya yazın.`,
         }}
         {...listFooter(list)}
       >
@@ -624,7 +624,7 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
           columns={[
             {
               key: "contact",
-              label: "Müşteri",
+              label: term("customer"),
               isAlwaysVisible: true,
               render: ({ contact_name }) => contact_name,
             },
@@ -692,7 +692,7 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
           variant="neutral"
           title={
             closing.kind === "short_given"
-              ? "Müşteri ürünü geri getirdi mi?"
+              ? `${term("customer")} ürünü geri getirdi mi?`
               : "Emanet teslim edildi mi?"
           }
           description={

@@ -43,7 +43,7 @@ const OFFICIAL = { kind: ["official_price"], active: true } as const;
 /** Fiyat listesi içe al: an official list from its file, tried first, then made the price. */
 const OfficialPricesPage: FC = () => {
   const navigation = useNavigation<Route>();
-  const { call } = useEngine();
+  const { call, term } = useEngine();
   const { isBusy, run } = useRun();
   const { isReading, readLines } = useSheet();
   const [day, setDay] = useState(today());
@@ -86,7 +86,7 @@ const OfficialPricesPage: FC = () => {
     <RecordPage
       testId="official-prices"
       title="Fiyat listesi içe al"
-      back={{ label: "Ürünler", onClick: back }}
+      back={{ label: term("productsMenu"), onClick: back }}
       tabs={[
         {
           id: "list",
