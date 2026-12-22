@@ -19,7 +19,7 @@ import {
   documentRecordService,
   seriesRecordService,
 } from "@handijitcom/domain-commercial-document/sqlite";
-import type { AccountId } from "@handijitcom/domain-party";
+import type { AccountId, ContactId } from "@handijitcom/domain-party";
 import { saleDocument } from "@handijitcom/domain-pos";
 import type { Cart } from "@handijitcom/domain-pos";
 import type { RecordService } from "@handijitcom/engine-kit";
@@ -108,7 +108,7 @@ const billingModule = (
   };
 
   // --- Faturalar --------------------------------------------------------------------------
-  const invoiceRecord = omit(
+  const allInvoices = omit(
     documentRecordService(documents, {
       types: [...SALES_INVOICE_TYPES],
       row: (document) => ({
@@ -125,6 +125,19 @@ const billingModule = (
     }),
     "restore"
   );
+  /** A person's invoices are asked for by their accounts, which the documents are kept on. */
+  const invoiceRecord: typeof allInvoices = {
+    ...allInvoices,
+    list: ({ filters: { contact, ...filters }, ...query }) => {
+      if (contact === undefined) return allInvoices.list({ ...query, filters });
+      const account = (contact as readonly ContactId[]).flatMap((id) =>
+        world.party.accounts.forContact(id).map((each) => each.id)
+      );
+      return account.length === 0
+        ? { rows: [], total: 0 }
+        : allInvoices.list({ ...query, filters: { ...filters, account } });
+    },
+  };
   registry.saleRules.push((cart) =>
     invoiceOf(cart, SALES_INVOICE) === null
       ? null

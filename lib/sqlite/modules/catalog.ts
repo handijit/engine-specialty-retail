@@ -434,8 +434,8 @@ const catalogModule = (
   };
 
   // --- Hızlı tuş --------------------------------------------------------------------------
-  const KEY_FROM = `retail_quick_key k JOIN product_variant v ON v.id = k.variant_id
-    JOIN product_product p ON p.id = v.product_id`;
+  const KEY_FROM = `retail_quick_key k LEFT JOIN product_variant v ON v.id = k.variant_id
+    LEFT JOIN product_product p ON p.id = v.product_id`;
   const KEY_SELECT = `k.id, k.version, k.created_at, k.updated_at, k.deleted_at, k.page, k.position,
     p.id AS product, NULLIF(k.label, '') AS label, p.name AS product_name`;
   const quickKeys: RecordService = {

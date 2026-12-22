@@ -71,8 +71,8 @@ const replenishModule = (
   const notes = world.store<NoteRow>("shortage_note");
 
   // --- Alış koşulu ------------------------------------------------------------------------
-  const TERM_FROM = `retail_supplier_term t JOIN party_contact c ON c.id = t.supplier_contact_id
-    JOIN product_variant v ON v.id = t.variant_id JOIN product_product p ON p.id = v.product_id`;
+  const TERM_FROM = `retail_supplier_term t LEFT JOIN party_contact c ON c.id = t.supplier_contact_id
+    LEFT JOIN product_variant v ON v.id = t.variant_id LEFT JOIN product_product p ON p.id = v.product_id`;
   const TERM_SELECT = `t.*, c.name AS supplier_name, p.name AS product_name, p.id AS product`;
   type TermJoined = TermRow & {
     readonly supplier_name: string;
@@ -159,8 +159,8 @@ const replenishModule = (
   };
 
   // --- Eksik notu -------------------------------------------------------------------------
-  const NOTE_FROM = `retail_shortage_note n JOIN product_variant v ON v.id = n.variant_id
-    JOIN product_product p ON p.id = v.product_id`;
+  const NOTE_FROM = `retail_shortage_note n LEFT JOIN product_variant v ON v.id = n.variant_id
+    LEFT JOIN product_product p ON p.id = v.product_id`;
   const NOTE_SELECT = `n.id, n.version, n.created_at, n.updated_at, n.deleted_at, p.id AS product,
     p.name AS product_name, n.qty AS quantity, NULLIF(n.note, '') AS note, n.status`;
   const noteService: RecordService = {

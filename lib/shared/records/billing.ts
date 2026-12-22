@@ -51,6 +51,7 @@ const INVOICE = defineRecord({
         field: "lacks_e_document",
         kind: "boolean",
       },
+      { id: "contact", label: "Kişi", field: "contact", kind: "ref" },
     ],
   },
   export: {

@@ -357,7 +357,15 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Kişi",
       open: steps(at("Kişiler"), tab(/^Müşteriler/), row(/Hasan Çelik/)),
-      tabs: ["Özet", "Hesap dökümü", "Satışlar", "Reçeteler", "Raporlar"],
+      tabs: [
+        "Özet",
+        "Hesap dökümü",
+        "Satışlar",
+        "Faturalar",
+        "Reçeteler",
+        "Raporlar",
+        "Emanet",
+      ],
       dialogs: [dialog("Tahsil et"), more("Has hareketi"), more("Birleştir")],
     },
     {

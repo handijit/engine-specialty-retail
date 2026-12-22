@@ -12,8 +12,15 @@ import {
   accountStatementData,
   accountStatementFile,
   accountStatementTemplate,
+  statementDocumentData,
+  statementTemplate,
 } from "@handijitcom/domain-party";
-import type { AccountId, AccountLine } from "@handijitcom/domain-party";
+import type {
+  AccountId,
+  AccountLine,
+  Contact,
+  ContactId,
+} from "@handijitcom/domain-party";
 import {
   saleSlipData,
   saleSlipLive,
@@ -350,22 +357,32 @@ const registerOutputs = (
     frozen: (id) => documentOf(id).finalizedAt !== null,
     live: (id) => commercialDocumentLiveData(documentOf(id)),
   });
-  const statementOf = (
+  /** The account a paper is asked for, and its days. */
+  const askedOf = (
     contact: string,
     { currency, from, to }: Readonly<Record<string, unknown>>
   ) => {
-    const card = contacts.get(contact) as Readonly<Record<string, unknown>>;
     const code = typeof currency === "string" ? currency : "TRY";
-    const account =
-      party.accounts
-        .forContact(contact as never)
-        .find((each) => each.currency === code)?.id ??
-      refuse("NOT_FOUND", "Bu kişinin henüz hesabı yok.");
     return {
-      statement: accounts.statement(account, {
+      account:
+        party.accounts
+          .forContact(contact as ContactId)
+          .find((each) => each.currency === code) ??
+        refuse("NOT_FOUND", "Bu kişinin henüz hesabı yok."),
+      range: {
         ...(typeof from === "string" ? { from } : {}),
         ...(typeof to === "string" ? { to } : {}),
-      }),
+      },
+    };
+  };
+  const statementOf = (
+    contact: string,
+    params: Readonly<Record<string, unknown>>
+  ) => {
+    const card = contacts.get(contact) as Readonly<Record<string, unknown>>;
+    const { account, range } = askedOf(contact, params);
+    return {
+      statement: accounts.statement(account.id, range),
       customer: {
         name: card.name as string,
         phone: card.phone as string | null,
@@ -382,6 +399,27 @@ const registerOutputs = (
     }),
     excel: (contact, params) =>
       accountStatementFile(statementOf(contact, params)),
+  });
+  // What the two sides agree on: the account as it stands, and the request to say if it is not so.
+  outputs.register({
+    code: OUTPUT.reconciliation,
+    layouts: {
+      A4: {
+        ...statementTemplate(),
+        name: OUTPUT_NAMES[OUTPUT.reconciliation] as string,
+      },
+    },
+    data: (contact, company, params) => {
+      const { account, range } = askedOf(contact, params);
+      return statementDocumentData({
+        statement: party.ledger.statement({ accountId: account.id, ...range }),
+        contact: party.contacts.get(contact as ContactId) as Contact,
+        account,
+        company,
+        printedOn: clock.today(),
+        isReconciliation: true,
+      });
+    },
   });
 };
 

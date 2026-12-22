@@ -266,6 +266,7 @@ const ITEM_DEBT = defineRecord({
     filters: [
       { id: "kind", label: "Tür", field: "kind", kind: "choice" },
       { id: "open", label: "Açık", field: "is_open", kind: "boolean" },
+      { id: "contact", label: "Kişi", field: "contact", kind: "ref" },
     ],
   },
 });

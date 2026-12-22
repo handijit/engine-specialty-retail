@@ -100,7 +100,7 @@ const countModule = (
     reason: row.reason === "" ? null : row.reason,
   });
   const FROM =
-    "retail_count_session c JOIN stock_warehouse w ON w.id = c.warehouse_id";
+    "retail_count_session c LEFT JOIN stock_warehouse w ON w.id = c.warehouse_id";
   const SELECT = `c.*, w.name AS warehouse_name, (SELECT COUNT(*) FROM (SELECT 1 FROM retail_count_entry e
     WHERE e.session_id = c.id GROUP BY e.variant_id
       HAVING SUM(CASE WHEN e.reverses_id IS NULL THEN 1 ELSE -1 END) > 0)) AS counted`;

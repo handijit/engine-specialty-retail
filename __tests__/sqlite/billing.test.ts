@@ -112,6 +112,13 @@ describe("a debt collected", () => {
     expect(
       shop.call<{ tables: object[] }>("outputs.excel", asked).tables
     ).toHaveLength(1);
+    const letter = { output: "reconciliation", record: ayse.id };
+    const whole = shop.call<{ html: string }>("outputs.render", {
+      ...letter,
+      params: { from: "2026-12-01", to: "2026-12-31" },
+    });
+    expect(whole.html).toContain("Mutabık değilseniz");
+    expect(whole.html).toContain(ayse.name);
   });
 });
 
@@ -147,6 +154,13 @@ describe("an invoice", () => {
     expect(
       shop.rows("billing.invoice", { filters: { "no-e-document": true } })
     ).toMatchObject([{ number, sale: known.id, contact: ayse.id }]);
+    const ofPerson = (contact: string): readonly Row[] =>
+      shop.rows("billing.invoice", { filters: { contact: [contact] } });
+    expect(ofPerson(ayse.id)).toMatchObject([{ number }]);
+    // Somebody without an account has no invoice, not everybody's.
+    expect(
+      ofPerson(shop.save("party.contact", { name: "Can", kind: "customer" }).id)
+    ).toEqual([]);
     const row = shop.rows("pos.sale").find(({ id }) => id === known.id) as Row;
     expect(
       shop.refused("pos.cart.void", {

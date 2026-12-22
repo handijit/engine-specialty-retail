@@ -159,7 +159,7 @@ const expiryModule = (
   };
 
   // --- İade listesi -----------------------------------------------------------------------
-  const FROM = `retail_return_list r JOIN party_contact c ON c.id = r.supplier_contact_id
+  const FROM = `retail_return_list r LEFT JOIN party_contact c ON c.id = r.supplier_contact_id
     LEFT JOIN commercialdocument_document d ON d.id = r.document_id`;
   const SELECT = `r.id, r.version, r.created_at, r.updated_at, r.deleted_at, r.no, r.kind,
     r.supplier_contact_id AS supplier, NULLIF(r.note, '') AS note, c.name AS supplier_name,

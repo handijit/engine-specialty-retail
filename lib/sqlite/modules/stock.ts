@@ -125,8 +125,8 @@ const stockModule = (
   // --- Tekil kalem ------------------------------------------------------------------------
   const unitStore = world.store<UnitRow>("unit");
   const UNIT_STATUS = `CASE s.status WHEN 'in_stock' THEN 'in_stock' WHEN 'sold' THEN 'sold' ELSE 'out' END`;
-  const UNIT_FROM = `retail_unit u JOIN product_variant v ON v.id = u.variant_id
-    JOIN product_product p ON p.id = v.product_id JOIN stock_serial n ON n.id = u.serial_id
+  const UNIT_FROM = `retail_unit u LEFT JOIN product_variant v ON v.id = u.variant_id
+    LEFT JOIN product_product p ON p.id = v.product_id LEFT JOIN stock_serial n ON n.id = u.serial_id
     LEFT JOIN stock_serial_state s ON s.serial_id = u.serial_id
     LEFT JOIN stock_location l ON l.id = s.location_id`;
   const UNIT_SELECT = `u.id, u.version, u.created_at, u.updated_at, u.deleted_at, u.code,
@@ -288,7 +288,7 @@ const stockModule = (
   const provenance = world.store<
     StoredRow & { readonly ref_no: string; readonly origin: string }
   >("lot_provenance");
-  const LOT_FROM = `stock_lot t JOIN product_product p ON p.id = t.product_id
+  const LOT_FROM = `stock_lot t LEFT JOIN product_product p ON p.id = t.product_id
     LEFT JOIN retail_lot_provenance r ON r.lot_id = t.id AND r.deleted_at IS NULL`;
   const LOT_QTY = lotQuantity("t.id");
   const LOT_SELECT = `t.id, t.version + COALESCE(r.version, 0) AS version, t.created_at, t.updated_at,
@@ -357,8 +357,8 @@ const stockModule = (
 
   // --- Emanet ve borç ---------------------------------------------------------------------
   const debts = world.store<DebtRow>("item_debt");
-  const DEBT_FROM = `retail_item_debt d JOIN party_contact c ON c.id = d.contact_id
-    JOIN product_variant v ON v.id = d.variant_id JOIN product_product p ON p.id = v.product_id`;
+  const DEBT_FROM = `retail_item_debt d LEFT JOIN party_contact c ON c.id = d.contact_id
+    LEFT JOIN product_variant v ON v.id = d.variant_id LEFT JOIN product_product p ON p.id = v.product_id`;
   const DEBT_SELECT = `d.id, d.version, d.created_at, d.updated_at, d.deleted_at, d.contact_id AS contact,
     c.name AS contact_name, p.id AS product, p.name AS product_name, d.qty AS quantity, d.kind,
     d.opened_on, d.closed_on, NULLIF(d.note, '') AS note, d.closed_on IS NULL AS is_open`;
@@ -375,6 +375,7 @@ const stockModule = (
           { sql: "d.deleted_at IS NULL", params: [] },
           searchClause("(c.search || ' ' || p.search)", search),
           inClause("d.kind", filters.kind),
+          inClause("d.contact_id", filters.contact),
           ...(typeof filters.open === "boolean"
             ? [
                 {

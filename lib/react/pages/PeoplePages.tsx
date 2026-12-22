@@ -50,6 +50,7 @@ import { useSector } from "../program-context";
 import type { Route } from "../routes";
 import { GoldMovementDialog, SettleAccountDialog } from "../settle";
 import { useRows } from "../use-rows";
+import { HeldTab, InvoicesTab } from "./person-tabs";
 import { DebtList } from "./ProductsPage";
 
 /** A person as `party.contact` answers them. */
@@ -831,6 +832,12 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             frame: "cards",
             content: <SalesTab person={id} />,
           },
+          {
+            id: "invoices",
+            label: "Faturalar",
+            frame: "cards",
+            content: <InvoicesTab person={id} />,
+          },
           ...(hasClaims
             ? [
                 {
@@ -844,6 +851,12 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   label: "Raporlar",
                   frame: "cards" as const,
                   content: <ReportsTab person={id} />,
+                },
+                {
+                  id: "held",
+                  label: "Emanet",
+                  frame: "cards" as const,
+                  content: <HeldTab person={id} />,
                 },
               ]
             : []),

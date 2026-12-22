@@ -48,8 +48,8 @@ type PeriodIssue = {
   readonly text: string;
 };
 
-const CLAIM_FROM = `retail_claim t JOIN party_contact p ON p.id = t.patient_contact_id
-  JOIN party_contact i ON i.id = t.institution_contact_id`;
+const CLAIM_FROM = `retail_claim t LEFT JOIN party_contact p ON p.id = t.patient_contact_id
+  LEFT JOIN party_contact i ON i.id = t.institution_contact_id`;
 const CLAIM_SELECT = `t.id, t.version, t.created_at, t.updated_at, t.deleted_at, t.no AS number, t.claim_on,
   t.patient_contact_id AS patient, p.name AS patient_name, t.institution_contact_id AS institution,
   i.name AS institution_name, t.kind, NULLIF(t.external_ref, '') AS external_ref,
@@ -61,7 +61,7 @@ const CLAIM_SELECT = `t.id, t.version, t.created_at, t.updated_at, t.deleted_at,
 /** A period's claims, over `d`. */
 const OF_PERIOD = `c.institution_contact_id = d.institution_contact_id AND c.period = d.period
   AND c.group_code = d.group_code AND c.status = 'approved' AND c.cart_id IS NOT NULL AND c.deleted_at IS NULL`;
-const PERIOD_FROM = `retail_claim_period d JOIN party_contact i ON i.id = d.institution_contact_id`;
+const PERIOD_FROM = `retail_claim_period d LEFT JOIN party_contact i ON i.id = d.institution_contact_id`;
 const PERIOD_OPEN = `COALESCE((SELECT o.open_amount FROM party_movement m
   JOIN party_open_item o ON o.movement_id = m.id
   WHERE m.source_type = '${PERIOD_SOURCE}' AND m.source_id = d.id AND m.side = 'debit'), 0)`;

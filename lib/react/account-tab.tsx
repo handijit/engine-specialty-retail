@@ -11,6 +11,7 @@ import type { StatementRange } from "@handijitcom/app-kit/react";
 import { today } from "@handijitcom/date";
 import { CURRENCIES } from "@handijitcom/engine-specialty-retail";
 import {
+  Button,
   ChipGroup,
   DataTable,
   DateField,
@@ -284,6 +285,23 @@ const AccountTab = ({
           />
         </TableCard>
       )}
+      <div className="retail-chosen__actions">
+        <Button
+          type="button"
+          size={UISize.SMALL}
+          variant={UIVariant.SECONDARY}
+          disabled={account === undefined}
+          onClick={() =>
+            void print({
+              output: "reconciliation",
+              record: contact,
+              params: { currency, ...range },
+            })
+          }
+        >
+          Mutabakat mektubu
+        </Button>
+      </div>
       <StatementTable
         currency={currency}
         rows={(statement.data?.rows ?? []).map((line) => {

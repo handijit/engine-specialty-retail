@@ -392,6 +392,11 @@ describe("what is kept for a customer or owed by one", () => {
         })
       )
     ).toEqual(["quantity"]);
+    expect(
+      shop.rows("stock.item-debt", {
+        filters: { contact: [owed.contact as string] },
+      })
+    ).toHaveLength(2);
     const noted = shop.save("stock.item-debt", { note: "Yarın" }, owed);
     const close = { id: noted.id, version: noted.version, returned: true };
     expect(shop.call("stock.item-debt.close", close)).toMatchObject({

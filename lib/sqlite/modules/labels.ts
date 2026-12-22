@@ -68,8 +68,8 @@ const labelsModule = (
   });
   registry.priceListeners.push(labels.priceChanged);
 
-  const FROM = `retail_label_queue q JOIN product_variant v ON v.id = q.variant_id
-    JOIN product_product p ON p.id = v.product_id LEFT JOIN retail_unit u ON u.id = q.unit_id`;
+  const FROM = `retail_label_queue q LEFT JOIN product_variant v ON v.id = q.variant_id
+    LEFT JOIN product_product p ON p.id = v.product_id LEFT JOIN retail_unit u ON u.id = q.unit_id`;
   const SELECT = `q.id, q.version, q.created_at, q.updated_at, q.deleted_at,
     p.id AS product, p.name AS product_name, COALESCE(u.code, p.code) AS product_code, q.kind, q.reason,
     q.old_price, q.new_price, q.changed_on, q.copies, q.printed_at IS NOT NULL AS is_printed`;
