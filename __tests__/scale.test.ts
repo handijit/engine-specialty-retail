@@ -1,10 +1,14 @@
-// How fast a shop with 50.000 products answers (engine doc section 11). It takes minutes, so it
-// runs only when asked for: `SCALE=50000 npx vitest run __tests__/scale.test.ts --silent=false`.
+// S18: how fast a shop with 50.000 products, ten boxes and forty slip lines to each of them answers.
+// It takes minutes and gigabytes, so it runs only when asked for: `SCALE=50000 npx vitest run __tests__/scale.test.ts --silent=false`.
 import { REPORTS } from "@handijitcom/engine-specialty-retail";
 import { describe, expect, it } from "vitest";
 
 import { invoiceXml } from "./support/invoice";
-import { ONE, openShop } from "./support/shop";
+import { openPharmacy } from "./support/pharmacy";
+import type { Row } from "./support/shop";
+import { ONE } from "./support/shop";
+import { cash } from "./support/till";
+import { fillVolume } from "./support/volume";
 
 const COUNT = Number(process.env["SCALE"] ?? 0);
 
@@ -33,7 +37,7 @@ const required = (
       ])
   );
 const barcodeOf = (index: number): string => {
-  const body = `869${String(index).padStart(9, "0")}`;
+  const body = `868${String(index).padStart(9, "0")}`;
   const sum = [...body].reduce(
     (total, digit, at) => total + Number(digit) * (at % 2 === 0 ? 1 : 3),
     0
@@ -43,7 +47,7 @@ const barcodeOf = (index: number): string => {
 
 describe.skipIf(COUNT === 0)("a shop with many products", () => {
   it("answers in time", { timeout: 60 * 60_000 }, () => {
-    const shop = openShop();
+    const shop = openPharmacy();
     const groups = Array.from({ length: 40 }, (_, at) =>
       shop.group(`Grup ${String(at)}`)
     );
@@ -80,6 +84,18 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
         }))
       ),
     }).id;
+
+    // One sale and one box by the engine itself, which the volume is copied from.
+    shop.sale({ id: ids[1] as string } as Row, 1, [cash(1_000)]);
+    shop.receive("8690000000012", ["ILK"]);
+    for (let n = 0; n < COUNT / 100; n += 1)
+      shop.product({ name: `İlaç kutusu ${String(n)}`, tracking: "box" });
+    fillVolume({
+      directory: shop.directory,
+      sales: COUNT * 4,
+      lines: 10,
+      boxes: COUNT * 10,
+    });
 
     const taken: Record<string, number> = {};
     const over: string[] = [];
@@ -150,6 +166,31 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
           },
         }),
       1
+    );
+    time("cold start", 3_000, () => shop.restart(), 3);
+    time("sale of three lines", 1_000, (turn) => {
+      for (const step of [1, 2, 3])
+        shop.add({ id: ids[at(turn) - (at(turn) % 20) + step] } as Row, 1);
+      const { total } = shop.cart();
+      shop.complete([{ method: "cash", amount: total }]);
+    });
+    time("sales list", 1_000, () => shop.rows("pos.sale"));
+    time("sales list, searched", 1_000, (turn) =>
+      shop.rows("pos.sale", { search: `h${String(at(turn))}` })
+    );
+    for (const list of [
+      "catalog.group",
+      "labels.queue",
+      "purchase.receiving",
+      "treasury.account",
+      "party.contact",
+    ])
+      time(`list ${list}`, 1_000, () => shop.rows(list));
+    time("a till's movements", 1_000, () =>
+      shop.call("treasury.movements", { limit: 50 })
+    );
+    time("a product's movements", 1_000, (turn) =>
+      shop.call("stock.item.movements", { product: ids[at(turn)] })
     );
     time("Bugün", 1_000, () => shop.call("dashboard.today"));
     time("expiry list", 1_000, () => shop.call("expiry.list", {}));

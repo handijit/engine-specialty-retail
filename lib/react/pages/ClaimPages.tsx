@@ -1,4 +1,5 @@
 import {
+  ReasonDialog,
   ProgramRecordDialog,
   useEngine,
   useLoad,
@@ -57,7 +58,6 @@ import {
 import type { Frame, Page } from "../kit";
 import { PayDialog } from "../pay";
 import { StaffField } from "../people";
-import { ReasonDialog } from "../reason-dialog";
 import type { Route } from "../routes";
 import { ClaimRules } from "../rules";
 import { ScanBox, useAsked } from "../scan";

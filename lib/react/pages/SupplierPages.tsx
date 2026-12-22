@@ -1,4 +1,5 @@
 import {
+  ReasonDialog,
   ProgramRecordDialog,
   useEngine,
   useLoad,
@@ -34,7 +35,6 @@ import type { Page } from "../kit";
 import { MergeDialog } from "../merge-dialog";
 import { useKinds } from "../people";
 import { useProgram, useSector } from "../program-context";
-import { ReasonDialog } from "../reason-dialog";
 import type { Route } from "../routes";
 import { GoldMovementDialog, SettleAccountDialog } from "../settle";
 import { useRows } from "../use-rows";

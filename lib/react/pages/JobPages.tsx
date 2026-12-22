@@ -1,4 +1,5 @@
 import {
+  ReasonDialog,
   MessageDialog,
   useEngine,
   useLoad,
@@ -51,7 +52,6 @@ import type { Frame, Page } from "../kit";
 import { PapersCard } from "../papers";
 import { PayDialog } from "../pay";
 import { PersonField, StaffField, useKinds } from "../people";
-import { ReasonDialog } from "../reason-dialog";
 import type { Route } from "../routes";
 import { JobRules } from "../rules";
 import { WeighButton } from "../scale";
@@ -320,7 +320,15 @@ const NewJobPage: FC = () => {
       title="Yeni kayıt"
       testId="job-wizard"
       finishLabel="Kaydet"
-      isDirty={contact !== null || texts.piece !== ""}
+      isDirty={
+        contact !== null ||
+        kind !== "repair" ||
+        Object.values(texts).some((text) => text !== "") ||
+        weighed !== UNWEIGHED ||
+        dueOn !== "" ||
+        fee !== null ||
+        workshop !== null
+      }
       onCancel={() => navigation.back()}
       onFinish={async () => {
         const { id } = await call<{ id: string }>("repairs.intake", {

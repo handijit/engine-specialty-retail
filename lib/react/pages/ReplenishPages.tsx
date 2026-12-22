@@ -1,4 +1,5 @@
 import {
+  ReasonDialog,
   ProgramRecordDialog,
   sayError,
   useEngine,
@@ -56,7 +57,6 @@ import {
   SupplierPicker,
   useRun,
 } from "../kit";
-import { ReasonDialog } from "../reason-dialog";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
 import { TermDialog, TermsTable } from "./SupplierPages";

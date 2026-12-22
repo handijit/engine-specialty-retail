@@ -18,7 +18,7 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { FC, ReactElement } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useDrawer } from "../devices";
 import { GoodsFields, NO_GOODS, PayDialog } from "../pay";
@@ -139,6 +139,11 @@ const BuybackPage: FC = () => {
   const [staff, setStaff] = useState<string | null>(null);
   const [items, setItems] = useState<readonly Item[]>([first(1)]);
   const [isPaying, setPaying] = useState(false);
+  // The purchase just made: its page opens once the wizard has nothing left to lose.
+  const [done, setDone] = useState<string | null>(null);
+  useEffect(() => {
+    if (done !== null) navigation.replace({ view: "sale", id: done });
+  }, [done, navigation]);
   const keys = useRef(1);
   const total = items.reduce((sum, item) => sum + paidFor(item), 0);
   return (
@@ -147,7 +152,13 @@ const BuybackPage: FC = () => {
         title={term("buybackMenu")}
         testId="buyback-wizard"
         finishLabel="Ödemeye geç"
-        isDirty={contact !== null || items.some(({ value }) => value !== null)}
+        isDirty={
+          done === null &&
+          (contact !== null ||
+            staff !== null ||
+            items.length > 1 ||
+            items.some(({ goods }) => goods !== NO_GOODS))
+        }
         onCancel={() => navigation.navigate({ view: "today" })}
         onFinish={() => setPaying(true)}
         steps={[
@@ -266,7 +277,7 @@ const BuybackPage: FC = () => {
                   void print({ output: "buyback-slip", record: id }),
               },
             });
-            navigation.replace({ view: "sale", id });
+            setDone(id);
           }}
         />
       ) : null}

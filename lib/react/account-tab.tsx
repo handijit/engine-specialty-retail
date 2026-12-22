@@ -1,4 +1,8 @@
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  ReasonDialog,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import {
   AccountState,
   ContentCard,
@@ -27,7 +31,6 @@ import { useState } from "react";
 
 import { ActionDialog } from "./action-dialog";
 import { moneyOf } from "./kit";
-import { ReasonDialog } from "./reason-dialog";
 import type { Route } from "./routes";
 import type { Balances } from "./settle";
 

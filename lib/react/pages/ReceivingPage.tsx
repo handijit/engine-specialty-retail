@@ -1,4 +1,5 @@
 import {
+  ReasonDialog,
   sayError,
   useEngine,
   useLoad,
@@ -55,7 +56,6 @@ import {
   useRun,
 } from "../kit";
 import type { Page } from "../kit";
-import { ReasonDialog } from "../reason-dialog";
 import type { Route } from "../routes";
 import { ScanBox, useAsked } from "../scan";
 

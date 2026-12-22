@@ -1,4 +1,5 @@
 import {
+  ReasonDialog,
   sayError,
   useEngine,
   useLoad,
@@ -47,7 +48,6 @@ import {
 import type { Frame } from "../kit";
 import { StaffField } from "../people";
 import { ID_PAPERS, PapersCard } from "../papers";
-import { ReasonDialog } from "../reason-dialog";
 import type { RegisterLine } from "../register/cart";
 import { UsageDialog } from "../register/usage-dialog";
 import type { Route } from "../routes";
@@ -630,6 +630,7 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
     <Wizard
       title="İade al"
       testId="return-wizard"
+      isDirty={asked.length > 0}
       stepIndex={step}
       onStepChange={setStep}
       finishLabel={way === "exchange" ? "Yeni satışa geç" : "İadeyi al"}
