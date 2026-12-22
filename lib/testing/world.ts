@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { serviceErrorFrom } from "@handijitcom/data";
 import type { DataReply, DataRequest } from "@handijitcom/data";
-import type { DataHost } from "@handijitcom/data/node";
+import type { BackupServiceOptions, DataHost } from "@handijitcom/data/node";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import type { Refusal } from "@handijitcom/engine-kit";
 import { defineRetailProgram } from "@handijitcom/engine-specialty-retail";
@@ -28,6 +28,8 @@ const TEST_PROGRAM = defineRetailProgram({
 /** A world of the engine for a test (`createTestWorld`). */
 type TestWorld = {
   readonly directory: string;
+  /** The data process as main's data client asks it: what a backup is taken over. */
+  readonly data: BackupServiceOptions<Record<string, unknown>>["data"];
   /** An operation's whole answer; a refusal is answered as it is. */
   readonly answer: <T = Record<string, unknown>>(
     channel: string,
@@ -77,11 +79,12 @@ const createTestWorld = ({
     return host;
   };
   let host = open();
-  const ask = (request: DataRequest): unknown => {
-    const reply: DataReply = host.answer(++id, request);
+  const resultOf = (reply: DataReply): unknown => {
     if (!reply.ok) throw serviceErrorFrom(reply.error as never);
     return reply.result;
   };
+  const ask = (request: DataRequest): unknown =>
+    resultOf(host.answer(++id, request));
   const answer = <T = Record<string, unknown>>(
     channel: string,
     input?: unknown
@@ -113,6 +116,14 @@ const createTestWorld = ({
   call(COMPANY_CHANNELS.ensure, { name: company });
   return {
     directory,
+    data: {
+      request: async <T>(request: DataRequest): Promise<T> =>
+        resultOf(
+          request.type === "copy-to"
+            ? await host.answerCopy(++id, request)
+            : host.answer(++id, request)
+        ) as T,
+    },
     answer,
     call,
     refusal,

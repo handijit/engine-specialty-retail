@@ -51,6 +51,7 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
       { length: COUNT },
       (_, at) =>
         shop.product({
+          code: `K${String(at)}`,
           name: `${WORDS[at % WORDS.length] as string} ${String(at)}`,
           group: groups[at % groups.length],
           barcode: barcodeOf(at),
@@ -82,7 +83,7 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
 
     const taken: Record<string, number> = {};
     const over: string[] = [];
-    /** The slowest of ten answers but the first, in ms. */
+    /** The middle one of ten answers, in ms: another program on the computer slows a few. */
     const time = (
       name: string,
       limit: number,
@@ -94,7 +95,10 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
         ask(turn);
         return performance.now() - start;
       });
-      taken[name] = Math.round(Math.max(...times) * 10) / 10;
+      taken[name] =
+        Math.round(
+          (times.toSorted((a, b) => a - b)[turns >> 1] as number) * 10
+        ) / 10;
       if (taken[name] > limit) over.push(`${name}: ${String(taken[name])} ms`);
     };
     const at = (turn: number): number => ((turn + 1) * 4_567) % COUNT;

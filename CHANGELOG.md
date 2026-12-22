@@ -13,4 +13,6 @@ All notable changes to this package are documented here. The format follows
 - The half that needs no till: products and barcodes, prices and their history, stock, use-by
   dates, counts, labels, devices, order suggestions and goods receipts, with their screens,
   outputs and reports.
-- Requires @handijitcom/engine-kit ^2.4.1, @handijitcom/app-kit ^7.5.0 and @handijitcom/domain-stock ^2.6.0.
+- Every backup carries the attachments of the records; closing the program takes one.
+- Requires @handijitcom/engine-kit ^2.6.0, @handijitcom/app-kit ^7.8.0, @handijitcom/data ^2.11.1,
+  @handijitcom/domain-attachment ^1.8.0 and @handijitcom/domain-stock ^2.6.0.

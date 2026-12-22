@@ -1,4 +1,6 @@
 // The parts every program shares, driven in the built host as a user does.
+import { readdirSync } from "node:fs";
+
 import { expect, test } from "@playwright/test";
 
 import { menu, settings } from "./drive";
@@ -31,4 +33,37 @@ test("the shared parts work in the built host", async () => {
     ).toBeVisible();
   });
   await app.close();
+});
+
+/** The backup files under a data folder, with their folders. */
+const backupsIn = (folder: string): string[] =>
+  readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((path) =>
+    /[\\/]backups[\\/][^\\/]+\.zip$/.test(path)
+  );
+
+test("closing the program takes a whole backup", async () => {
+  const { app, page, folder } = await launchHost();
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+  // The automatic backup of the start is a file too: the one at close comes beside it.
+  await expect.poll(() => backupsIn(folder).length).toBeGreaterThan(0);
+  const before = backupsIn(folder);
+  await app.close();
+  const added = backupsIn(folder).filter((path) => !before.includes(path));
+  expect(added).toHaveLength(1);
+
+  const again = await launchHost({ folder });
+  await again.page.getByRole("heading", { name: "Bugün" }).first().waitFor();
+  const sound = await again.page.evaluate(() =>
+    (
+      window as unknown as {
+        desktop: {
+          invoke: Record<string, () => Promise<{ fileName: string }[]>>;
+        };
+      }
+    ).desktop.invoke["backup:sound"]?.()
+  );
+  expect(
+    sound?.some(({ fileName }) => (added[0] as string).endsWith(fileName))
+  ).toBe(true);
+  await again.app.close();
 });

@@ -101,10 +101,10 @@ const TodayPage: FC = () => {
               },
               {
                 id: "labels",
-                label: "Basılmamış etiket",
+                label: "Etiket bekleyen",
                 count: data.labels,
                 tone: data.labels > 0 ? "info" : "neutral",
-                hint: "Fiyatı değişen ve yeni ürünler",
+                hint: "Henüz basılmadı",
                 onOpen: products("labels"),
               },
               {
@@ -112,7 +112,7 @@ const TodayPage: FC = () => {
                 label: "Eksik notu",
                 count: data.shortages,
                 tone: data.shortages > 0 ? "info" : "neutral",
-                hint: "Sipariş edilmeyi bekliyor",
+                hint: "Sipariş önerisinde",
                 onOpen: () =>
                   navigation.navigate({ view: "replenish", tab: "shortages" }),
               },

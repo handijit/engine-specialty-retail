@@ -352,17 +352,17 @@ const ByMargin: FC = () => {
             },
           ]}
           bulkBar={
-            <ChosenBar count={selection.chosen.length}>
-              <WriteButton
-                variant={UIVariant.PRIMARY}
-                isLoading={isBusy}
-                disabled={selection.chosen.length === 0}
-                disabledReason="Fiyatı değişecek ürünleri seçin."
-                onClick={() => void apply(selection.chosen)}
-              >
-                Seçilenlerin fiyatını değiştir
-              </WriteButton>
-            </ChosenBar>
+            selection.chosen.length === 0 ? undefined : (
+              <ChosenBar count={selection.chosen.length}>
+                <WriteButton
+                  variant={UIVariant.PRIMARY}
+                  isLoading={isBusy}
+                  onClick={() => void apply(selection.chosen)}
+                >
+                  Seçilenlerin fiyatını değiştir
+                </WriteButton>
+              </ChosenBar>
+            )
           }
         />
       </PatternState>

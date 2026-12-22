@@ -111,7 +111,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       dialogs: [
         dialog("Barkod ekle"),
         more("Stok gir"),
-        more("Fire yaz"),
+        dialog("Fire yaz"),
         more("Satışa kapat"),
       ],
     },

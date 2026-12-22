@@ -17,6 +17,8 @@ operations, outputs, reports, screens. Every table of section 3.1 is in the firs
 - `pricing.quote` (`lib/sqlite/prices.ts`) prices a sale's line: the batch's reduced price, then the
   rule, then the card. `rate_and_labor` rules are refused until the jeweller's module.
 - `catalog.scan.resolve` reads every code, a discount label's (`D000001`) and a scale's too.
+- The end of day's lock goes to `createEngineDataHost({ beforeWrite })` too, so that an undo cannot change a
+  closed day; a test refuses such an undo.
 - Ayarlar › Hızlı tuşlar is written; the sale screen will show the keys.
 - `hardware`: the drawer opens over a network receipt printer; journaling it and the customer's
   screen come with `pos`.
@@ -31,6 +33,8 @@ operations, outputs, reports, screens. Every table of section 3.1 is in the firs
   `documents`, `messaging`, and the menu of each program.
 - A scale on a serial port: `@handijitcom/electron` refuses the serial permission, and app-kit's
   `startProgram` has no way to give it. Grams are typed until then.
+- `attachments`: its tables, its backup and a merge are there; main's service, its channels and the
+  panel (`AttachmentPanel` with `hasOpenButton`) come with the first screen that shows files.
 - The jeweller's fine gold and carat fields of a piece, and the precious metal helper.
 - A default VAT rate per product group.
 

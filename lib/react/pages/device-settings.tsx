@@ -249,6 +249,7 @@ const useDeviceSettings = (): {
                   {(props) => (
                     <Input
                       {...props}
+                      data-qa-code=""
                       inputMode="numeric"
                       maxLength={5}
                       value={form?.port ?? ""}
