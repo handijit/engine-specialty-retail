@@ -1,0 +1,196 @@
+import { describe, expect, it } from "vitest";
+
+import { ONE } from "../support/shop";
+import type { Row } from "../support/shop";
+import { cash } from "../support/till";
+import type { CartView } from "../support/till";
+import { CODES, openPharmacy } from "../support/pharmacy";
+
+describe("the cooler's log", () => {
+  it("takes a reading, asks what was done about one outside its limits, and is never changed", () => {
+    const shop = openPharmacy();
+    const state = () =>
+      shop.call<{ name: string; isMissing: boolean; last: object | null }[]>(
+        "cooler.state"
+      );
+    expect(state()).toMatchObject([
+      { name: "Buzdolabı", isMissing: true, last: null },
+    ]);
+    const add = { cooler: "Buzdolabı", value: 45 };
+    expect(shop.call("cooler.reading.add", add)).toMatchObject({
+      isOut: false,
+    });
+    expect(state()).toMatchObject([
+      { isMissing: false, last: { value: 45, text: "4,5 °C" } },
+    ]);
+    expect(
+      shop.refused("cooler.reading.add", { ...add, value: 120 }).message
+    ).toContain("2,0 °C ile 8,0 °C dışında");
+    shop.call("cooler.reading.add", {
+      ...add,
+      value: 120,
+      note: "Kapı açıktı",
+    });
+    expect(
+      shop.refused("cooler.reading.add", { ...add, cooler: "Mahzen" }).code
+    ).toBe("NOT_FOUND");
+    const [row] = shop.rows("cooler.reading", { filters: { out: true } }) as [
+      Row,
+    ];
+    expect(row).toMatchObject({ value: "12,0 °C", note: "Kapı açıktı" });
+    expect(
+      shop.rows("cooler.reading", { filters: { out: false } })
+    ).toHaveLength(1);
+    expect(
+      shop.refusal("cooler.reading:remove", {
+        id: row.id,
+        version: row.version,
+      })
+    ).toBe("WRONG_STATUS");
+    expect(
+      shop.call<{ rows: { values: object }[] }>("dashboard.report.page", {
+        id: "cooler.log",
+        request: { filters: {}, limit: 5 },
+      }).rows
+    ).toHaveLength(2);
+  });
+});
+
+describe("a medicine's usage", () => {
+  it("is written on its label and calls the patient before it runs out", () => {
+    const shop = openPharmacy();
+    shop.receive(CODES[1], ["B1"]);
+    const { id } = shop.cart();
+    shop.call("pos.cart.scan", { cart: id, text: shop.matrix(CODES[1], "B1") });
+    const cart = shop.head({
+      customer: shop.patient.id,
+    });
+    const line = cart.lines[0]?.id;
+    const usage = {
+      dose: ONE / 2,
+      timesPerDay: 2,
+      timing: "after_meal",
+      days: 5,
+      instructions: "Bol suyla",
+    };
+    expect(
+      shop.refused("labels.usage", {
+        usages: [{ type: "pos.cart_line", line }],
+      }).code
+    ).toBe("NOT_FOUND");
+    expect(
+      shop.refused("pos.lineUsage.save", { line, usage: {} }).fields
+    ).toMatchObject([{ field: "timesPerDay" }]);
+    shop.call("pos.lineUsage.save", { line, usage });
+    shop.call("pos.lineUsage.save", { line, usage });
+    expect(shop.call("pos.lineUsage.of", { line })).toMatchObject(usage);
+    const [sheet] = shop.call<{ sheets: { html: string }[] }>("labels.usage", {
+      usages: [{ type: "pos.cart_line", line }],
+    }).sheets;
+    expect(sheet?.html).toMatch(/Günde 2 × 0,5, tok karnına/);
+    expect(sheet?.html).toContain("5 gün, Bol suyla");
+    shop.complete([cash(100)]);
+    shop.save("claims.report", {
+      patient: shop.patient.id,
+      report_no: "R1",
+      ends_on: "2026-12-25",
+    });
+    shop.call("messaging.reminders.scan");
+    type Waiting = { id: string; version: number; kind: string; name: string };
+    const waiting = (kind?: string) =>
+      shop.call<Waiting[]>("messaging.reminders.list", { kind });
+    expect(
+      waiting()
+        .map(({ kind }) => kind)
+        .sort()
+    ).toEqual(["document-expiry", "refill"]);
+    const [refill] = waiting("refill") as [Waiting];
+    expect(refill).toMatchObject({ name: "Elif Kara", day: "2026-12-27" });
+    shop.call("messaging.reminders.result", {
+      reminder: refill.id,
+      version: refill.version,
+      outcome: "reached",
+    });
+    expect(waiting("refill")).toEqual([]);
+  });
+});
+
+describe("a medicine kept for a patient", () => {
+  it("has its slip; one the patient owes does not", () => {
+    const shop = openPharmacy();
+    const cream = shop.stocked({ name: "Krem" });
+    const debt = (kind: string): Row =>
+      shop.save("stock.item-debt", {
+        kind,
+        contact: shop.patient.id,
+        product: cream.id,
+        quantity: ONE,
+      });
+    const slip = (record: string) => ({ output: "deposit-slip", record });
+    expect(
+      shop.call<{ html: string }>(
+        "outputs.render",
+        slip(debt("held_for_customer").id)
+      ).html
+    ).toContain("EMANET İLAÇ FİŞİ");
+    expect(
+      shop.refused("outputs.render", slip(debt("short_given").id)).code
+    ).toBe("WRONG_STATUS");
+    expect(
+      shop.call<{ html: string }>("outputs.render", {
+        output: "privacy-notice",
+        record: shop.patient.id,
+      }).html
+    ).toContain("reçete, rapor ve ilaç bilginiz");
+  });
+});
+
+describe("the reports of the counter", () => {
+  it("say what was sold, paid, given away and is still owed", () => {
+    const shop = openPharmacy();
+    const page = (id: string, filters: object = {}) =>
+      shop
+        .call<{ rows: { values: Record<string, unknown> }[] }>(
+          "dashboard.report.page",
+          { id, request: { filters, limit: 20, grouping: null } }
+        )
+        .rows.map(({ values }) => values);
+    const cream = shop.stocked({ name: "Krem" });
+    shop.add(cream, 2);
+    const line = shop.cart().lines[0];
+    shop.call<CartView>("pos.cart.updateLine", {
+      line: line?.id,
+      version: line?.version,
+      unitPrice: 90 * ONE,
+      reason: "Komşu",
+    });
+    shop.head({ customer: shop.patient.id });
+    const sale = shop.complete([
+      cash(100),
+      { method: "account", amount: 8_000 },
+    ]);
+    shop.giveBack(sale, [1]);
+    const period = { period: { from: "2026-12-01", to: "2026-12-31" } };
+    expect(page("pos.turnover", period)).toMatchObject([
+      { hour: "12:00", sales: 1, sold: 18_000, returned: 9_000, net: 9_000 },
+    ]);
+    expect(page("pos.products", period)).toMatchObject([
+      { name: "Krem", quantity: ONE, gross: 9_000 },
+    ]);
+    expect(page("pos.discounts", period)).toMatchObject([
+      { kind_name: "Fiyat değişti", amount: 2_000, reason: "Komşu" },
+    ]);
+    expect(page("treasury.cashiers", period)).toMatchObject([
+      { cashier: "–", sales: 1, sold: 18_000, returned: 9_000 },
+    ]);
+    expect(
+      page("treasury.payments", period).reduce(
+        (sum, { net }) => sum + (net as number),
+        0
+      )
+    ).toBe(9_000);
+    expect(page("party.debtors", { as_of: "2026-12-22" })).toSatisfy(
+      (rows: { days: number }[]) => rows.every(({ days }) => days === 0)
+    );
+  });
+});

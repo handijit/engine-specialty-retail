@@ -287,14 +287,14 @@ const createLabels = (
     const each =
       dose === null
         ? ""
-        : ` ${(dose / ONE).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`;
+        : ` × ${(dose / ONE).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`;
     return {
       patient: customer,
       name,
       dose:
         timesPerDay === null
           ? ""
-          : `Günde ${String(timesPerDay)} kez${each}${TIMINGS[timing]}`,
+          : `Günde ${String(timesPerDay)}${each || " kez"}${TIMINGS[timing]}`,
       instructions: [days === null ? "" : `${String(days)} gün`, instructions]
         .filter(Boolean)
         .join(", "),

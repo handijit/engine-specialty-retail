@@ -36,7 +36,7 @@ import type {
 } from "@handijitcom/domain-party/sqlite";
 import type {
   ProductEvent,
-  ProductInput,
+  UnitId,
   VariantId,
 } from "@handijitcom/domain-product";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
@@ -520,11 +520,17 @@ const createWorld = (
           uniqueKey(code)
         )?.id ??
           product.products.save({
+            id: null,
             code,
             name,
             kind: "service",
+            baseUnitId: product.units
+              .list()
+              .find(({ symbol }) => symbol === "adet")?.id as UnitId,
             vatRate: vatRate as Pct2,
-          } as ProductInput)
+            priceIncludesVat: true,
+            variants: [{ id: null, key: "new", sku: code }],
+          })
       ),
     checkSale: (cart, action) => {
       for (const rule of registry.saleRules) {

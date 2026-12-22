@@ -185,8 +185,8 @@ const usageLabel = (size: string): LabelTemplate => {
     items: [
       line("patient", 0.04, 0.12, 8),
       line("name", 0.17, 0.2, 9, { bold: true, maxLines: 2 }),
-      line("dose", 0.4, 0.16, 12, { bold: true }),
-      line("instructions", 0.58, 0.22, 8, { maxLines: 2 }),
+      line("dose", 0.39, 0.22, 10, { bold: true, maxLines: 2 }),
+      line("instructions", 0.63, 0.2, 8, { maxLines: 2 }),
       line("firm", 0.84, 0.12, 7),
     ],
   };

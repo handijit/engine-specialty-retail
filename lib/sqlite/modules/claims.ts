@@ -710,7 +710,7 @@ const claimsModule = (
             treasury.recordMovement({
               accountId: till.accountOf("institution").id,
               kind: "claim_period",
-              amount: -billed as Kurus,
+              amount: billed as Kurus,
               date: clock.today(),
               method: "other",
               description: name,
