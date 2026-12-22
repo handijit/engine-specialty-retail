@@ -3,8 +3,8 @@ import type { SampleCall } from "@handijitcom/engine-kit/sqlite";
 type Values = Readonly<Record<string, unknown>>;
 /** A saved record, as the next write names it. */
 type SectorRow = { readonly id: string; readonly version: number };
-/** A product and how much of it: pieces, kilograms or grams. */
-type SectorLine = readonly [product: string, quantity: number];
+/** A product and how much of it: pieces, kilograms or grams; a tagged piece by its own id. */
+type SectorLine = readonly [product: string, quantity: number, unit?: string];
 /** A payment in kuruş (or its currency's own unit); without an amount it takes the rest. */
 type SectorPayment = Values & {
   readonly method: string;
@@ -103,11 +103,12 @@ const createSectorWriter = (
       type Cart = SectorRow & { readonly total: number };
       let cart = call<Cart>("pos.cart.current");
       const { id } = cart;
-      for (const [product, quantity] of lines)
+      for (const [product, quantity, unit = null] of lines)
         cart = call("pos.cart.add", {
           cart: id,
           product,
           quantity: fixed4(quantity),
+          unit,
         });
       if (Object.keys(head).length > 0)
         cart = call("pos.cart.head", {
