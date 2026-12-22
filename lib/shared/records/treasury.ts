@@ -2,6 +2,9 @@ import { ACCOUNT_FIELDS } from "@handijitcom/domain-treasury";
 import { defineRecord } from "@handijitcom/engine-kit";
 import type { RecordDefinition } from "@handijitcom/engine-kit";
 
+/** An account's amounts are in the currency chosen on it: a dollar till is never in lira. */
+const OWN_CURRENCY = { field: "currency" } as const;
+
 /** Kasa hesabı (`treasury.account`): a till, a bank account or what a card company owes. */
 const CASH_ACCOUNT = defineRecord({
   id: "account",
@@ -30,10 +33,13 @@ const CASH_ACCOUNT = defineRecord({
       ...ACCOUNT_FIELDS.settlement_account_id,
       label: "Yattığı hesap",
     },
-    opening_balance: ACCOUNT_FIELDS.opening_balance,
+    opening_balance: {
+      ...ACCOUNT_FIELDS.opening_balance,
+      currency: OWN_CURRENCY,
+    },
     opening_rate: ACCOUNT_FIELDS.opening_rate,
     is_active: ACCOUNT_FIELDS.is_active,
-    balance: ACCOUNT_FIELDS.balance,
+    balance: { ...ACCOUNT_FIELDS.balance, currency: OWN_CURRENCY },
   },
   title: "name",
   list: {

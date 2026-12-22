@@ -240,7 +240,7 @@
     "@handijitcom/domain-treasury": "^3.10.0",
     "@handijitcom/domain-work-order": "^1.5.0",
     "@handijitcom/electron": "^2.4.1",
-    "@handijitcom/engine-kit": "^2.20.1",
+    "@handijitcom/engine-kit": "^2.21.0",
     "@handijitcom/license": "^1.0.1",
     "@handijitcom/print": "^1.4.0",
     "@handijitcom/program-identity": "^2.0.3",

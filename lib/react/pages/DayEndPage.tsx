@@ -41,11 +41,14 @@ const UNCOUNTED = { counted: null, note: "" };
 /** Altın kasası: the coins and the scrap, counted by hand beside the money. */
 const GoldCount = ({
   counted,
+  isChecked,
   items,
   onChange,
 }: {
   readonly items: readonly Item[];
   readonly counted: Counted;
+  /** The step was asked to go on: what is missing says so under its box. */
+  readonly isChecked: boolean;
   readonly onChange: (counted: Counted) => void;
 }): ReactElement => (
   <FormGrid>
@@ -60,12 +63,23 @@ const GoldCount = ({
             isRequired
             hint={`Kayıtta ${quantity(expected, unit)}`}
             value={entry.counted}
+            error={
+              isChecked && entry.counted === null
+                ? "Sayıp yazın; yoksa 0 yazın."
+                : undefined
+            }
             onChange={(value) =>
               onChange({ ...counted, [product]: { ...entry, counted: value } })
             }
           />
           {isOff ? (
-            <Field label={`${name}: farkın nedeni`} isRequired>
+            <Field
+              label={`${name}: farkın nedeni`}
+              isRequired
+              {...(isChecked && entry.note.trim() === ""
+                ? { error: "Farkın nedenini yazın." }
+                : {})}
+            >
               {(props) => (
                 <Input
                   {...props}
@@ -92,6 +106,7 @@ const DayEndWizard = (): ReactElement => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
   const [counted, setCounted] = useState<Counted>({});
+  const [isGoldChecked, setGoldChecked] = useState(false);
   const closed = useRef<string | null>(null);
   // The gold's step is known before the wizard is drawn: its steps do not change under the user.
   const day = useLoad(() => call<ReadDay>("treasury.session.read"), []);
@@ -151,8 +166,11 @@ const DayEndWizard = (): ReactElement => {
               {
                 id: "gold",
                 label: "Altın",
-                validate: () =>
-                  items.some(({ product }) => counted[product]?.counted == null)
+                validate: () => {
+                  setGoldChecked(true);
+                  return items.some(
+                    ({ product }) => counted[product]?.counted == null
+                  )
                     ? "Her altını sayıp yazın; yoksa 0 yazın."
                     : items.some(({ expected, product }) => {
                           const entry = counted[product] ?? UNCOUNTED;
@@ -162,11 +180,13 @@ const DayEndWizard = (): ReactElement => {
                           );
                         })
                       ? "Farkın nedenini yazın."
-                      : null,
+                      : null;
+                },
                 render: () => (
                   <GoldCount
                     items={items}
                     counted={counted}
+                    isChecked={isGoldChecked}
                     onChange={setCounted}
                   />
                 ),

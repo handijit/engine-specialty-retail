@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { CASH_ACCOUNT } from "@handijitcom/engine-specialty-retail";
+
 import { openJeweller } from "../support/jeweller";
 import { ONE, openShop } from "../support/shop";
 import type { Row, Shop } from "../support/shop";
@@ -211,6 +213,12 @@ describe("the day's end", () => {
 });
 
 describe("money outside a sale", () => {
+  // Guard: a till of fine gold was typed and shown in lira.
+  it("keeps an account's amounts in its own currency", () => {
+    for (const name of ["opening_balance", "balance"] as const)
+      expect(CASH_ACCOUNT.fields[name].currency).toEqual({ field: "currency" });
+  });
+
   it("is spent, moved between accounts and taken back", () => {
     const shop = openCounter();
     shop.funds(1_000);
