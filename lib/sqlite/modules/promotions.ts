@@ -130,17 +130,11 @@ const promotionsModule = (
   };
   const campaigns: RecordService = {
     list: ({ filters, limit, offset, search }) => {
-      const wanted = filters.status as readonly string[] | string | undefined;
+      const wanted = (filters.status ?? []) as readonly string[];
       const rows = promotions.rules
         .list({ search, limit: 500 })
         .rows.map(campaignRow)
-        .filter(
-          ({ status }) =>
-            wanted === undefined ||
-            (Array.isArray(wanted)
-              ? wanted.length === 0 || wanted.includes(status)
-              : wanted === status)
-        )
+        .filter(({ status }) => wanted.length === 0 || wanted.includes(status))
         .sort((a, b) => a.name.localeCompare(b.name, "tr"));
       return { rows: rows.slice(offset, offset + limit), total: rows.length };
     },

@@ -1,7 +1,6 @@
 import { paymentType } from "@handijitcom/engine-specialty-retail";
 import type { Account } from "@handijitcom/domain-treasury";
 
-import { refuse } from "./kit";
 import type { RetailWorld } from "./world";
 
 const CLAIM = "retail.claim_account";
@@ -74,11 +73,7 @@ const createTill = ({ treasury }: Pick<RetailWorld, "treasury">): Till => {
           : treasury.accountFor({ method: "card" });
       if (type?.kind === "bank")
         return treasury.accountFor({ method: "wire_transfer" });
-      return type?.kind === "cash"
-        ? cash(type.currency ?? currency)
-        : refuse("INVALID", "Bu ödeme türünün kasası yok.", {
-            field: "method",
-          });
+      return cash(type?.currency ?? currency);
     },
     tills: () => {
       const lira = cash("TRY");

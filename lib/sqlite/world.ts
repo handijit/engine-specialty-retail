@@ -213,7 +213,7 @@ type RetailWorld = EngineWorld & {
   /** The card a service is sold with (a repair, a fee), made when it is first needed. */
   readonly serviceCard: (card: ServiceCard) => VariantHead;
   /** Who works here, by name; empty for nobody. */
-  readonly staffName: (staff: string | null) => string;
+  readonly staffName: (staff: string) => string;
 };
 
 const HEAD_SQL = `SELECT v.id AS variantId, p.id AS productId, p.code AS code, p.name AS name,
@@ -551,9 +551,7 @@ const createWorld = (
       return `${date}T${time.slice(0, 5)}`;
     },
     staffName: (staff) =>
-      staff === null
-        ? ""
-        : (employee.staff.get(staff as never) as { name: string }).name,
+      (employee.staff.get(staff as never) as { name: string }).name,
   };
 };
 

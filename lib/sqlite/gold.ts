@@ -182,7 +182,7 @@ const createGold = ({ read }: Pick<RetailWorld, "read">): Gold => {
 
   const coin: Gold["coin"] = (head, day) => {
     const { carat, fineness, priceKey } = cardOf(head) as GoldCard;
-    const key = priceKey ?? "";
+    const key = priceKey as string;
     const { price, pricedOn } = need(key, "sell", day);
     const gold = need("gold.24", "sell", day);
     const net = COIN_GRAMS[key] as number;
@@ -211,7 +211,7 @@ const createGold = ({ read }: Pick<RetailWorld, "read">): Gold => {
         field: "product",
       });
     if (card.kind === "coin") {
-      const { price, pricedOn } = need(card.priceKey ?? "", "buy", day);
+      const { price, pricedOn } = need(card.priceKey as string, "buy", day);
       return {
         net: gross,
         fine: null,

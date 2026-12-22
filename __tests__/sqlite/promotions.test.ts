@@ -151,7 +151,7 @@ describe("a restriction", () => {
     ).toBe("RESTRICTED");
     expect(
       shop.call("promotions.restriction.check", { product: beer.id })
-    ).toMatchObject({ allowed: false });
+    ).toMatchObject({ reason: expect.any(String) });
   });
 
   it("asks for the customer and a note of what is under control", () => {
@@ -188,9 +188,9 @@ describe("a restriction", () => {
         ...values,
       });
     const allowed = (product: Row) =>
-      shop.call<{ allowed: boolean }>("promotions.restriction.check", {
+      shop.call<{ reason: string | null }>("promotions.restriction.check", {
         product: product.id,
-      }).allowed;
+      }).reason === null;
     const first = rule({ code: "G", scope: "group", group });
     rule({ code: "P", scope: "variant", product: book.id, days: "1" });
     expect([allowed(pen), allowed(book)]).toEqual([false, true]);
@@ -239,7 +239,7 @@ describe("a night's rule", () => {
         time_to: "06:00",
         message: "Satılmaz.",
       });
-      const { allowed } = shop.call<CartView & { allowed: boolean }>(
+      const { reason } = shop.call<{ reason: string | null }>(
         "promotions.restriction.check",
         { product: beer.id }
       );
@@ -247,7 +247,7 @@ describe("a night's rule", () => {
         id: row.id,
         version: row.version,
       });
-      return allowed;
+      return reason === null;
     };
     expect([rule("5"), rule("6")]).toEqual([false, true]);
   });

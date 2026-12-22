@@ -219,7 +219,7 @@ const registerSlips = (
         number: job.number,
         day: isGiven ? clock.today() : job.opened_on,
         customer: job.customer,
-        phone: job.phone ?? "",
+        phone: job.phone,
         piece: job.piece,
         condition: job.condition,
         wanted: job.wanted,

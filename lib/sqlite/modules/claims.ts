@@ -88,7 +88,6 @@ const claimsModule = (
 ): OperationTable => {
   const {
     clock,
-    contacts,
     data,
     documents,
     headOf,
@@ -108,12 +107,6 @@ const claimsModule = (
   const deductions = world.store("claim_deduction");
   const noticeStore = world.store<NoticeRow>("official_notice");
   const sourceNames = movementDocuments(read);
-
-  const needPerson = (id: unknown, field: string): string => {
-    if (contacts.get(id as string) === null)
-      refuse("NOT_FOUND", "Kişi bulunamadı.", { field });
-    return id as string;
-  };
 
   // --- Reçete -----------------------------------------------------------------------------
   const claimOf = (id: string): StoredRow | null =>
@@ -152,8 +145,8 @@ const claimsModule = (
       const text = (field: string): string => (value(field) ?? "") as string;
       const row = {
         claim_on: value("claim_on"),
-        patient_contact_id: needPerson(value("patient"), "patient"),
-        institution_contact_id: needPerson(value("institution"), "institution"),
+        patient_contact_id: value("patient"),
+        institution_contact_id: value("institution"),
         kind: value("kind"),
         external_ref: text("external_ref"),
         prescriber: text("prescriber"),
@@ -429,7 +422,7 @@ const claimsModule = (
           field: "ends_on",
         });
       return {
-        patient_contact_id: needPerson(value("patient"), "patient"),
+        patient_contact_id: value("patient"),
         report_no: value("report_no"),
         diagnosis: value("diagnosis") ?? "",
         substances: value("substances") ?? "",

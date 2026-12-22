@@ -25,7 +25,6 @@ type RestrictionRow = StoredRow & {
 
 /** What the restrictions say of selling a product now. */
 type RestrictionAnswer = {
-  readonly allowed: boolean;
   /** Why it may not be sold; null when it may. */
   readonly reason: string | null;
   /** What the sale must have before it is paid: `customer`, `note`. */
@@ -103,7 +102,6 @@ const createRestrictions = ({
         rows.filter(({ kind }) => kinds.includes(kind));
       const [refusal] = of("blocked", "time_window");
       return {
-        allowed: refusal === undefined,
         reason: refusal?.message ?? null,
         requiredFields: [
           ...new Set(

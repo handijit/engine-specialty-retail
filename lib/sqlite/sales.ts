@@ -4,6 +4,7 @@ import {
   SETTING,
   TREASURY_METHODS,
 } from "@handijitcom/engine-specialty-retail";
+import type { PaymentType } from "@handijitcom/engine-specialty-retail";
 import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
 import { lineAmount, mulDiv } from "@handijitcom/decimal";
 import type { AccountId, Movement } from "@handijitcom/domain-party";
@@ -101,11 +102,11 @@ const goldOf = (line: Pick<CartLine, "priceBasis">): GoldBasis | null =>
   (line.priceBasis as LineBasis | null)?.source === "gold"
     ? (line.priceBasis as unknown as GoldBasis)
     : null;
-/** The bullion inside a line, for all its pieces. */
-const bullionIn = (line: Pick<CartLine, "priceBasis" | "quantity">): number => {
-  const basis = goldOf(line);
-  return basis === null ? 0 : mulDiv(basis.bullion, line.quantity, ONE);
-};
+/** The bullion inside a line of gold, for all its pieces. */
+const bullionIn = (
+  { bullion }: GoldBasis,
+  { quantity }: Pick<CartLine, "quantity">
+): number => mulDiv(bullion, quantity, ONE);
 /** 12,5 as a user reads it. */
 const percent = (pct2: number): string =>
   `%${(pct2 / 100).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`;
@@ -320,7 +321,7 @@ const createSales = (
   const specialBase: PosServiceOptions["specialBase"] = (line) => {
     const basis = goldOf(line);
     if (basis === null || line.vatRate === 0) return null;
-    const over = line.net - bullionIn(line);
+    const over = line.net - bullionIn(basis, line);
     return {
       code: GOLD_BASE_CODE,
       base: (over < 0
@@ -348,7 +349,7 @@ const createSales = (
             basis !== null &&
             line.vatRate > 0 &&
             basis.vatBase === undefined &&
-            line.total < bullionIn(line)
+            line.total < bullionIn(basis, line)
           );
         })
         .map(({ id }) => id),
@@ -385,9 +386,9 @@ const createSales = (
     if (cart.kind === "sale") {
       const at = world.wall();
       for (const line of cart.lines) {
-        const { allowed, reason } = restrictions.check(headOfLine(line), at);
-        if (!allowed)
-          refuse("RESTRICTED", `${line.name}: ${reason ?? ""}`, {
+        const { reason } = restrictions.check(headOfLine(line), at);
+        if (reason !== null)
+          refuse("RESTRICTED", `${line.name}: ${reason}`, {
             details: { line: line.id },
           });
       }
@@ -538,7 +539,7 @@ const createSales = (
           amount: ((move.isChange ? move.direction : 1) * move.amount) as Kurus,
           date: cart.businessDay as string,
           method: TREASURY_METHODS[
-            paymentType(payment.method)?.kind ?? "cash"
+            (paymentType(payment.method) as PaymentType).kind
           ] as "cash",
           ...(move.rate === null
             ? {}
@@ -604,10 +605,12 @@ const createSales = (
       });
     },
     open: (payment) =>
-      (ledger.sourceDebts({
-        sourceType: SALE_SOURCE,
-        sourceId: payment.cartId,
-      })[0]?.movement.openAmount ?? 0) as Kurus,
+      (
+        ledger.sourceDebts({
+          sourceType: SALE_SOURCE,
+          sourceId: payment.cartId,
+        }) as unknown as [{ movement: { openAmount: Kurus } }]
+      )[0].movement.openAmount,
   };
 
   const pos = createPosService(
@@ -664,9 +667,9 @@ const createSales = (
 
   const add: Sales["add"] = (cart, picked) => {
     const { amount = null, code = null, head, lotId = null, quantity } = picked;
-    const { allowed, notices, reason } = restrictions.check(head, world.wall());
-    if (!allowed)
-      refuse("RESTRICTED", `${head.name}: ${reason ?? ""}`, {
+    const { notices, reason } = restrictions.check(head, world.wall());
+    if (reason !== null)
+      refuse("RESTRICTED", `${head.name}: ${reason}`, {
         field: "code",
         details: { notices: [...notices] },
       });

@@ -183,9 +183,11 @@ const registerOutputs = (
   const accountIn = (cart: Cart): string | null =>
     cart.customer === null
       ? null
-      : (party.accounts
-          .forContact(cart.customer.id as never)
-          .find(({ currency }) => currency === "TRY")?.id ?? null);
+      : (
+          party.accounts
+            .forContact(cart.customer.id as never)
+            .find(({ currency }) => currency === "TRY") as { id: string }
+        ).id;
   /** Gold given for a payment, with what was weighed. */
   const paidWith = (payment: Payment): string => {
     const detail = payment.detail as unknown as GoodsDetail | null;

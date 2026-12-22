@@ -72,7 +72,7 @@ const createAccounts = ({
         label:
           debt.movement.sourceType === SALE_SOURCE
             ? `Satış ${debt.movement.reference}`
-            : debt.movement.description || "Devir",
+            : debt.movement.description,
       }));
 
   return {

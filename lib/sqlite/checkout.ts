@@ -66,10 +66,10 @@ const createCheckout = (
         const type = paymentType(method);
         const currency = type?.currency;
         const rate = currency === undefined ? null : rateOf(currency);
-        if (currency !== undefined && rate === null)
+        if (type?.currency !== undefined && rate === null)
           refuse(
             "INVALID",
-            `${type?.label ?? ""}: önce günün fiyatını Fiyatlar'a yazın.`,
+            `${type.label}: önce günün fiyatını Fiyatlar'a yazın.`,
             { field: "payments", details: { reason: "rateMissing" } }
           );
         if (method === "institution")
@@ -92,6 +92,7 @@ const createCheckout = (
         };
       }),
     printed,
+    // A sale no till took money for (an institution pays it all) has no till day of its own.
     isOfToday: ({ businessDay, sessionRef }) =>
       sessionRef === null
         ? businessDay === clock.today()

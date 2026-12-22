@@ -91,7 +91,7 @@ const posModule = (
           ? null
           : {
               ...basis,
-              bullionTotal: bullionIn(line),
+              bullionTotal: bullionIn(basis, line),
               fineTotal: mulDiv(basis.fine, line.quantity, ONE),
             },
     };
@@ -104,10 +104,11 @@ const posModule = (
   });
   const accountOf = (cart: Pick<Cart, "customer">) => {
     if (cart.customer === null) return null;
-    const account = world.party.accounts
+    // Everybody has a lira account from the day their card was opened.
+    const { id } = world.party.accounts
       .forContact(cart.customer.id as never)
-      .find(({ currency }) => currency === "TRY");
-    return account === undefined ? null : accounts.state(account.id);
+      .find(({ currency }) => currency === "TRY") as { id: string };
+    return accounts.state(id);
   };
   const needCart = (id: string): Cart =>
     pos.carts.get(id) ?? refuse("NOT_FOUND", "Satış bulunamadı.");
@@ -685,16 +686,20 @@ const posModule = (
             requestId
           );
           if (replayed !== undefined) return { id: replayed.id };
-          const person = contact === null ? null : world.contacts.get(contact);
+          const person =
+            contact === null
+              ? null
+              : (world.contacts.get(contact) ??
+                refuse("NOT_FOUND", "Kişi bulunamadı.", { field: "contact" }));
           const cart = pos.carts.open({
             kind: "purchase",
             staff: staffOf(staff),
             note,
-            ...(contact === null
+            ...(person === null
               ? { customerName: identity?.fullName ?? null }
               : {
-                  customer: { type: CONTACT, id: contact },
-                  customerName: (person?.name ?? null) as string | null,
+                  customer: { type: CONTACT, id: person.id },
+                  customerName: person.name as string,
                 }),
           });
           let last = cart;

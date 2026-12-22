@@ -64,24 +64,13 @@ const installNotices = (world: RetailWorld): void => {
     { sourceId, sourceType }: Pick<Moved, "sourceId" | "sourceType">,
     boxes: readonly Box[]
   ): void => {
-    const [open] = notices.list({
-      where: "kind = ? AND source_type = ? AND source_id = ?",
-      params: [kind, sourceType, sourceId],
+    notices.insert({
+      system: "its",
+      kind,
+      source_type: sourceType,
+      source_id: sourceId,
+      serials_json: boxes,
     });
-    if (open === undefined)
-      notices.insert({
-        system: "its",
-        kind,
-        source_type: sourceType,
-        source_id: sourceId,
-        serials_json: boxes,
-      });
-    else
-      notices.update(open.id, open.version, {
-        serials_json: [...boxesOf(open), ...boxes],
-        status: "pending",
-        done_at: null,
-      });
   };
   /** Drops the boxes from notices nobody has sent yet; those already reported are left over. */
   const drop = (of: NoticeKind, boxes: readonly Box[]): readonly Box[] =>
