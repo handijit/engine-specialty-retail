@@ -19,6 +19,7 @@ import {
   operation,
   operationTable,
   readPage,
+  searchClause,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
@@ -121,14 +122,10 @@ const purchaseModule = (
         from: FROM,
         where: allOf([
           { sql: "r.deleted_at IS NULL", params: [] },
-          ...(search === ""
-            ? []
-            : [
-                {
-                  sql: `(instr(c.search, ?) > 0 OR instr(LOWER(COALESCE(d.external_ref, d.number, '')), ?) > 0)`,
-                  params: [search, search.toLowerCase()],
-                },
-              ]),
+          searchClause(
+            "(c.search || ' ' || LOWER(COALESCE(d.external_ref, d.number, '')))",
+            search
+          ),
           inClause("r.status", filters.status),
         ]),
         orderBy: `d.date ${sort.direction === "asc" ? "ASC" : "DESC"}, r.id DESC`,
@@ -308,7 +305,10 @@ const purchaseModule = (
             ON v.product_id = u.product_id WHERE u.id = ? AND v.id = ?`,
           unit,
           variant
-        )?.factor ?? ONE);
+        )?.factor ??
+        refuse("INVALID", "Bu birim ürünün kartında yok.", {
+          field: "productUnit",
+        }));
 
   const refuseTwice = (account: string, number: string): void => {
     if (number === "") return;
@@ -357,13 +357,7 @@ const purchaseModule = (
     try {
       invoice = readReceivedInvoice(xml);
     } catch (error) {
-      return refuse(
-        "INVALID",
-        error instanceof Error && error.message !== ""
-          ? error.message
-          : "Dosya okunamadı.",
-        { field: "file" }
-      );
+      return refuse("INVALID", (error as Error).message, { field: "file" });
     }
     if (invoice.currency !== "TRY")
       refuse(
@@ -559,13 +553,14 @@ const purchaseModule = (
       name: head.name,
       unit: head.unit,
       quantity,
-      total:
+      total: (
         read.one<{ total: number }>(
           `SELECT SUM(qty) AS total FROM retail_receiving_scan
             WHERE receiving_id = ? AND variant_id = ?`,
           receiving,
           head.variantId
-        )?.total ?? 0,
+        ) as { total: number }
+      ).total,
     };
   };
 
@@ -634,7 +629,7 @@ const purchaseModule = (
     const costOf = (variant: string): Price4 => {
       const paid = costs.get(variant);
       if (paid === undefined) return 0 as Price4;
-      const pieces = Math.max(paid.expected, received.get(variant) ?? 0);
+      const pieces = Math.max(paid.expected, received.get(variant) as number);
       return mulDiv(paid.amount * KURUS, ONE, pieces) as Price4;
     };
     const before = new Map(
@@ -656,12 +651,12 @@ const purchaseModule = (
         ...(serial === "" ? {} : { serials: [serial] }),
       })),
     });
-    for (const variant of costs.keys()) {
+    for (const variant of received.keys()) {
       const head = world.headOf(variant);
       const cost = withVat(costOf(variant), head.vatRate);
-      if (cost > 0 && received.has(variant) && cost !== head.purchasePrice)
+      if (cost > 0 && cost !== head.purchasePrice)
         product.variants.setPurchasePrice(variant as VariantId, cost);
-      if (options.shelfLabels && (before.get(variant) ?? 0) <= 0)
+      if (options.shelfLabels && (before.get(variant) as number) <= 0)
         labels.enqueue({
           variantId: variant,
           kind: "shelf",

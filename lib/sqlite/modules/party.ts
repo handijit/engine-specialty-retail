@@ -31,7 +31,7 @@ const partyModule = ({
             "contact",
             row.id,
             row.name as string,
-            KIND_NAMES[row.kind as string] ?? null
+            KIND_NAMES[row.kind as string] as string
           )
         ),
   });

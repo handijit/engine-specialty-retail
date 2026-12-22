@@ -1,4 +1,4 @@
-import type { Price4, Qty4 } from "@handijitcom/decimal";
+import type { Qty4 } from "@handijitcom/decimal";
 import type {
   LotId,
   MovementInput,
@@ -25,7 +25,6 @@ type Leaving = {
   readonly kind: MovementKind;
   readonly reasonId?: string | null;
   readonly note?: string;
-  readonly unitCost?: Price4;
   readonly lineId?: string | null;
 };
 
@@ -93,7 +92,6 @@ const createGoods = ({
             quantity,
             reasonId = null,
             serialId = null,
-            unitCost,
             warehouse,
           }): MovementInput[] => {
             const base = {
@@ -104,7 +102,6 @@ const createGoods = ({
               note,
               reasonId: reasonId as ReasonId | null,
               sourceLineId: lineId,
-              ...(unitCost === undefined ? {} : { unitCost }),
             };
             if (head.tracking === "serial") {
               if (serialId === null)

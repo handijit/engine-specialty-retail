@@ -2,7 +2,7 @@ import {
   MARGIN_TARGET,
   PRICE_RULE,
 } from "@handijitcom/engine-specialty-retail";
-import type { ProductId } from "@handijitcom/domain-product";
+import type { ProductDetail, ProductId } from "@handijitcom/domain-product";
 import { changedPrice } from "@handijitcom/domain-pricing";
 import type { PriceChange } from "@handijitcom/domain-pricing";
 import { mulDiv } from "@handijitcom/decimal";
@@ -187,7 +187,7 @@ const pricingModule = (
           ? ruleStore.insert(row).id
           : ruleStore.update(id, version as number, row).id;
       if (Object.hasOwn(values, "scopes"))
-        writeScopes(saved, (value("scopes") ?? []) as never);
+        writeScopes(saved, value("scopes") as never);
       return saved;
     },
     remove: ({ id, version }) => {
@@ -302,15 +302,15 @@ const pricingModule = (
       .map((row) => world.headOf(row.id));
   };
   const setPrice = (head: VariantHead, price: number): void => {
-    const card = product.products.get(head.productId as ProductId);
-    if (card === null) return;
+    const card = product.products.get(
+      head.productId as ProductId
+    ) as ProductDetail;
     product.products.save({
       ...card,
-      variants: card.variants.map((variant) =>
-        variant.id === head.variantId
-          ? { ...variant, salePrice: price as Price4 }
-          : variant
-      ),
+      variants: card.variants.map((variant) => ({
+        ...variant,
+        salePrice: price as Price4,
+      })),
     });
   };
   const priceRow = (
@@ -454,7 +454,7 @@ const pricingModule = (
             });
           putRow("daily", key, today, {
             buy_price: last?.buy_price ?? null,
-            sell_price: sell ?? last?.sell_price ?? null,
+            sell_price: sell ?? (last as DailyRow).sell_price,
             pinned: pinned ? 1 : 0,
             source: "elle",
             reason,

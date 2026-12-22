@@ -23,6 +23,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { GoodsMoves } from "../goods";
+import type { Labels } from "../labels";
 import { IN, refuse } from "../kit";
 import { hit, lotQuantity } from "../world";
 import type { RetailWorld, StoredRow } from "../world";
@@ -59,7 +60,7 @@ const moveInput = z.object({
 /** `stock`: the warehouses, the pieces, the batches, what is kept or owed, and the movements. */
 const stockModule = (
   world: RetailWorld,
-  { goods }: { readonly goods: GoodsMoves }
+  { goods, labels }: { readonly goods: GoodsMoves; readonly labels: Labels }
 ): OperationTable => {
   const { clock, data, item, operations, read, record, registry, stock } =
     world;
@@ -237,13 +238,9 @@ const stockModule = (
     remove: ({ id, version }, previous) => {
       if (previous.status !== "in_stock")
         refuse("WRONG_STATUS", "Stokta olmayan parça silinemez.");
-      if (stock.movementsOf({ type: UNIT_SOURCE, id }).length === 0)
-        refuse(
-          "WRONG_STATUS",
-          "Mal kabulle giren parça tek başına silinemez; mal kabulü iptal edin."
-        );
       stock.reverse({ type: UNIT_SOURCE, id });
       unitStore.remove(id, version);
+      labels.forget("unit_id", id);
     },
   };
   const moveShelf = (unit: string, shelf: string): void => {

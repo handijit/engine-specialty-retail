@@ -50,6 +50,10 @@ const PRODUCT_JOIN = `JOIN product_product p ON p.id = v.product_id JOIN product
 const worth = (amount: string, price: string): string =>
   `CAST(ROUND(CAST(${amount} AS REAL) * ${price} / 1000000) AS INTEGER)`;
 
+/** A document that stands: its cancellation is an event of its own, the row stays final. */
+const STANDING_SQL = `d.status = 'final' AND d.deleted_at IS NULL AND NOT EXISTS (
+  SELECT 1 FROM commercialdocument_event e WHERE e.document_id = d.id AND e.kind IN ('cancelled', 'rejected'))`;
+
 const BY_GROUP = {
   key: "group",
   label: "Gruba göre",
@@ -181,8 +185,8 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
             SUM(CASE WHEN d.type = 'purchase_invoice' THEN d.payable_amount ELSE -d.payable_amount END) AS net
           FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
           JOIN party_contact c ON c.id = a.contact_id
-          WHERE d.type IN ('purchase_invoice', 'purchase_return') AND d.status IN ('final', 'closed')
-            AND d.deleted_at IS NULL AND d.date BETWEEN ? AND ? GROUP BY c.id`,
+          WHERE d.type IN ('purchase_invoice', 'purchase_return') AND ${STANDING_SQL}
+            AND d.date BETWEEN ? AND ? GROUP BY c.id`,
         params: [from, to],
       };
     },
@@ -218,7 +222,7 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
           JOIN commercialdocument_document d ON d.id = m.source_id JOIN party_account a ON a.id = d.account_id
           JOIN party_contact c ON c.id = a.contact_id
           WHERE m.source_type = 'commercialdocument.document' AND d.type = 'purchase_invoice'
-            AND d.status IN ('final', 'closed') AND m.direction = 1 AND m.reverses_id IS NULL
+            AND ${STANDING_SQL} AND m.direction = 1 AND m.reverses_id IS NULL
             AND m.date BETWEEN ? AND ? GROUP BY m.variant_id, c.id`,
         params: [from, to],
       };

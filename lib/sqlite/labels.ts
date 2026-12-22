@@ -53,6 +53,11 @@ type Labels = {
   readonly enqueue: (asked: Asked) => void;
   /** A changed price asks for a new shelf label; one that came back to the old asks for none. */
   readonly priceChanged: (change: PriceChanged) => void;
+  /** Takes the waiting labels of something that is gone out of the queue. */
+  readonly forget: (
+    column: "variant_id" | "unit_id" | "lot_id",
+    id: string
+  ) => void;
   /** The labels of the rows, a sheet per kind, each on the size the settings give it. */
   readonly draw: (rows: readonly LabelRow[]) => readonly LabelSheet[];
   readonly markPrinted: (rows: readonly LabelRow[]) => void;
@@ -156,6 +161,14 @@ const createLabels = (
     });
   };
 
+  const forget: Labels["forget"] = (column, id) => {
+    for (const row of queue.list({
+      where: `printed_at IS NULL AND ${column} = ?`,
+      params: [id],
+    }))
+      queue.remove(row.id, row.version);
+  };
+
   const priceText = (price: number | null): string =>
     price === null ? "" : money(price);
 
@@ -180,36 +193,32 @@ const createLabels = (
     };
   };
   const discountData = (row: LabelRow, head: VariantHead): LabelData => {
-    const cut = read.one<{
-      code: string;
-      price: number | null;
-      expires: string | null;
-    }>(
+    const cut = read.one(
       `SELECT d.code AS code, d.sell_price AS price, l.expires_on AS expires
         FROM retail_daily_price d LEFT JOIN stock_lot l ON l.id = d.lot_id
         WHERE d.kind = 'intraday' AND d.price_key = ? AND d.lot_id IS ? AND d.deleted_at IS NULL
         ORDER BY d.priced_on DESC LIMIT 1`,
       head.variantId,
       row.lot_id
-    );
+    ) as { code: string; price: number | null; expires: string };
     return {
       name: head.name,
-      price: priceText(cut?.price ?? row.new_price),
-      before: row.old_price === null ? "" : `Önceki: ${money(row.old_price)}`,
-      expires: cut?.expires ? `Son tarih: ${dayOf(cut.expires)}` : "",
+      price: priceText(cut.price ?? row.new_price),
+      before: `Önceki: ${priceText(row.old_price)}`,
+      expires: `Son tarih: ${dayOf(cut.expires)}`,
       since: dayOf(row.changed_on),
-      barcode: cut?.code ?? head.code,
+      barcode: cut.code,
     };
   };
   const unitData = (row: LabelRow, head: VariantHead): LabelData => {
-    const piece = read.one<{ code: string; gross: number | null }>(
+    const piece = read.one(
       `SELECT code, json_extract(custom_json, '$.gross') AS gross FROM retail_unit WHERE id = ?`,
       row.unit_id
-    );
+    ) as { code: string; gross: number };
     return {
       name: head.name,
-      code: piece?.code ?? head.code,
-      weight: piece?.gross == null ? "" : said(piece.gross, "g"),
+      code: piece.code,
+      weight: said(piece.gross, "g"),
     };
   };
   const DATA = { shelf: shelfData, discount: discountData, unit: unitData };
@@ -245,7 +254,7 @@ const createLabels = (
     for (const { id, version } of rows)
       queue.update(id, version, { printed_at: at });
   };
-  return { draw, enqueue, markPrinted, priceChanged, queue };
+  return { draw, enqueue, forget, markPrinted, priceChanged, queue };
 };
 
 export type { LabelRow, Labels, LabelSheet };

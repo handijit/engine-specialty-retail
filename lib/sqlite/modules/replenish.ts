@@ -232,6 +232,8 @@ const replenishModule = (
     },
     header: { date: "date", note: "note", delivery_date: "deliveryDate" },
   }) as unknown as RecordService;
+  const partyName = (document: CommercialDocument): string =>
+    (document.party as { name: string }).name;
   const orderOf = (id: string): CommercialDocument => {
     const document = documents.get(id);
     return document?.type === "purchase_order"
@@ -254,8 +256,7 @@ const replenishModule = (
       name: line.description,
       unit: world.headOf((line.item as { id: string }).id).unit,
       quantity: line.quantity,
-      waiting:
-        left.get(line.id) ?? (document.status === "draft" ? line.quantity : 0),
+      waiting: left.get(line.id) ?? line.quantity,
       unitPrice: line.unitPrice,
       amount: line.baseAmount,
     }));
@@ -294,7 +295,7 @@ const replenishModule = (
         live: (id) => {
           const { number, status } = orderOf(id);
           return status === "cancelled"
-            ? { document: { subtitle: `${number ?? "TASLAK"} · İPTAL` } }
+            ? { document: { subtitle: `${number as string} · İPTAL` } }
             : {};
         },
         read: (id) => {
@@ -302,7 +303,7 @@ const replenishModule = (
           return {
             no: document.number ?? "TASLAK",
             facts: {
-              supplier: document.party?.name ?? "",
+              supplier: partyName(document),
               date: document.date,
               delivery: document.deliveryDate,
               subtotal: document.totals.subtotal,
@@ -311,7 +312,7 @@ const replenishModule = (
               note: document.note,
             },
             lines: orderLines(id).map((line) => ({
-              code: line.code ?? "",
+              code: line.code,
               name: line.name,
               quantity: said(line.quantity, line.unit),
               unitPrice: line.unitPrice,
@@ -344,7 +345,7 @@ const replenishModule = (
         const variant = (line.item as { id: string }).id;
         waiting.set(
           variant,
-          (waiting.get(variant) ?? 0) + (left.get(line.id) ?? 0)
+          (waiting.get(variant) ?? 0) + (left.get(line.id) as number)
         );
       }
     }
@@ -439,6 +440,8 @@ const replenishModule = (
                 JOIN commercialdocument_document d ON d.id = l.document_id
                 JOIN party_account a ON a.id = d.account_id
                 WHERE d.type = 'purchase_invoice' AND d.status = 'final' AND d.deleted_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM commercialdocument_event e
+                    WHERE e.document_id = d.id AND e.kind IN ('cancelled', 'rejected'))
                   AND l.deleted_at IS NULL AND l.item_id IN (${marks(variants)}) GROUP BY l.item_id`,
               ...variants
             )
@@ -499,7 +502,8 @@ const replenishModule = (
         noted: row.noted ?? 0,
         quantity: row.quantity,
         supplier,
-        supplierName: supplier === null ? null : (names.get(supplier) ?? null),
+        supplierName:
+          supplier === null ? null : (names.get(supplier) as string),
         dueDays: offer?.dueDays ?? null,
         unitPrice: offer?.price ?? purchases.costOf(world.headOf(row.variant)),
       };
@@ -668,7 +672,7 @@ const replenishModule = (
         input: z.object({ id: IN.id }),
         run: ({ id }) => {
           const document = orderOf(id);
-          const name = document.party?.name ?? "";
+          const name = partyName(document);
           return {
             fileName: `siparis-${document.number ?? document.date}.csv`,
             text: csvOf([

@@ -50,6 +50,7 @@ import type {
   SettingStore,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { moveContact } from "./contact-merge";
 import { createReader, refuse } from "./kit";
 import type { Reader } from "./kit";
 import { RETAIL_TABLE, SETTING_TABLE } from "./schema";
@@ -166,6 +167,23 @@ const HEAD_SQL = `SELECT v.id AS variantId, p.id AS productId, p.code AS code, p
   JOIN product_unit u ON u.id = p.base_unit_id
   WHERE p.deleted_at IS NULL AND v.deleted_at IS NULL`;
 
+/** The papers a person may stand on. */
+const CONTACT_PAPERS = [
+  {
+    name: "sipariş ya da fatura",
+    sql: `SELECT 1 FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
+      WHERE a.contact_id = ? AND d.deleted_at IS NULL`,
+  },
+  {
+    name: "iade listesi",
+    sql: "SELECT 1 FROM retail_return_list WHERE supplier_contact_id = ? AND deleted_at IS NULL",
+  },
+  {
+    name: "emanet ve borç",
+    sql: "SELECT 1 FROM retail_item_debt WHERE contact_id = ? AND deleted_at IS NULL",
+  },
+] as const;
+
 const SHOP_CODE = "MAĞAZA";
 
 /**
@@ -193,14 +211,16 @@ const createWorld = (
     services: new Map(),
   };
 
-  // Loan of the two services to each other's hooks: a merged account's documents move with it.
-  const late: { documents?: CommercialDocumentService } = {};
+  // The services made below follow a merge through here: what names a card or its account moves.
+  const movers: ((type: string, from: string, to: string) => void)[] = [];
+  const moved = (type: string) => (from: string, to: string) => {
+    for (const move of movers) move(type, from, to);
+  };
   const party = createPartyStore(data, {
-    onAccountMerge: (from, to) => {
-      late.documents?.movePartyAccount(from, to);
-    },
+    onAccountMerge: moved("party.account"),
+    onContactMerge: moved("party.contact"),
   });
-  const contacts = contactRecordService(party, {
+  const cards = contactRecordService(party, {
     context: data,
     today: clock.today,
     keyedBy: "contact",
@@ -209,6 +229,21 @@ const createWorld = (
       supplier: { kind: "supplier" },
     },
   });
+  // A paper and a held product keep the person they name.
+  const contacts: typeof cards = {
+    ...cards,
+    remove: (row, previous) => {
+      const used = CONTACT_PAPERS.find(
+        ({ sql }) => read.one(`${sql} LIMIT 1`, row.id) !== undefined
+      );
+      if (used !== undefined)
+        refuse(
+          "WRONG_STATUS",
+          `Bu kişi silinemez: ${used.name} içinde geçiyor.`
+        );
+      cards.remove(row, previous);
+    },
+  };
   const stock = createStockService(data, { negativeStock: () => "allow" });
   const product = createProductService(data, {
     flags: PRODUCT_FLAGS.map(({ value }) => value),
@@ -220,25 +255,36 @@ const createWorld = (
   const documents = createCommercialDocumentService(data, {
     ledger: party.ledger,
     partyOf: (account) => {
-      const row = read.one<{ contact: string }>(
+      const { contact } = read.one(
         "SELECT contact_id AS contact FROM party_account WHERE id = ?",
         account
-      );
-      const card = row === undefined ? null : contacts.get(row.contact);
-      return card === null
-        ? null
-        : {
-            name: card.name as string,
-            taxNumber: (card.tax_number as string | null) ?? null,
-            taxOffice: (card.tax_office as string | null) ?? null,
-            address: (card.address as string | null) ?? null,
-            phone: (card.phone as string | null) ?? null,
-          };
+      ) as { contact: string };
+      // A card on a paper is never removed, so it is there.
+      const card = contacts.get(contact) as Readonly<Record<string, unknown>>;
+      return {
+        name: card.name as string,
+        taxNumber: (card.tax_number as string | null) ?? null,
+        taxOffice: (card.tax_office as string | null) ?? null,
+        address: (card.address as string | null) ?? null,
+        phone: (card.phone as string | null) ?? null,
+      };
     },
     // Selling it already made the debt: a sale's invoice posts none.
     unpostedTypes: [...SALES_INVOICE_TYPES, "proforma"],
   });
-  late.documents = documents;
+  movers.push(
+    (type, from, to) => {
+      if (type === "party.account")
+        documents.movePartyAccount(from as never, to as never);
+    },
+    (type, from, to) => {
+      stock.moveSubject(type, from, to);
+      product.moveSubject(type, from, to);
+    },
+    (type, from, to) => {
+      if (type === "party.contact") moveContact(data, from, to);
+    }
+  );
 
   const shop = (): WarehouseId => {
     const found = read.one<{ id: WarehouseId }>(
@@ -258,11 +304,13 @@ const createWorld = (
   const item = stockItem(data, product, stock, {
     warehouse: shop,
     supplierName: (account) =>
-      read.one<{ name: string }>(
-        `SELECT c.name AS name FROM party_account a JOIN party_contact c ON c.id = a.contact_id
-          WHERE a.id = ? AND a.deleted_at IS NULL`,
-        account
-      )?.name ?? null,
+      (
+        read.one(
+          `SELECT c.name AS name FROM party_account a JOIN party_contact c ON c.id = a.contact_id
+          WHERE a.id = ?`,
+          account
+        ) as { name: string }
+      ).name,
   });
 
   const missing = (): never => refuse("NOT_FOUND", "Ürün bulunamadı.");
@@ -338,12 +386,12 @@ const hit = (
   kind: string,
   id: string,
   title: string,
-  subtitle: string | null
+  subtitle: string
 ): SearchHit => ({
   kind,
   id,
   title,
-  ...(subtitle === null || subtitle === "" ? {} : { subtitle }),
+  subtitle,
 });
 
 export type {

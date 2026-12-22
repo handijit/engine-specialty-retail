@@ -12,6 +12,7 @@ import {
   operation,
   operationTable,
   readPage,
+  searchClause,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
@@ -110,9 +111,7 @@ const countModule = (
         from: FROM,
         where: allOf([
           { sql: "c.deleted_at IS NULL", params: [] },
-          ...(search === ""
-            ? []
-            : [{ sql: "instr(c.no, ?) > 0", params: [search.toUpperCase()] }]),
+          searchClause("LOWER(c.no)", search),
           inClause("c.status", filters.status),
         ]),
         orderBy: `c.created_at ${sort.direction === "asc" ? "ASC" : "DESC"}`,
@@ -190,11 +189,13 @@ const countModule = (
     return { row, reading };
   };
   const totalOf = (session: string, variant: string): number =>
-    read.one<{ total: number | null }>(
-      "SELECT SUM(qty) AS total FROM retail_count_entry WHERE session_id = ? AND variant_id = ?",
-      session,
-      variant
-    )?.total ?? 0;
+    (
+      read.one<{ total: number }>(
+        "SELECT SUM(qty) AS total FROM retail_count_entry WHERE session_id = ? AND variant_id = ?",
+        session,
+        variant
+      ) as { total: number }
+    ).total;
   const said = (session: string, { reading, row }: Taken) => ({
     entry: row.id,
     product: reading.head.productId,

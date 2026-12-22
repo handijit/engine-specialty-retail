@@ -78,7 +78,7 @@ const createRetailDataHost = ({
         ...partyModule(world),
         ...catalogModule(world, { prices, scan }),
         ...pricingModule(world, { prices }),
-        ...stockModule(world, { goods }),
+        ...stockModule(world, { goods, labels }),
         ...countModule(world, { goods, prices, scan }),
         ...labelsModule(world, { labels }),
         ...purchaseModule(world, { labels, purchases, scan }),

@@ -49,6 +49,29 @@ const trackingOf = (card: ProductDetail): string =>
     ? "box"
     : card.tracking;
 
+/** The papers a product may stand on. */
+const PAPERS = [
+  {
+    name: "sipariş ya da fatura",
+    sql: "SELECT 1 FROM commercialdocument_line WHERE item_id = ? AND deleted_at IS NULL",
+  },
+  {
+    name: "mal kabul",
+    sql: "SELECT 1 FROM retail_receiving_scan WHERE variant_id = ? AND deleted_at IS NULL",
+  },
+  {
+    name: "sayım",
+    sql: "SELECT 1 FROM retail_count_entry WHERE variant_id = ? AND deleted_at IS NULL",
+  },
+  {
+    name: "iade listesi",
+    sql: "SELECT 1 FROM retail_return_list_line WHERE variant_id = ? AND deleted_at IS NULL",
+  },
+] as const;
+
+/** What is only noted about a product and goes with it. */
+const NOTES = ["quick_key", "supplier_term", "shortage_note"] as const;
+
 type QuickKeyRow = StoredRow & {
   readonly page: number;
   readonly position: number;
@@ -72,6 +95,8 @@ const catalogModule = (
     shop,
     stock,
   } = world;
+
+  const keyStore = world.store<QuickKeyRow>("quick_key");
 
   // --- Ürün -------------------------------------------------------------------------------
   const customOf = (card: ProductDetail | null): Record<string, unknown> =>
@@ -236,6 +261,28 @@ const catalogModule = (
     },
   }) as unknown as RecordService;
 
+  // A paper keeps the name of what it lists: such a product is closed to sale, not removed.
+  registry.productListeners.push((event) => {
+    if (event.type !== "product.product.removing") return;
+    for (const id of event.variantIds) {
+      const used = PAPERS.find(
+        ({ sql }) => read.one(`${sql} LIMIT 1`, id) !== undefined
+      );
+      if (used !== undefined)
+        event.refuse(
+          `Ürün silinemez: ${used.name} içinde geçiyor. Satışa kapatın.`
+        );
+      for (const name of NOTES) {
+        const notes = world.store(name);
+        for (const note of notes.list({
+          where: "variant_id = ?",
+          params: [id],
+        }))
+          notes.remove(note.id, note.version);
+      }
+    }
+  });
+
   // --- Grup -------------------------------------------------------------------------------
   const groupRow = (group: ReturnType<typeof product.groups.list>[number]) => ({
     id: group.id as string,
@@ -323,7 +370,6 @@ const catalogModule = (
   };
 
   // --- Hızlı tuş --------------------------------------------------------------------------
-  const keyStore = world.store<QuickKeyRow>("quick_key");
   const KEY_FROM = `retail_quick_key k JOIN product_variant v ON v.id = k.variant_id
     JOIN product_product p ON p.id = v.product_id`;
   const KEY_SELECT = `k.id, k.version, k.created_at, k.updated_at, k.deleted_at, k.page, k.position,
@@ -386,10 +432,12 @@ const catalogModule = (
         unit:
           unit === undefined
             ? null
-            : (read.one<{ name: string }>(
-                "SELECT name FROM product_unit WHERE id = ?",
-                unit.unitId
-              )?.name ?? null),
+            : (
+                read.one(
+                  "SELECT name FROM product_unit WHERE id = ?",
+                  unit.unitId
+                ) as { name: string }
+              ).name,
         factor: unit?.factor ?? 10_000,
       };
     });
@@ -399,7 +447,7 @@ const catalogModule = (
     card: ProductDetail,
     unitId: ReturnType<typeof systemUnitId>,
     factor: Qty4
-  ): ProductInput["units"] => {
+  ): NonNullable<ProductInput["units"]> => {
     const kept = card.units.find((unit) => unit.unitId === unitId);
     if (kept !== undefined && kept.factor !== factor)
       refuse(
@@ -493,7 +541,7 @@ const catalogModule = (
             units:
               unitId === null
                 ? card.units
-                : (withCarton(card, unitId, factor as Qty4) ?? []),
+                : withCarton(card, unitId, factor as Qty4),
             barcodes: [
               ...card.barcodes,
               {

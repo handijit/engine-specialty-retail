@@ -265,12 +265,10 @@ const createCounts = (world: RetailWorld): Counts => {
       heads.set(variant, kept);
       return kept;
     };
-    const lots = new Map<string, string | null>();
-    const lotNoOf = (lot: string | null): string | null => {
-      if (lot === null) return null;
-      if (!lots.has(lot)) lots.set(lot, stock.lots.get(lot)?.lotNo ?? null);
-      return lots.get(lot) as string | null;
-    };
+    const lotNoOf = (lot: string | null): string | null =>
+      lot === null
+        ? null
+        : (stock.lots.get(lot) as { readonly lotNo: string }).lotNo;
     const line = (
       place: Place,
       expected: number,
@@ -295,7 +293,8 @@ const createCounts = (world: RetailWorld): Counts => {
         serialNo:
           place.serial === null
             ? null
-            : (stock.serials.get(place.serial)?.serialNo ?? null),
+            : (stock.serials.get(place.serial) as { serialNo: string })
+                .serialNo,
         expected,
         counted,
         difference,

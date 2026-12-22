@@ -45,13 +45,14 @@ const labelsModule = (
   registry.productListeners.push((event) => {
     if (event.type === "product.product.saving" && event.before !== null) {
       const [variant] = (event.before as ProductDetail).variants;
-      if (variant !== undefined)
-        labels.priceChanged({
-          variantId: variant.id,
-          before: priceOf(event.before),
-          after: priceOf(event.input as never),
-        });
+      labels.priceChanged({
+        variantId: (variant as { id: string }).id,
+        before: priceOf(event.before),
+        after: priceOf(event.input as never),
+      });
     }
+    if (event.type === "product.product.removed")
+      for (const id of event.variantIds) labels.forget("variant_id", id);
     if (event.type === "product.variant.saved" && event.isNew) {
       const { salePrice } = world.headOf(event.variantId);
       if (salePrice !== null)

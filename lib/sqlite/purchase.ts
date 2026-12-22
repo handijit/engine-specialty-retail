@@ -8,7 +8,6 @@ import type {
 import type { WarehouseId } from "@handijitcom/domain-stock";
 
 import type { GoodsMoves } from "./goods";
-import { refuse } from "./kit";
 import type { RetailWorld, StoredRow, VariantHead } from "./world";
 
 const ONE = 10_000;
@@ -116,7 +115,7 @@ const createPurchases = (
   }: AskedLine): LineInput => ({
     item: head === null ? null : { type: VARIANT, id: head.variantId },
     itemCode: head?.code ?? origin?.sellerCode ?? null,
-    description: head?.name ?? origin?.name ?? "",
+    description: (head ?? (origin as LineOrigin)).name,
     quantity: quantity as Qty4,
     unitPrice: unitPrice as Price4,
     discountRates: discountRate === 0 ? [] : [discountRate as Pct2],
@@ -149,8 +148,6 @@ const createPurchases = (
     supplier,
     warehouse = world.shop(),
   }: SendBack): CommercialDocument => {
-    if (lines.length === 0)
-      refuse("INVALID", "İade edilecek ürün ekleyin.", { field: "lines" });
     const draft = documents.createDraft({
       type: "purchase_return",
       date,
@@ -183,10 +180,9 @@ const createPurchases = (
   /** The contact a tax number or a name belongs to. */
   const supplierOf = (taxNumber: string | null, name: string): string | null =>
     world.read.one<{ id: string }>(
-      `SELECT id FROM party_contact WHERE deleted_at IS NULL AND tax_number = ? AND ? <> ''
+      `SELECT id FROM party_contact WHERE deleted_at IS NULL AND tax_number = ? AND tax_number <> ''
         ORDER BY created_at LIMIT 1`,
-      taxNumber ?? "",
-      taxNumber ?? ""
+      taxNumber
     )?.id ??
     world.read
       .all<StoredRow & { readonly name: string }>(

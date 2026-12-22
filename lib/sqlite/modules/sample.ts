@@ -9,7 +9,7 @@ import type { RetailWorld } from "../world";
 
 /** `sample`: the sector's sample through the engine's own operations, removed row by row. */
 const sampleModule = (
-  { clock, data, operations, ops, undo }: RetailWorld,
+  { clock, data, operations, ops, stock, undo }: RetailWorld,
   script: SampleScript
 ): OperationTable =>
   sampleOps(operations, {
@@ -19,6 +19,10 @@ const sampleModule = (
     registry: moduleTables(RETAIL_MIGRATION_CHAIN),
     clock,
     undo,
+    // The balances are keyed by several columns, which no mark covers: the ledger gives them.
+    afterClear: ({ rowIds }) => {
+      stock.rebuild(rowIds("product_variant"));
+    },
   });
 
 export { sampleModule };

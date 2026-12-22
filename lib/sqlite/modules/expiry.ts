@@ -16,6 +16,7 @@ import {
   operation,
   operationTable,
   readPage,
+  searchClause,
   textOf,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
@@ -172,14 +173,7 @@ const expiryModule = (
         from: FROM,
         where: allOf([
           { sql: "r.deleted_at IS NULL", params: [] },
-          ...(search === ""
-            ? []
-            : [
-                {
-                  sql: "(instr(r.no, ?) > 0 OR instr(c.search, ?) > 0)",
-                  params: [search.toUpperCase(), search],
-                },
-              ]),
+          searchClause("(c.search || ' ' || LOWER(r.no))", search),
           inClause("r.kind", filters.kind),
           inClause("r.status", filters.status),
         ]),
@@ -238,7 +232,11 @@ const expiryModule = (
         serialNo:
           line.serial_id === null
             ? null
-            : (stock.serials.get(line.serial_id as SerialId)?.serialNo ?? null),
+            : (
+                stock.serials.get(line.serial_id as SerialId) as {
+                  serialNo: string;
+                }
+              ).serialNo,
         reason: line.reason,
         unitPrice: cost,
         amount: lineAmount(line.qty as Qty4, cost) as number,
@@ -308,13 +306,16 @@ const expiryModule = (
     return service.get(id);
   };
 
-  const scrapReason = (chosen: string | undefined): string | null =>
+  /** The reason "Son kullanma tarihi geçti" ships with domain-stock; nobody removes it. */
+  const scrapReason = (chosen: string | undefined): string =>
     chosen ??
-    stock.reasons
-      .list("scrap")
-      .find(({ name }) => uniqueKey(name) === uniqueKey(SCRAP_REASON))?.id ??
-    stock.reasons.list("scrap")[0]?.id ??
-    null;
+    (
+      stock.reasons
+        .list("scrap")
+        .find(({ name }) => uniqueKey(name) === uniqueKey(SCRAP_REASON)) as {
+        id: string;
+      }
+    ).id;
 
   return {
     ...record(RETURN_LIST as never, service),
@@ -454,6 +455,7 @@ const expiryModule = (
                 code: last.code,
                 code_key: uniqueKey(last.code),
               });
+            labels.forget("lot_id", id);
             ended += 1;
           }
           return { ended };
