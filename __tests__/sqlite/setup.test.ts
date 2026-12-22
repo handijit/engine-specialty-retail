@@ -38,6 +38,34 @@ it("gives a new file its ready lists before anything is asked", () => {
   expect(names()).toEqual(["Gıda", "Manav"]);
 });
 
+it("sells a sample's piece for money of two kinds, the rest in lira", () => {
+  const shop = openShop({
+    sector: {
+      sample: (call, context) => {
+        const { save, sell } = createSectorWriter(call, context);
+        call("pricing.daily.save", {
+          day: context.today,
+          rows: [{ key: "currency.usd", buy: 400_000, sell: 410_000 }],
+        });
+        const { id } = save("catalog.product", {
+          name: "Kolye",
+          tracking: "none",
+          sale_price: 1_000_000,
+          vat_rate: 2_000,
+        });
+        // 1 dolar is 40 lira of the 100.
+        sell(
+          [[id, 1]],
+          [{ method: "usd", amount: 100, worth: 4_000 }, { method: "cash" }]
+        );
+      },
+    },
+  });
+  shop.call("sample.load");
+  const [sale] = shop.rows("pos.sale");
+  expect(sale).toMatchObject({ total: 10_000 });
+});
+
 it("never writes them again, also when the user removed them", () => {
   const world = createTestWorld({ sector: { setup: SETUP } });
   onTestFinished(world.close);

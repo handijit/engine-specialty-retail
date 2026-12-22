@@ -8,6 +8,7 @@ export {
   afterLoss,
   CARATS,
   COIN_GRAMS,
+  coinCarat,
   fineMilligrams,
   finenessOf,
   GOLD_KINDS,

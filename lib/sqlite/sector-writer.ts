@@ -1,14 +1,20 @@
 import type { SampleCall } from "@handijitcom/engine-kit/sqlite";
 
+import { omit } from "@handijitcom/engine-specialty-retail";
+
 type Values = Readonly<Record<string, unknown>>;
 /** A saved record, as the next write names it. */
 type SectorRow = { readonly id: string; readonly version: number };
 /** A product and how much of it: pieces, kilograms or grams; a tagged piece by its own id. */
 type SectorLine = readonly [product: string, quantity: number, unit?: string];
-/** A payment in kuruş (or its currency's own unit); without an amount it takes the rest. */
+/**
+ * A payment in kuruş; without an amount it takes the rest. One counted in cents or in milligrams
+ * of gold says beside it what it is worth in kuruş.
+ */
 type SectorPayment = Values & {
   readonly method: string;
   readonly amount?: number;
+  readonly worth?: number;
 };
 
 /** One in the fixed point of quantities and prices (`Qty4`, `Price4`). */
@@ -116,7 +122,10 @@ const createSectorWriter = (
           version: cart.version,
           ...head,
         });
-      const said = payments.reduce((sum, { amount = 0 }) => sum + amount, 0);
+      const said = payments.reduce(
+        (sum, { amount = 0, worth = amount }) => sum + worth,
+        0
+      );
       asked += 1;
       return call<SectorRow>("pos.cart.complete", {
         cart: id,
@@ -124,7 +133,7 @@ const createSectorWriter = (
         requestId: `ornek-${today}-${String(asked)}`,
         payments: payments.map((payment) => ({
           amount: cart.total - said,
-          ...payment,
+          ...omit(payment, "worth"),
         })),
       }).id;
     },

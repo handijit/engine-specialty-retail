@@ -98,6 +98,21 @@ describe("a jewel", () => {
   });
 });
 
+describe("a coin", () => {
+  it("holds the gold it is minted of, whatever its card says", () => {
+    const shop = openJeweller();
+    shop.add(shop.gold("coin"), 1);
+    const { lines } = shop.add(
+      shop.gold("coin", { name: "Gram", price_key: "coin.gram" }),
+      1
+    );
+    expect(lines).toMatchObject([
+      { gold: { carat: "22", fineness: 916, fine: 1_607 } },
+      { gold: { carat: "24", fineness: 995, fine: 995 } },
+    ]);
+  });
+});
+
 describe("gold as money", () => {
   it("is chosen from the cards of its own kind", () => {
     const shop = openJeweller();

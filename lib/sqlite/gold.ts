@@ -1,6 +1,7 @@
 import {
   afterLoss,
   COIN_GRAMS,
+  coinCarat,
   fineMilligrams,
   finenessOf,
   goldWorth,
@@ -101,7 +102,8 @@ const createGold = ({ read }: Pick<RetailWorld, "read">): Gold => {
       productId
     );
     if (row === undefined || row.kind === null) return null;
-    const carat = row.carat ?? "24";
+    const carat =
+      row.kind === "coin" ? coinCarat(row.priceKey) : (row.carat ?? "24");
     return {
       kind: row.kind,
       carat,

@@ -31,6 +31,10 @@ const COIN_GRAMS: Readonly<Record<string, number>> = Object.freeze({
   "coin.republic": 72_160,
 });
 
+/** A gram coin is minted of fine gold, the others of 22 carats. */
+const coinCarat = (priceKey: string | null): string =>
+  priceKey === "coin.gram" ? "24" : "22";
+
 /** `Qty4` of a gram in a milligram: what a scale and the fine-gold account count in. */
 const MILLIGRAM = 10;
 
@@ -50,6 +54,7 @@ export type { GoldKind };
 export {
   afterLoss,
   COIN_GRAMS,
+  coinCarat,
   CARATS,
   fineMilligrams,
   finenessOf,

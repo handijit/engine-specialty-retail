@@ -7,7 +7,7 @@ import {
 } from "@handijitcom/report";
 import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
-import { CARATS, COIN_GRAMS, finenessOf } from "./gold";
+import { CARATS, COIN_GRAMS, coinCarat, finenessOf } from "./gold";
 import {
   GROUP_COLUMN,
   phoneSql,
@@ -33,9 +33,8 @@ const CARAT_SQL = `COALESCE(json_extract(p.custom_json, '$.carat'), '24')`;
 const FINENESS_SQL = `COALESCE(json_extract(p.custom_json, '$.fineness'), CASE ${CARAT_SQL}
   ${CARATS.map(({ fineness, value }) => `WHEN '${value}' THEN ${String(fineness)}`).join(" ")} END)`;
 const COIN_SQL = "json_extract(p.custom_json, '$.price_key')";
-/** A gram coin is minted of fine gold, the others of 22 carats. */
-const COIN_CARAT_SQL = `CASE ${COIN_SQL} WHEN 'coin.gram' THEN '24' ELSE '22' END`;
-const COIN_FINENESS_SQL = `CASE ${COIN_SQL} WHEN 'coin.gram' THEN ${String(finenessOf("24"))} ELSE ${String(finenessOf("22"))} END`;
+const COIN_CARAT_SQL = `CASE ${COIN_SQL} WHEN 'coin.gram' THEN '${coinCarat("coin.gram")}' ELSE '${coinCarat(null)}' END`;
+const COIN_FINENESS_SQL = `CASE ${COIN_SQL} WHEN 'coin.gram' THEN ${String(finenessOf(coinCarat("coin.gram")))} ELSE ${String(finenessOf(coinCarat(null)))} END`;
 const COIN_GRAMS_SQL = `CASE ${COIN_SQL} ${Object.entries(COIN_GRAMS)
   .map(([key, grams]) => `WHEN '${key}' THEN ${String(grams)}`)
   .join(" ")} END`;
