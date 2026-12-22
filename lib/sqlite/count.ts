@@ -1,7 +1,8 @@
+import type { Store } from "@handijitcom/data/sqlite";
 import { lineAmount } from "@handijitcom/decimal";
 import type { Price4, Qty4 } from "@handijitcom/decimal";
 
-import { marks, refuse } from "./kit";
+import { inGroups, marks, refuse } from "./kit";
 import type { RetailWorld, StoredRow, VariantHead } from "./world";
 
 type SessionRow = StoredRow & {
@@ -49,6 +50,17 @@ type CountResult = {
   };
 };
 
+type Counts = {
+  readonly sessions: Store<SessionRow>;
+  /** Whether a product is one the session counts. */
+  readonly isInScope: (session: SessionRow, variantId: string) => boolean;
+  /** An open session, or the refusal that says why it takes nothing more. */
+  readonly openSession: (id: string) => SessionRow;
+  readonly resultOf: (session: SessionRow) => CountResult;
+  /** The one shelf of a shelf's count; null when the count does not ask for the shelf. */
+  readonly shelfOf: (session: SessionRow) => string | null;
+};
+
 type Place = {
   readonly variant: string;
   readonly lot: string | null;
@@ -61,7 +73,7 @@ const keyOf = ({ lot, serial, variant }: Place): string =>
   [variant, lot ?? "", serial ?? ""].join("|");
 
 /** A count's scope and its result, read from the entries and the stock's ledger. */
-const createCounts = (world: RetailWorld) => {
+const createCounts = (world: RetailWorld): Counts => {
   const { read, stock } = world;
   const sessions = world.store<SessionRow>("count_session");
 
@@ -75,10 +87,7 @@ const createCounts = (world: RetailWorld) => {
     const pieces = mode === "presence" ? " AND p.tracking = 'serial'" : "";
     if (scope_kind === "group")
       return {
-        sql: `p.group_id IN (WITH RECURSIVE down(id) AS (
-            SELECT id FROM product_group WHERE id IN (${marks(ids)})
-            UNION SELECT g.id FROM product_group g JOIN down ON g.parent_id = down.id
-          ) SELECT id FROM down)${pieces}`,
+        sql: `${inGroups(ids)}${pieces}`,
         params: ids,
       };
     if (scope_kind === "list")
@@ -277,8 +286,6 @@ const createCounts = (world: RetailWorld) => {
   };
   return { isInScope, openSession, resultOf, sessions, shelfOf };
 };
-
-type Counts = ReturnType<typeof createCounts>;
 
 export type { CountLine, CountResult, Counts, SessionRow };
 export { createCounts };

@@ -3,6 +3,7 @@ import type {
   TestWorld,
   TestWorldOptions,
 } from "@handijitcom/engine-specialty-retail/testing";
+import type { RetailWorld } from "@handijitcom/engine-specialty-retail/sqlite";
 import { onTestFinished } from "vitest";
 
 /** 1 in `Qty4` and one lira in `Price4`. */
@@ -14,6 +15,10 @@ type Row = Record<string, unknown> & {
 };
 
 type Shop = TestWorld & {
+  /** The open file's own services, for what no operation of the engine does yet (a sale). */
+  readonly engine: RetailWorld;
+  /** Goods sold: what a finished sale will post. */
+  readonly sell: (product: string, quantity: number, serial?: string) => void;
   readonly save: (channel: string, values: object, row?: Row) => Row;
   readonly rows: (channel: string, query?: object) => Row[];
   readonly group: (name: string, parent?: string) => string;
@@ -30,8 +35,15 @@ type Shop = TestWorld & {
 
 /** A shop to test in: 22 December 2026, Turkish noon. */
 const openShop = (options: TestWorldOptions = {}): Shop => {
+  let engine: RetailWorld | undefined;
   const world = createTestWorld({
     now: () => Date.parse("2026-12-22T09:00:00.000Z"),
+    sector: {
+      operations: (opened) => {
+        engine = opened;
+        return {};
+      },
+    },
     ...options,
   });
   onTestFinished(world.close);
@@ -52,8 +64,24 @@ const openShop = (options: TestWorldOptions = {}): Shop => {
     return id;
   };
   let made = 0;
+  let sold = 0;
+  const inside = engine as unknown as RetailWorld;
   return {
     ...world,
+    engine: inside,
+    sell: (product, quantity, serial) => {
+      const { variantId } = inside.variantOf(product);
+      inside.stock.post({ type: "test.sale", id: String(++sold) }, [
+        {
+          variantId,
+          warehouseId: inside.shop(),
+          direction: -1,
+          quantity: (quantity * ONE) as never,
+          kind: "issue",
+          serialId: serial ?? null,
+        },
+      ]);
+    },
     save,
     rows: (channel, query = {}) =>
       world.call<{ rows: Row[] }>(`${channel}:list`, query).rows,

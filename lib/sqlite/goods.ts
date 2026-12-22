@@ -35,6 +35,16 @@ type Part = {
   readonly quantity: Qty4;
 };
 
+type GoodsMoves = {
+  /** A movement written by hand has a number of its own, which takes it back. */
+  readonly handSource: () => MovementSource;
+  /** Takes goods out of a warehouse, all of them or none; what left, batch by batch. */
+  readonly leave: (
+    source: MovementSource,
+    lines: readonly Leaving[]
+  ) => readonly Part[];
+};
+
 /** The quantity as a sentence writes it: 1,5 kg. */
 const said = (quantity: number, unit: string): string =>
   `${(quantity / ONE).toLocaleString("tr-TR", { maximumFractionDigits: 4 })} ${unit}`;
@@ -57,7 +67,7 @@ const soldRefusal = (error: unknown): unknown => {
 const createGoods = ({
   sequences,
   stock,
-}: Pick<RetailWorld, "sequences" | "stock">) => {
+}: Pick<RetailWorld, "sequences" | "stock">): GoodsMoves => {
   /** A movement written by hand has a number of its own, which takes it back. */
   const handSource = (): MovementSource => ({
     type: "retail.movement",
@@ -160,8 +170,6 @@ const createGoods = ({
   };
   return { handSource, leave };
 };
-
-type GoodsMoves = ReturnType<typeof createGoods>;
 
 export type { GoodsMoves, Leaving, Part };
 export { createGoods, said };

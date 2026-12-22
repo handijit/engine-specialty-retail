@@ -64,5 +64,12 @@ const IN = { id, day, version, quantity, price, note, noInput } as const;
 const marks = (values: readonly unknown[]): string =>
   values.map(() => "?").join(", ");
 
+/** A condition for the products of some groups and of every group under them. */
+const inGroups = (ids: readonly string[]): string =>
+  `p.group_id IN (WITH RECURSIVE down(id) AS (
+    SELECT id FROM product_group WHERE id IN (${marks(ids)})
+    UNION SELECT g.id FROM product_group g JOIN down ON g.parent_id = down.id
+  ) SELECT id FROM down)`;
+
 export type { Reader, RetailRefusal };
-export { createReader, IN, marks, refuse };
+export { createReader, IN, inGroups, marks, refuse };

@@ -15,10 +15,12 @@ import { catalogModule } from "./modules/catalog";
 import { coreModule } from "./modules/core";
 import { countModule } from "./modules/count";
 import { dashboardModule } from "./modules/dashboard";
+import { expiryModule } from "./modules/expiry";
 import { labelsModule } from "./modules/labels";
 import { partyModule } from "./modules/party";
 import { pricingModule } from "./modules/pricing";
 import { purchaseModule } from "./modules/purchase";
+import { replenishModule } from "./modules/replenish";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
 import { stockModule } from "./modules/stock";
@@ -80,6 +82,8 @@ const createRetailDataHost = ({
         ...countModule(world, { goods, prices, scan }),
         ...labelsModule(world, { labels }),
         ...purchaseModule(world, { labels, purchases, scan }),
+        ...expiryModule(world, { goods, labels, prices, purchases }),
+        ...replenishModule(world, { purchases }),
         ...shellModule(world, {
           sources: world.registry.sources,
           hasRecords: () =>

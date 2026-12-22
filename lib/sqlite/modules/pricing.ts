@@ -21,7 +21,7 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { IN, marks, refuse } from "../kit";
+import { IN, inGroups, marks, refuse } from "../kit";
 import type { Prices } from "../prices";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
@@ -283,10 +283,7 @@ const pricingModule = (
     ];
     const params: string[] = [];
     if (groups.length > 0) {
-      where.push(`p.group_id IN (WITH RECURSIVE down(id) AS (
-          SELECT id FROM product_group WHERE id IN (${marks(groups)})
-          UNION SELECT g.id FROM product_group g JOIN down ON g.parent_id = down.id
-        ) SELECT id FROM down)`);
+      where.push(inGroups(groups));
       params.push(...groups);
     }
     if (products.length > 0) {

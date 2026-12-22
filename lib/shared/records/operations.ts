@@ -307,16 +307,21 @@ const SUPPLIER_TERM = defineRecord({
     },
   },
   title: "product_name",
-  rules: (row) => [
-    ...((row.bonus_base === null) === (row.bonus === null)
+  rules: ({
+    bonus = null,
+    bonus_base: base = null,
+    valid_from,
+    valid_to = null,
+  }) => [
+    ...((base === null) === (bonus === null)
       ? []
       : [
           {
-            field: row.bonus === null ? "bonus" : "bonus_base",
+            field: bonus === null ? "bonus" : "bonus_base",
             message: "Mal fazlasında alınan ve bedava miktarı birlikte yazın.",
           },
         ]),
-    ...(row.valid_to === null || row.valid_to >= row.valid_from
+    ...(valid_to === null || valid_to >= valid_from
       ? []
       : [{ field: "valid_to", message: "Bitiş, başlangıçtan önce olamaz." }]),
   ],

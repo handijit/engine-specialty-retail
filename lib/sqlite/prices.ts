@@ -30,6 +30,24 @@ type RuleRow = {
   readonly rounding: number;
 };
 
+type QuoteInput = {
+  readonly variantId: string;
+  readonly quantity: number;
+  readonly lotId?: string | null;
+  readonly day?: string;
+};
+
+type Prices = {
+  /** A product's price now, without a discount; null when nobody has given it one. */
+  readonly listPrice: (
+    head: VariantHead,
+    day?: string
+  ) => { readonly price: number | null; readonly basis: PriceBasis };
+  /** The price of a line and where it comes from; a product without one is refused. */
+  readonly quote: (asked: QuoteInput) => Quote;
+  readonly ruleOf: (head: VariantHead) => RuleRow | undefined;
+};
+
 /** A `Price4` in one kuruş. */
 const PRICE_KURUS = 100;
 
@@ -48,7 +66,7 @@ const createPrices = ({
   clock,
   headOf,
   read,
-}: Pick<RetailWorld, "clock" | "headOf" | "read">) => {
+}: Pick<RetailWorld, "clock" | "headOf" | "read">): Prices => {
   const ruleOf = ({ groupId, variantId }: VariantHead): RuleRow | undefined =>
     read.one<RuleRow>(
       `WITH RECURSIVE up(id, depth) AS (
@@ -128,12 +146,7 @@ const createPrices = ({
     lotId = null,
     quantity,
     variantId,
-  }: {
-    readonly variantId: string;
-    readonly quantity: number;
-    readonly lotId?: string | null;
-    readonly day?: string;
-  }): Quote => {
+  }: QuoteInput): Quote => {
     const head = headOf(variantId);
     const list = listPrice(head, day);
     const cut = reduced(variantId, lotId, day);
@@ -162,8 +175,6 @@ const createPrices = ({
   };
   return { listPrice, quote, ruleOf };
 };
-
-type Prices = ReturnType<typeof createPrices>;
 
 /** What a piece costs after the free goods and the discount: 10 bought, 1 free, 5 % off. */
 const netCost = ({

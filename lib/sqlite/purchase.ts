@@ -61,11 +61,38 @@ type ReturnLine = {
   readonly unitPrice?: number | undefined;
 };
 
+type SendBack = {
+  readonly supplier: string;
+  readonly lines: readonly ReturnLine[];
+  readonly date?: string;
+  readonly note?: string;
+  readonly warehouse?: WarehouseId;
+};
+
+type Purchases = {
+  /** The series of the purchase documents, made once for the file. */
+  readonly installSeries: () => void;
+  readonly lineInput: (line: AskedLine) => LineInput;
+  readonly originOf: (line: {
+    readonly priceBasis: unknown;
+  }) => LineOrigin | null;
+  readonly factorOf: (line: { readonly priceBasis: unknown }) => number;
+  /** What one of a product costs us now, without VAT: its stock's average, else its card. */
+  readonly costOf: (head: VariantHead) => Price4;
+  /** A return to a supplier made final: the goods leave and what we owe falls. */
+  readonly sendBack: (asked: SendBack) => CommercialDocument;
+  /** The contact a tax number or a name belongs to. */
+  readonly supplierOf: (
+    taxNumber: string | null,
+    name: string
+  ) => string | null;
+};
+
 /** What the modules that buy and send back share: the lines, the series and a return. */
 const createPurchases = (
   world: RetailWorld,
   { goods }: { readonly goods: GoodsMoves }
-) => {
+): Purchases => {
   const { clock, documents, stock } = world;
 
   /** The series of the purchase documents, made once for the file. */
@@ -121,13 +148,7 @@ const createPurchases = (
     note = "",
     supplier,
     warehouse = world.shop(),
-  }: {
-    readonly supplier: string;
-    readonly lines: readonly ReturnLine[];
-    readonly date?: string;
-    readonly note?: string;
-    readonly warehouse?: WarehouseId;
-  }): CommercialDocument => {
+  }: SendBack): CommercialDocument => {
     if (lines.length === 0)
       refuse("INVALID", "İade edilecek ürün ekleyin.", { field: "lines" });
     const draft = documents.createDraft({
@@ -184,8 +205,6 @@ const createPurchases = (
     supplierOf,
   };
 };
-
-type Purchases = ReturnType<typeof createPurchases>;
 
 export type { AskedLine, LineOrigin, Purchases, ReturnLine };
 export { createPurchases, DOCUMENT_SOURCE, withoutVat, withVat };

@@ -1,0 +1,559 @@
+import { RETURN_LIST, SETTING } from "@handijitcom/engine-specialty-retail";
+import { uniqueKey } from "@handijitcom/data";
+import { changedPrice } from "@handijitcom/domain-pricing";
+import { lineAmount } from "@handijitcom/decimal";
+import type { Price4, Qty4 } from "@handijitcom/decimal";
+import type { SerialId } from "@handijitcom/domain-stock";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  allOf,
+  fieldOf,
+  inClause,
+  operation,
+  operationTable,
+  readPage,
+  textOf,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import type { GoodsMoves, Leaving } from "../goods";
+import { IN, inGroups, refuse } from "../kit";
+import type { Labels } from "../labels";
+import type { Prices } from "../prices";
+import type { Purchases, ReturnLine } from "../purchase";
+import { lotQuantity } from "../world";
+import type { RetailWorld, StoredRow, VariantHead } from "../world";
+
+const ONE = 10_000;
+const SCRAP_REASON = "Son kullanma tarihi geçti";
+
+type ListRow = StoredRow & {
+  readonly no: string;
+  readonly kind: string;
+  readonly supplier_contact_id: string;
+  readonly status: "draft" | "final" | "converted" | "cancelled";
+  readonly document_id: string | null;
+  readonly note: string;
+};
+type LineRow = StoredRow & {
+  readonly list_id: string;
+  readonly variant_id: string;
+  readonly lot_id: string | null;
+  readonly serial_id: string | null;
+  readonly qty: number;
+  readonly reason: string;
+};
+type LotRow = {
+  readonly lot: string;
+  readonly lotNo: string;
+  readonly expiresOn: string;
+  readonly variant: string;
+  readonly quantity: number;
+};
+
+/** Whole days from one calendar day to another. */
+const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+
+/** `expiry`: what expires soon, its discount, its scrap and the list that goes back. */
+const expiryModule = (
+  world: RetailWorld,
+  {
+    goods,
+    labels,
+    prices,
+    purchases,
+  }: {
+    readonly goods: GoodsMoves;
+    readonly labels: Labels;
+    readonly prices: Prices;
+    readonly purchases: Purchases;
+  }
+): OperationTable => {
+  const { clock, data, operations, read, record, settings, stock } = world;
+  const daily = world.store("daily_price");
+  const lists = world.store<ListRow>("return_list");
+  const lines = world.store<LineRow>("return_list_line");
+
+  // --- Lotlar -----------------------------------------------------------------------------
+  const lotsWhere = (where: string, ...params: string[]): LotRow[] =>
+    read.all<LotRow>(
+      `SELECT * FROM (SELECT t.id AS lot, t.lot_no AS lotNo, t.expires_on AS expiresOn,
+          v.id AS variant, ${lotQuantity("t.id")} AS quantity
+        FROM stock_lot t JOIN product_product p ON p.id = t.product_id
+        JOIN product_variant v ON v.product_id = p.id AND v.deleted_at IS NULL
+        WHERE t.deleted_at IS NULL AND ${where}) WHERE quantity > 0
+        ORDER BY expiresOn, lot LIMIT 5000`,
+      ...params
+    );
+  const lotOf = (id: string): LotRow =>
+    lotsWhere("t.id = ?", id)[0] ??
+    refuse("NOT_FOUND", "Bu lottan stokta kalmamış.", { field: "lots" });
+  /** The price a batch is sold for today when it is reduced. */
+  const cutOf = (lot: LotRow): number | null => {
+    const { basis, unitPrice } = quoteOf(lot);
+    return basis?.source === "discount" ? unitPrice : null;
+  };
+  const quoteOf = ({ lot, variant }: LotRow) => {
+    const head = world.headOf(variant);
+    return prices.listPrice(head).price === null
+      ? { basis: null, unitPrice: 0 }
+      : prices.quote({ variantId: variant, quantity: ONE, lotId: lot });
+  };
+  const shown = (lot: LotRow) => {
+    const head = world.headOf(lot.variant);
+    return {
+      lot: lot.lot,
+      lotNo: lot.lotNo,
+      expiresOn: lot.expiresOn,
+      daysLeft: daysBetween(clock.today(), lot.expiresOn),
+      product: head.productId,
+      code: head.code,
+      name: head.name,
+      unit: head.unit,
+      quantity: lot.quantity,
+      price: prices.listPrice(head).price,
+      discounted: cutOf(lot),
+      cost: lineAmount(
+        lot.quantity as Qty4,
+        stock.averageCost(head.variantId)
+      ) as number,
+    };
+  };
+
+  // --- Parça ve lot çıkışı ----------------------------------------------------------------
+  /** What leaves of a batch: a box product's own boxes, else a quantity. */
+  const partsOf = (
+    head: VariantHead,
+    lot: LotRow,
+    quantity: number
+  ): { readonly serialId: string | null; readonly quantity: number }[] => {
+    if (quantity > lot.quantity)
+      refuse("INVALID", `${head.name}: bu lotta o kadar ürün yok.`, {
+        field: "quantity",
+        details: { onHand: lot.quantity },
+      });
+    if (head.tracking !== "serial") return [{ serialId: null, quantity }];
+    const boxes = read.all<{ id: string }>(
+      `SELECT n.id AS id FROM stock_serial n JOIN stock_serial_state s ON s.serial_id = n.id
+        WHERE n.lot_id = ? AND s.status = 'in_stock' ORDER BY n.created_at, n.id`,
+      lot.lot
+    );
+    // Which boxes stay cannot be guessed: a part of a batch is taken box by box.
+    if (quantity !== boxes.length * ONE)
+      refuse(
+        "INVALID",
+        `${head.name} kutu kutu izleniyor: lotun tamamını seçin ya da kutuları tek tek okutun.`,
+        { field: "quantity" }
+      );
+    return boxes.map(({ id }) => ({ serialId: id, quantity: ONE }));
+  };
+
+  // --- İade listesi -----------------------------------------------------------------------
+  const FROM = `retail_return_list r JOIN party_contact c ON c.id = r.supplier_contact_id
+    LEFT JOIN commercialdocument_document d ON d.id = r.document_id`;
+  const SELECT = `r.id, r.version, r.created_at, r.updated_at, r.deleted_at, r.no, r.kind,
+    r.supplier_contact_id AS supplier, NULLIF(r.note, '') AS note, c.name AS supplier_name,
+    (SELECT COUNT(*) FROM retail_return_list_line l WHERE l.list_id = r.id AND l.deleted_at IS NULL) AS line_count,
+    r.status, d.number AS document`;
+  const linesOf = (list: string): LineRow[] =>
+    lines.list({ where: "list_id = ?", params: [list], orderBy: "created_at" });
+  const service: RecordService = {
+    list: ({ filters, limit, offset, search, sort }) =>
+      readPage(data.db, {
+        select: SELECT,
+        from: FROM,
+        where: allOf([
+          { sql: "r.deleted_at IS NULL", params: [] },
+          ...(search === ""
+            ? []
+            : [
+                {
+                  sql: "(instr(r.no, ?) > 0 OR instr(c.search, ?) > 0)",
+                  params: [search.toUpperCase(), search],
+                },
+              ]),
+          inClause("r.kind", filters.kind),
+          inClause("r.status", filters.status),
+        ]),
+        orderBy: `r.no ${sort.direction === "asc" ? "ASC" : "DESC"}`,
+        offset,
+        limit,
+      }),
+    get: (id) =>
+      read.one(
+        `SELECT ${SELECT} FROM ${FROM} WHERE r.id = ? AND r.deleted_at IS NULL`,
+        id
+      ) ?? null,
+    save: ({ id, values, version }, previous) => {
+      const value = fieldOf(values, previous);
+      const row = {
+        kind: value("kind"),
+        supplier_contact_id: value("supplier"),
+        note: textOf(value("note")).trim(),
+      };
+      if (previous === null)
+        return lists.insert({
+          ...row,
+          no: world.sequences.next("retail.return", { prefix: "IL", width: 5 })
+            .text,
+        }).id;
+      openList(previous.id);
+      return lists.update(id as string, version as number, row).id;
+    },
+    remove: ({ id, version }) => {
+      openList(id);
+      for (const line of linesOf(id)) lines.remove(line.id, line.version);
+      lists.remove(id, version);
+    },
+  };
+  const openList = (id: string): ListRow => {
+    const list = lists.require(id);
+    if (list.status !== "draft")
+      refuse("WRONG_STATUS", "Kesinleşen iade listesi değişmez.");
+    return list;
+  };
+  const shownLines = (list: string) =>
+    linesOf(list).map((line) => {
+      const head = world.headOf(line.variant_id);
+      const lot = line.lot_id === null ? null : stock.lots.get(line.lot_id);
+      const cost = purchases.costOf(head);
+      return {
+        line: line.id,
+        version: line.version,
+        product: head.productId,
+        code: head.code,
+        name: head.name,
+        unit: head.unit,
+        quantity: line.qty,
+        lotNo: lot?.lotNo ?? null,
+        expiresOn: lot?.expiresOn ?? null,
+        serialNo:
+          line.serial_id === null
+            ? null
+            : (stock.serials.get(line.serial_id as SerialId)?.serialNo ?? null),
+        reason: line.reason,
+        unitPrice: cost,
+        amount: lineAmount(line.qty as Qty4, cost) as number,
+      };
+    });
+  const setStatus = (
+    id: string,
+    version: number,
+    patch: Readonly<Record<string, unknown>>
+  ) => {
+    lists.update(id, version, patch);
+    return service.get(id);
+  };
+
+  const scrapReason = (chosen: string | undefined): string | null =>
+    chosen ??
+    stock.reasons
+      .list("scrap")
+      .find(({ name }) => uniqueKey(name) === uniqueKey(SCRAP_REASON))?.id ??
+    stock.reasons.list("scrap")[0]?.id ??
+    null;
+
+  return {
+    ...record(RETURN_LIST as never, service),
+    ...operationTable(operations, "expiry", {
+      "expiry.list": operation({
+        input: z.object({
+          /** How many days ahead; default the setting's. */
+          days: z.number().int().min(0).max(3_650).optional(),
+          groups: z.array(IN.id).max(500).default([]),
+        }),
+        run: ({ days, groups }) => {
+          const ahead = days ?? (settings.read(SETTING.expiryDays) as number);
+          const until = new Date(Date.parse(clock.today()) + ahead * 86_400_000)
+            .toISOString()
+            .slice(0, 10);
+          const only = groups.length === 0 ? "" : ` AND ${inGroups(groups)}`;
+          const rows = lotsWhere(`t.expires_on <= ?${only}`, until, ...groups);
+          return { days: ahead, rows: rows.map(shown) };
+        },
+      }),
+      "expiry.discount": operation({
+        input: z
+          .object({
+            lots: z.array(IN.id).min(1, "Lot seçin.").max(2_000),
+            percent: z.number().int().min(1).max(9_999).optional(),
+            price: IN.price.optional(),
+            /** `Kurus`: the price goes to whole steps of it. */
+            step: z.number().int().min(1).max(10_000).default(5),
+          })
+          .refine(
+            ({ percent, price }) =>
+              (percent === undefined) !== (price === undefined),
+            {
+              message: "İndirim oranını ya da yeni fiyatı yazın.",
+              path: ["percent"],
+            }
+          ),
+        undo: "Son tarih indirimi",
+        run: ({ lots: chosen, percent, price, step }) => {
+          for (const id of chosen) {
+            const lot = lotOf(id);
+            const head = world.headOf(lot.variant);
+            const now = prices.listPrice(head).price;
+            if (now === null)
+              return refuse(
+                "INVALID",
+                `${head.name} için satış fiyatı girilmemiş.`,
+                { field: "lots" }
+              );
+            const after =
+              price ??
+              changedPrice(
+                now as Price4,
+                { kind: "percent", percent: -(percent as number) } as never,
+                { scale: 4, minorDigits: 2 },
+                { step }
+              );
+            if (after >= now)
+              refuse(
+                "INVALID",
+                `${head.name}: indirimli fiyat bugünkü fiyattan düşük olmalı.`,
+                { field: "price" }
+              );
+            const today = clock.today();
+            const last = read.one<
+              StoredRow & { readonly code: string; readonly priced_on: string }
+            >(
+              `SELECT * FROM retail_daily_price WHERE kind = 'intraday' AND price_key = ?
+                AND lot_id = ? AND deleted_at IS NULL ORDER BY priced_on DESC LIMIT 1`,
+              head.variantId,
+              id
+            );
+            const row = { sell_price: after, source: "son tarih" };
+            if (last?.priced_on === today)
+              daily.update(last.id, last.version, row);
+            else {
+              const code =
+                last?.code ??
+                world.sequences.next("retail.discount", {
+                  prefix: "D",
+                  width: 6,
+                }).text;
+              daily.insert({
+                ...row,
+                kind: "intraday",
+                price_key: head.variantId,
+                lot_id: id,
+                priced_on: today,
+                code,
+                code_key: uniqueKey(code),
+              });
+            }
+            labels.enqueue({
+              variantId: head.variantId,
+              kind: "discount",
+              reason: "expiry_discount",
+              oldPrice: now,
+              newPrice: after,
+              lotId: id,
+              copies: Math.ceil(lot.quantity / ONE),
+            });
+          }
+          return { rows: chosen.map((id) => shown(lotOf(id))) };
+        },
+      }),
+      "expiry.discount.end": operation({
+        input: z.object({ lots: z.array(IN.id).min(1).max(2_000) }),
+        undo: "İndirim kaldırıldı",
+        run: ({ lots: chosen }) => {
+          let ended = 0;
+          for (const id of chosen) {
+            const lot = lotOf(id);
+            if (cutOf(lot) === null) continue;
+            const today = clock.today();
+            const last = read.one<
+              StoredRow & { readonly code: string; readonly priced_on: string }
+            >(
+              `SELECT * FROM retail_daily_price WHERE kind = 'intraday' AND price_key = ?
+                AND lot_id = ? AND deleted_at IS NULL ORDER BY priced_on DESC LIMIT 1`,
+              lot.variant,
+              id
+            ) as StoredRow & {
+              readonly code: string;
+              readonly priced_on: string;
+            };
+            // The days it was cheap stay in the history: the end is a day without a price.
+            if (last.priced_on === today)
+              daily.update(last.id, last.version, { sell_price: null });
+            else
+              daily.insert({
+                kind: "intraday",
+                price_key: lot.variant,
+                lot_id: id,
+                priced_on: today,
+                sell_price: null,
+                source: "son tarih",
+                code: last.code,
+                code_key: uniqueKey(last.code),
+              });
+            ended += 1;
+          }
+          return { ended };
+        },
+      }),
+      "expiry.scrap": operation({
+        input: z.object({
+          rows: z
+            .array(z.object({ lot: IN.id, quantity: IN.quantity }))
+            .min(1, "Lot seçin.")
+            .max(2_000),
+          reason: IN.id.optional(),
+          note: IN.note,
+        }),
+        write: true,
+        run: ({ note, reason, rows }) => {
+          const source = goods.handSource();
+          const leaving = rows.flatMap(({ lot: id, quantity }): Leaving[] => {
+            const lot = lotOf(id);
+            const head = world.headOf(lot.variant);
+            return partsOf(head, lot, quantity).map((part) => ({
+              ...part,
+              head,
+              warehouse: world.shop(),
+              lotId: head.tracking === "serial" ? null : id,
+              kind: "scrap",
+              reasonId: scrapReason(reason),
+              note,
+            }));
+          });
+          goods.leave(source, leaving);
+          return { source: source.id, scrapped: rows.length };
+        },
+      }),
+      "expiry.returnList.lines": operation({
+        input: z.object({ list: IN.id }),
+        run: ({ list }) => shownLines(lists.require(list).id),
+      }),
+      "expiry.returnList.add": operation({
+        input: z.object({
+          list: IN.id,
+          rows: z
+            .array(
+              z
+                .object({
+                  lot: IN.id.optional(),
+                  product: IN.id.optional(),
+                  quantity: IN.quantity,
+                  reason: z.string().trim().max(200).default(""),
+                })
+                .refine(({ lot, product }) => (lot ?? product) !== undefined, {
+                  message: "Ürün ya da lot seçin.",
+                })
+            )
+            .min(1)
+            .max(2_000),
+        }),
+        undo: "İade listesine eklendi",
+        run: ({ list: id, rows }) => {
+          openList(id);
+          for (const { lot: lotId, product, quantity, reason } of rows) {
+            const lot = lotId === undefined ? null : lotOf(lotId);
+            const head =
+              lot === null
+                ? world.variantOf(product as string)
+                : world.headOf(lot.variant);
+            if (lot === null && head.tracking !== "none")
+              refuse("INVALID", `${head.name} için lot seçin.`, {
+                field: "lot",
+              });
+            const parts =
+              lot === null
+                ? [{ serialId: null, quantity }]
+                : partsOf(head, lot, quantity);
+            for (const part of parts) {
+              const taken = read.one(
+                `SELECT 1 FROM retail_return_list_line l JOIN retail_return_list r ON r.id = l.list_id
+                  WHERE l.deleted_at IS NULL AND r.deleted_at IS NULL AND r.status IN ('draft', 'final')
+                    AND ((? IS NOT NULL AND l.serial_id = ?) OR (? IS NULL AND l.lot_id = ?))`,
+                part.serialId,
+                part.serialId,
+                part.serialId,
+                lotId ?? null
+              );
+              if (taken !== undefined)
+                refuse(
+                  "CONFLICT",
+                  `${head.name} bir iade listesinde zaten var.`,
+                  {
+                    field: "lot",
+                  }
+                );
+              lines.insert({
+                list_id: id,
+                variant_id: head.variantId,
+                lot_id: lotId ?? null,
+                serial_id: part.serialId,
+                qty: part.quantity,
+                reason,
+              });
+            }
+          }
+          return shownLines(id);
+        },
+      }),
+      "expiry.returnList.remove": operation({
+        input: z.object({ list: IN.id, line: IN.id }),
+        undo: "İade listesinden çıkarıldı",
+        run: ({ line: id, list }) => {
+          openList(list);
+          const line = lines.require(id);
+          lines.remove(id, line.version);
+          return shownLines(list);
+        },
+      }),
+      "expiry.returnList.status": operation({
+        input: z.object({
+          id: IN.id,
+          version: IN.version,
+          status: z.enum(["draft", "final", "cancelled"]),
+        }),
+        undo: "İade listesi durumu",
+        run: ({ id, status, version }) => {
+          const list = lists.require(id);
+          if (list.status === "converted" || list.status === "cancelled")
+            refuse("WRONG_STATUS", "Bu iade listesi kapanmış.");
+          if (status === "final" && linesOf(id).length === 0)
+            refuse("INVALID", "Listeye ürün ekleyin.");
+          return setStatus(id, version, { status });
+        },
+      }),
+      "expiry.returnList.convert": operation({
+        input: z.object({
+          id: IN.id,
+          version: IN.version,
+          date: IN.day.optional(),
+        }),
+        write: true,
+        run: ({ date, id, version }) => {
+          const list = lists.require(id);
+          if (list.status !== "final")
+            refuse("WRONG_STATUS", "Önce iade listesini kesinleştirin.");
+          const document = purchases.sendBack({
+            supplier: list.supplier_contact_id,
+            note: list.no,
+            ...(date === undefined ? {} : { date }),
+            lines: linesOf(id).map((line): ReturnLine => ({
+              head: world.headOf(line.variant_id),
+              quantity: line.qty,
+              lotId: line.serial_id === null ? line.lot_id : null,
+              serialId: line.serial_id,
+            })),
+          });
+          return setStatus(id, version, {
+            status: "converted",
+            document_id: document.id,
+          });
+        },
+      }),
+    }),
+  };
+};
+
+export { expiryModule };

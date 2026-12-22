@@ -1,3 +1,4 @@
+import type { Store } from "@handijitcom/data/sqlite";
 import { renderLabelsHtml } from "@handijitcom/print";
 import type { LabelData } from "@handijitcom/print";
 import { SETTING } from "@handijitcom/engine-specialty-retail";
@@ -7,7 +8,12 @@ import { said } from "./goods";
 import { labelTemplate } from "./label-templates";
 import type { LabelKind } from "./label-templates";
 import type { Prices } from "./prices";
-import type { RetailWorld, StoredRow, VariantHead } from "./world";
+import type {
+  PriceChanged,
+  RetailWorld,
+  StoredRow,
+  VariantHead,
+} from "./world";
 
 type LabelRow = StoredRow & {
   readonly variant_id: string;
@@ -41,6 +47,17 @@ type LabelSheet = {
   readonly heightMm: number;
 };
 
+type Labels = {
+  readonly queue: Store<LabelRow>;
+  /** Puts a label in the queue; one that waits already is brought up to date instead. */
+  readonly enqueue: (asked: Asked) => void;
+  /** A changed price asks for a new shelf label; one that came back to the old asks for none. */
+  readonly priceChanged: (change: PriceChanged) => void;
+  /** The labels of the rows, a sheet per kind, each on the size the settings give it. */
+  readonly draw: (rows: readonly LabelRow[]) => readonly LabelSheet[];
+  readonly markPrinted: (rows: readonly LabelRow[]) => void;
+};
+
 const LIRA = 10_000;
 const MAX_COPIES = 999;
 
@@ -68,7 +85,7 @@ const dayOf = (day: string): string => day.split("-").reverse().join(".");
 const createLabels = (
   world: RetailWorld,
   { prices }: { readonly prices: Prices }
-) => {
+): Labels => {
   const { clock, data, read, settings, stylesheet } = world;
   const queue = world.store<LabelRow>("label_queue");
 
@@ -115,15 +132,7 @@ const createLabels = (
   };
 
   /** A changed price asks for a new shelf label; one that came back to the old asks for none. */
-  const priceChanged = ({
-    after,
-    before,
-    variantId,
-  }: {
-    readonly variantId: string;
-    readonly before: number | null;
-    readonly after: number | null;
-  }): void => {
+  const priceChanged = ({ after, before, variantId }: PriceChanged): void => {
     if (after === before) return;
     const kept = waiting({
       variantId,
@@ -186,8 +195,7 @@ const createLabels = (
     return {
       name: head.name,
       price: priceText(cut?.price ?? row.new_price),
-      before:
-        row.old_price === null ? "" : `Önceki fiyat: ${money(row.old_price)}`,
+      before: row.old_price === null ? "" : `Önceki: ${money(row.old_price)}`,
       expires: cut?.expires ? `Son tarih: ${dayOf(cut.expires)}` : "",
       since: dayOf(row.changed_on),
       barcode: cut?.code ?? head.code,
@@ -239,8 +247,6 @@ const createLabels = (
   };
   return { draw, enqueue, markPrinted, priceChanged, queue };
 };
-
-type Labels = ReturnType<typeof createLabels>;
 
 export type { LabelRow, Labels, LabelSheet };
 export { createLabels, money };
