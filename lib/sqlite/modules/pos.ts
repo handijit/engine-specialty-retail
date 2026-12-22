@@ -654,6 +654,14 @@ const posModule = (
           };
         },
       }),
+      // What a name typed into the scan bar finds, once it is no code.
+      "pos.goods.find": operation({
+        input: z.object({ text: z.string().max(500) }),
+        run: ({ text }) => {
+          const { code, quantity } = readScan(text);
+          return { quantity: quantity ?? ONE, rows: sales.find(code) };
+        },
+      }),
       "pos.goods.value": operation({
         input: goodsInput,
         run: (goods) => {

@@ -89,7 +89,20 @@ export const tillSample = (
       ] as const
     ).map(([name, phone]) => [
       name,
-      save("party.contact", { name, kind: "customer", phone }).id,
+      save("party.contact", {
+        name,
+        kind: "customer",
+        phone,
+        // Whoever takes an invoice, with what its file asks for.
+        ...(name === "Hasan Çelik"
+          ? {
+              tax_number: "10000000146",
+              address: "Moda Cad. No: 12",
+              district: "Kadıköy",
+              city: "İstanbul",
+            }
+          : {}),
+      }).id,
     ])
   );
   const person = (name: string): string => people.get(name) as string;
@@ -218,6 +231,24 @@ export const tillSample = (
       name: "Usta Atölyesi",
       kind: "supplier",
       phone: "02125550707",
+    });
+    // The gold till's own stock, and what the workshop is owed for its last work.
+    const goldTill = save("treasury.account", {
+      name: "Has altın kasası",
+      kind: "cash",
+      currency: "HAS-G",
+    });
+    call("treasury.expense", {
+      account: goldTill.id,
+      amount: 40_000,
+      kind: "income",
+      rate: 5_999_400_000,
+      description: "Açılış altını",
+    });
+    call("party.movement.post", {
+      contact: workshop.id,
+      kind: "gold_debt",
+      amount: 12_500,
     });
     const jobs = (
       [

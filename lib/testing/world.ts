@@ -8,9 +8,17 @@ import type { DataReply, DataRequest } from "@handijitcom/data";
 import type { BackupServiceOptions, DataHost } from "@handijitcom/data/node";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import type { Refusal } from "@handijitcom/engine-kit";
-import { defineRetailProgram } from "@handijitcom/engine-specialty-retail";
+import {
+  defineRetailProgram,
+  RETAIL_CHANNELS,
+} from "@handijitcom/engine-specialty-retail";
 import { createRetailDataHost } from "@handijitcom/engine-specialty-retail/sqlite";
 import type { RetailDataHostOptions } from "@handijitcom/engine-specialty-retail/sqlite";
+
+const known: ReadonlySet<string> = new Set([
+  ...RETAIL_CHANNELS.all,
+  ...RETAIL_CHANNELS.internal,
+]);
 
 /** What `createTestWorld` takes: the data host's own options, every one with a default. */
 type TestWorldOptions = Partial<RetailDataHostOptions> & {
@@ -88,7 +96,12 @@ const createTestWorld = ({
   const answer = <T = Record<string, unknown>>(
     channel: string,
     input?: unknown
-  ): T => ask({ type: "op", channel, input, actorId: null }) as T;
+  ): T => {
+    // A page reaches only the channels main was given: one left out there works in no program.
+    if (!known.has(channel) && options.sector === undefined)
+      throw new Error(`${channel} is not one of RETAIL_CHANNELS`);
+    return ask({ type: "op", channel, input, actorId: null }) as T;
+  };
   const call = <T = Record<string, unknown>>(
     channel: string,
     input?: unknown

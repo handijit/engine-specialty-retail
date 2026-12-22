@@ -55,6 +55,52 @@ describe("a sale", () => {
     ).toBeNull();
   });
 
+  it("finds goods by a typed name, a jewel by its pieces", () => {
+    const shop = openCounter();
+    const milk = shop.stocked({ name: "Süt", barcode: MILK });
+    const bare = shop.save("catalog.product", { name: "Sütlaç" });
+    const ring = shop.save("catalog.product", {
+      name: "Alyans",
+      tracking: "serial",
+      sale_price: 100 * ONE,
+    });
+    const find = (text: string) =>
+      shop.call<{
+        quantity: number;
+        rows: { product: string; piece: { id: string } | null }[];
+      }>("pos.goods.find", { text });
+    expect(find("2*süt")).toMatchObject({
+      quantity: 2 * ONE,
+      rows: [
+        { product: milk.id, piece: null, price: 100 * ONE, onHand: 10 * ONE },
+        { product: bare.id, piece: null, price: null, onHand: 0 },
+      ],
+    });
+    // Without a piece in the shop the ring itself is named, and adding it says why not.
+    expect(find("alyans").rows).toMatchObject([
+      { product: ring.id, piece: null },
+    ]);
+    for (const gross of [3, 4])
+      shop.save("stock.unit", {
+        product: ring.id,
+        gross: gross * ONE,
+        net: gross * ONE,
+      });
+    const { rows } = find("alyans");
+    expect(rows).toMatchObject([
+      { piece: { gross: 3 * ONE }, price: 100 * ONE },
+      { piece: { gross: 4 * ONE }, price: 100 * ONE },
+    ]);
+    expect(
+      shop.call<CartView>("pos.cart.add", {
+        cart: shop.cart().id,
+        product: ring.id,
+        unit: rows[1]!.piece!.id,
+      }).lines
+    ).toMatchObject([{ name: "Alyans", quantity: ONE }]);
+    expect(find("yok böyle")).toEqual({ quantity: ONE, rows: [] });
+  });
+
   it("splits its payment over cash, a card and a debt with its day", () => {
     const shop = openCounter();
     const tea = shop.stocked({ name: "Çay" });

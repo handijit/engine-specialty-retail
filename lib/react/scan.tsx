@@ -206,7 +206,8 @@ const useLastCode = (): readonly [Said | null, (said: Said | null) => void] => {
  * was typed into sends it again with its Enter. Codes are taken in the order they were read.
  */
 const useRegisterScan = (
-  take: (code: string) => Promise<boolean>
+  /** Takes a code; one typed by hand may be a product's name instead. */
+  take: (code: string, isTyped: boolean) => Promise<boolean>
 ): {
   /** Why the last code was not taken. */
   readonly miss: string | null;
@@ -217,11 +218,11 @@ const useRegisterScan = (
   const scannedAt = useRef(-OWN_ENTER_MS);
   const queue = useRef(Promise.resolve());
   const [last, setLast] = useLastCode();
-  const read = (text: string): void => {
+  const read = (text: string, isTyped: boolean): void => {
     queue.current = queue.current.then(async () => {
       setLast(null);
       try {
-        if (!(await take(await known(text))))
+        if (!(await take(await known(text), isTyped)))
           setLast({ text: `${text} kayıtlı değil.`, isTaken: false });
       } catch (error) {
         setLast({ text: sayError(error), isTaken: false });
@@ -234,7 +235,7 @@ const useRegisterScan = (
       toast.warning(
         `${code} satışa eklenmedi; önce açık pencereyi tamamlayın.`
       );
-    else read(code);
+    else read(code, false);
   };
   useScanClaim();
   useStrayScans(taken);
@@ -249,7 +250,8 @@ const useRegisterScan = (
   return {
     miss: last?.text ?? null,
     onScan: (text) => {
-      if (performance.now() - scannedAt.current > OWN_ENTER_MS) read(text);
+      if (performance.now() - scannedAt.current > OWN_ENTER_MS)
+        read(text, true);
       return true;
     },
   };

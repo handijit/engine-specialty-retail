@@ -24,6 +24,7 @@ import type {
   PosServiceOptions,
 } from "@handijitcom/domain-pos/sqlite";
 import type { PromotionService } from "@handijitcom/domain-promotion";
+import { EngineError } from "@handijitcom/engine-kit";
 import { createDailyCounter } from "@handijitcom/engine-kit/sqlite";
 
 import type { Gold, GoldBasis } from "./gold";
@@ -57,6 +58,24 @@ type GoodsDetail = {
   readonly source: "scale" | "manual";
 };
 
+/** What a typed name may mean on the register: a product, or one piece of it with its tag. */
+type Offer = {
+  readonly product: string;
+  readonly name: string;
+  readonly unit: string;
+  /** The piece's own code and grams; null for goods sold by the count. */
+  readonly piece: {
+    readonly id: string;
+    readonly code: string;
+    readonly gross: number | null;
+  } | null;
+  /** `Price4`; null while the product has none. */
+  readonly price: number | null;
+  readonly onHand: number;
+};
+/** The most rows a typed name is answered with. */
+const MAX_OFFERS = 30;
+
 type LineBasis = (PriceBasis | GoldBasis) & {
   /** The batch the line was read from. */
   readonly lotId?: string | null;
@@ -86,6 +105,8 @@ type Sales = {
     scanned: Scanned,
     times: number
   ) => LineResult;
+  /** The products a typed name finds, a jewel by each of its pieces in the shop. */
+  readonly find: (text: string) => readonly Offer[];
   /** What the cart still needs before it is paid, and what the cashier is told. */
   readonly demands: (cart: Cart) => {
     readonly notices: readonly string[];
@@ -728,10 +749,55 @@ const createSales = (
     });
   };
 
-  return { add, addScanned, demands, goodsValue, pos };
+  const priceOf = (
+    variantId: VariantHead["variantId"],
+    unitId: string | null
+  ) => {
+    try {
+      return prices.quote({ variantId, unitId, quantity: ONE }).unitPrice;
+    } catch (error) {
+      // Not priced yet: it is still found, and adding it says what is missing.
+      if (error instanceof EngineError) return null;
+      throw error;
+    }
+  };
+  const find: Sales["find"] = (text) =>
+    world.product.variants
+      .pick(text, MAX_OFFERS)
+      .toSorted((a, b) => a.name.localeCompare(b.name, "tr-TR"))
+      .flatMap(({ variantId }): Offer[] => {
+        const head = headOf(variantId);
+        const offer = {
+          product: head.productId,
+          name: head.name,
+          unit: head.unit,
+          onHand: stock.onHand(variantId),
+        };
+        const pieces =
+          head.tracking === "serial"
+            ? read.all<{ id: string; code: string; gross: number | null }>(
+                `SELECT u.id, u.code, json_extract(u.custom_json, '$.gross') AS gross
+                  FROM retail_unit u JOIN stock_serial_state s ON s.serial_id = u.serial_id
+                  WHERE u.variant_id = ? AND u.deleted_at IS NULL AND s.status = 'in_stock'
+                  ORDER BY u.code LIMIT ?`,
+                variantId,
+                MAX_OFFERS
+              )
+            : [];
+        return pieces.length === 0
+          ? [{ ...offer, piece: null, price: priceOf(variantId, null) }]
+          : pieces.map((piece) => ({
+              ...offer,
+              piece,
+              price: priceOf(variantId, piece.id),
+            }));
+      })
+      .slice(0, MAX_OFFERS);
+
+  return { add, addScanned, demands, find, goodsValue, pos };
 };
 
-export type { GoodsDetail, LineBasis, Picked, Sales };
+export type { GoodsDetail, LineBasis, Offer, Picked, Sales };
 export {
   bullionIn,
   createSales,

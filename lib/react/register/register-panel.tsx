@@ -29,6 +29,8 @@ import type { Exchange, Route } from "../routes";
 import { useRegisterScan } from "../scan";
 import { useRegister } from "./cart";
 import { useCustomerScreen } from "./customer-screen";
+import { FoundDialog, offered } from "./found-dialog";
+import type { Found } from "./found-dialog";
 import type { Register, RegisterCart, RegisterLine } from "./cart";
 import {
   DiscountDialog,
@@ -257,6 +259,7 @@ const OpenRegister = ({
   const [lineId, setLineId] = useState<string | null>(null);
   const [method, setMethod] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
+  const [found, setFound] = useState<Found | null>(null);
   const held = useLoad(
     () =>
       call<readonly unknown[]>("pos.cart.held").then(({ length }) => length),
@@ -276,13 +279,23 @@ const OpenRegister = ({
   const isUnread = exchange !== undefined && back.data === null;
   const toPay = towards - (back.data?.exchange ?? 0);
   const endExchange = (): void => navigation.replace({ view: "till" });
-  const { miss, onScan } = useRegisterScan(async (text) => {
+  const { miss, onScan } = useRegisterScan(async (text, isTyped) => {
     setDone(null);
     const next = await change("pos.cart.scan", ({ id }) => ({
       cart: id,
       text,
     }));
-    return next !== null;
+    if (next !== null || !isTyped) return next !== null;
+    const found = await call<Found>("pos.goods.find", { text });
+    const [only] = found.rows;
+    if (only === undefined) return false;
+    if (found.rows.length === 1)
+      await change("pos.cart.add", ({ id }) => ({
+        cart: id,
+        ...offered(found, only),
+      }));
+    else setFound(found);
+    return true;
   });
   const line = cart?.lines.find(({ id }) => id === lineId);
   const lineOf = (id: string): RegisterLine =>
@@ -479,6 +492,13 @@ const OpenRegister = ({
           asksVatBase={cart?.vatBaseLines.includes(line.id) ?? false}
           register={register}
           onClose={() => setLineId(null)}
+        />
+      )}
+      {found === null ? null : (
+        <FoundDialog
+          found={found}
+          register={register}
+          onClose={() => setFound(null)}
         />
       )}
       {dialog === "discount" ? (

@@ -26,7 +26,7 @@ describe("the sample shop", () => {
     const shop = openCounter(openShop({ sector: { sample: SAMPLE } }));
     expect(shop.call<{ rows: number }>("sample.load").rows).toBeGreaterThan(20);
     expect(shop.call("dashboard.today")).toMatchObject({
-      products: 22,
+      products: 23,
       critical: 3,
       labels: 8,
       expired: 1,

@@ -45,11 +45,26 @@ export const scan = (app: ElectronApplication, code: string): Promise<void> =>
       const { webContents } = BrowserWindow.getAllWindows().find((window) =>
         window.isFocusable()
       ) as Electron.BrowserWindow;
-      for (const keyCode of keys) {
-        webContents.sendInputEvent({ type: "keyDown", keyCode });
-        if (keyCode !== "Enter")
-          webContents.sendInputEvent({ type: "char", keyCode });
-        webContents.sendInputEvent({ type: "keyUp", keyCode });
+      for (const key of keys) {
+        // The group separator of a karekod has no key of its own: readers type it as Ctrl+].
+        const isSeparator = key === "\u001D";
+        const press = {
+          keyCode: isSeparator ? "]" : key,
+          modifiers: isSeparator
+            ? (["control"] as const)
+            : /^[A-Z]$/.test(key)
+              ? (["shift"] as const)
+              : [],
+        };
+        const send = (type: "keyDown" | "char" | "keyUp"): void =>
+          webContents.sendInputEvent({
+            type,
+            keyCode: press.keyCode,
+            modifiers: [...press.modifiers],
+          });
+        send("keyDown");
+        if (key !== "Enter" && !isSeparator) send("char");
+        send("keyUp");
       }
     },
     [...code, "Enter"]

@@ -326,6 +326,13 @@ const createWorld = (
     ledger: () => party.ledger,
     requireReversalReason: true,
     extraMovementKinds: TILL_KINDS,
+    texts: {
+      errors: {
+        // A till holds what is in it: there is no account to let below zero here.
+        INSUFFICIENT_BALANCE:
+          "“{name}” içinde bu kadar yok. Tutarı düşürün ya da başka bir ödeme şekli seçin.",
+      },
+    },
   });
   const party = createPartyStore(data, {
     cash: treasury.cashBridge,

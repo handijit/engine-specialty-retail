@@ -88,7 +88,7 @@ const routeOf = ({ id, kind }: SearchHit): Route | null =>
     : null;
 
 /** The sidebar in the program's words; a page with no item of its own is under its nearest. */
-const itemsOf = ({ menu, term }: RetailProgramDefinition) => {
+const itemsOf = ({ currencies, menu, term }: RetailProgramDefinition) => {
   const homeless = (id: MenuItemId, home: MenuItemId) =>
     menu.includes(id)
       ? []
@@ -103,8 +103,16 @@ const itemsOf = ({ menu, term }: RetailProgramDefinition) => {
     ...homeless("receiving", "units"),
     ...homeless("replenish", "receiving"),
   ];
+  // A goldsmith's wholesalers and workshops are on the people's list, not a tab of the deliveries.
+  const isGold = currencies.includes("HAS-G");
   return menu.map((id) => {
-    const { icon, matches = [], route, term: word } = MENU[id];
+    const { icon, route, term: word } = MENU[id];
+    const matches = [
+      ...(MENU[id].matches ?? []).filter(
+        (view) => view !== "supplier" || !isGold
+      ),
+      ...(isGold && id === "people" ? (["supplier"] as const) : []),
+    ];
     return {
       id,
       label: term(word),

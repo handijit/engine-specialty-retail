@@ -191,6 +191,14 @@ const PRODUCTS: readonly Sampled[] = [
     plu: 14,
     unit: "kg",
   },
+  {
+    // Sold out: a delivery asks for its shelf label.
+    name: "Toz şeker 1 kg",
+    group: "Kuru gıda",
+    price: 46.9,
+    cost: 34,
+    shelf: "A6",
+  },
 ];
 
 const PARENTS: Readonly<Record<string, string>> = {

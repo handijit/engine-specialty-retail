@@ -555,7 +555,7 @@ const PostDialog = ({
   readonly receiving: Receiving;
   readonly compared: Compared;
   readonly onClose: () => void;
-  readonly onDone: (hasLabels: boolean) => void;
+  readonly onDone: () => void;
 }): ReactElement => {
   const { call } = useEngine();
   const [shelfLabels, setShelfLabels] = useState(true);
@@ -589,7 +589,7 @@ const PostDialog = ({
           acceptExtras,
         });
         toast.success("Ürünler stoğa girdi.");
-        onDone(shelfLabels);
+        onDone();
       }}
     >
       {(problem) => (
@@ -635,16 +635,31 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
   const { isBusy, run } = useRun();
   const [tab, setTab] = useState<string | null>(null);
   const { ask, asked: dialog, close, closed, round } = useAsked<Dialog>();
+  /** The shelf labels these goods still wait for. */
+  const labelsOf = async (compared: Compared): Promise<readonly string[]> => {
+    const goods = new Set(
+      [...compared.lines, ...compared.extras].map(({ product }) => product)
+    );
+    const { rows } = await call<
+      Page<{ id: string; product: string; reason: string }>
+    >("labels.queue:list", { filters: { printed: false }, limit: 1_000 });
+    return rows
+      .filter(
+        ({ product, reason }) => reason === "receiving" && goods.has(product)
+      )
+      .map((row) => row.id);
+  };
   const load = useLoad(
     () =>
       Promise.all([
         call<Receiving>("purchase.receiving:get", id),
         call<Compared>("purchase.receiving.compare", { id }),
         call<readonly Reading[]>("purchase.receiving.scans", { id }),
-      ]).then(([receiving, compared, readings]) => ({
+      ]).then(async ([receiving, compared, readings]) => ({
         receiving,
         compared,
         readings,
+        labels: receiving.status === "posted" ? await labelsOf(compared) : [],
       })),
     [id]
   );
@@ -668,7 +683,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
         tabs={[{ id: "scan", label: "Okutma", content: null }]}
       />
     );
-  const { compared, readings, receiving } = data;
+  const { compared, labels, readings, receiving } = data;
   const isOpen =
     receiving.status === "scanning" || receiving.status === "checked";
   const isByHand = receiving.source === "manual";
@@ -717,28 +732,9 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
     );
     load.reload();
   };
-  const posted = async (hasLabels: boolean): Promise<void> => {
-    changed();
-    if (!hasLabels) return;
-    const { rows } = await call<Page<{ id: string; reason: string }>>(
-      "labels.queue:list",
-      { filters: { printed: false }, limit: 1_000 }
-    );
-    const own = rows.filter(({ reason }) => reason === "receiving");
-    if (own.length > 0)
-      toast.info(
-        `${formatNumber(own.length)} raf etiketi basılmayı bekliyor.`,
-        {
-          action: {
-            label: "Etiketleri bas",
-            onClick: () =>
-              void printLabels(
-                own.map((row) => row.id),
-                load.reload
-              ),
-          },
-        }
-      );
+  const slip = {
+    label: "Fişi yazdır",
+    onClick: () => void print({ output: OUTPUT.receivingSlip, record: id }),
   };
   const { label, tone } = statusOf(RECEIVING_STATUSES, receiving.status);
   const scanTab = {
@@ -857,22 +853,17 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                 isWrite: true,
                 onClick: () => ask({ kind: "post" }),
               }
-            : {
-                label: "Fişi yazdır",
-                onClick: () =>
-                  void print({ output: OUTPUT.receivingSlip, record: id }),
-              }
+            : labels.length > 0
+              ? {
+                  label: "Etiketleri bas",
+                  isWrite: true,
+                  onClick: () => void printLabels(labels, load.reload),
+                }
+              : slip
         }
         actions={
-          isOpen
-            ? [
-                {
-                  id: "print",
-                  label: "Fişi yazdır",
-                  onSelect: () =>
-                    void print({ output: OUTPUT.receivingSlip, record: id }),
-                },
-              ]
+          isOpen || labels.length > 0
+            ? [{ id: "print", label: slip.label, onSelect: slip.onClick }]
             : []
         }
         secondaryActions={
@@ -1147,9 +1138,9 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
           receiving={receiving}
           compared={compared}
           onClose={close}
-          onDone={(hasLabels) => {
+          onDone={() => {
             setTab("document");
-            void posted(hasLabels);
+            changed();
           }}
         />
       ) : null}
