@@ -1,6 +1,6 @@
 import type { PRODUCT } from "@handijitcom/engine-specialty-retail";
 
-import { useProgram, useSector } from "./program-context";
+import { useProgram } from "./program-context";
 
 type Field = keyof typeof PRODUCT.fields;
 
@@ -8,8 +8,9 @@ type Field = keyof typeof PRODUCT.fields;
 const useProductFields = (): Readonly<
   Record<"card" | "gold" | "stock" | "label", readonly Field[]>
 > => {
-  const { flags } = useProgram();
-  const { hasGold, isLoose } = useSector();
+  const { product } = useProgram();
+  const only = (...fields: readonly Field[]): readonly Field[] =>
+    fields.filter((field) => field in product.fields);
   return {
     card: [
       "name",
@@ -20,15 +21,19 @@ const useProductFields = (): Readonly<
       "sale_price",
       "purchase_price",
     ],
-    gold: hasGold ? ["gold", "carat", "fineness", "price_key"] : [],
+    gold: only("gold", "carat", "fineness", "price_key"),
     stock: ["shelf", "critical", "order_multiple"],
-    label: [
-      ...(isLoose
-        ? (["origin", "net_weight", "scale_plu"] as const satisfies Field[])
-        : []),
-      ...(hasGold ? [] : (["equivalent_group"] as const)),
-      ...flags,
-    ],
+    label: only(
+      "origin",
+      "net_weight",
+      "scale_plu",
+      "equivalent_group",
+      "alcohol",
+      "tobacco",
+      "medicine",
+      "controlled",
+      "cold_chain"
+    ),
   };
 };
 

@@ -8,7 +8,7 @@ import type {
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
 import { PAYMENT_TYPES } from "./payments";
 import type { PaymentId } from "./payments";
-import { PRODUCT_FLAGS } from "./records/catalog";
+import { PRODUCT_FLAGS, productRecord } from "./records/catalog";
 import { CONTACT_KINDS, contactRecord, CURRENCIES } from "./records/party";
 import type { ContactProfile } from "./records/party";
 import { ENGINE_TERMS } from "./terms";
@@ -69,6 +69,8 @@ type RetailProgramDefinition = Readonly<Required<RetailProgramSpec>> & {
   readonly isModuleOn: (module: string) => boolean;
   /** The people's record with this program's kinds and currencies. */
   readonly contact: RecordDefinition;
+  /** The product's record with this program's fields. */
+  readonly product: RecordDefinition;
   /** A word of the program; the key itself when it has none. */
   readonly term: (key: string) => string;
   /** The same for the screens: undefined when the program has none. */
@@ -113,6 +115,7 @@ const defineRetailProgram = ({
     flags,
     isLoose,
     contact: contactRecord({ contactKinds, currencies }),
+    product: productRecord({ currencies, flags, isLoose }),
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),
     term,

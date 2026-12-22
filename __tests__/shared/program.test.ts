@@ -52,6 +52,35 @@ describe("a program on the engine", () => {
   });
 });
 
+describe("what a program asks of a product", () => {
+  const TRADES = {
+    gold: { currencies: ["TRY", "HAS-G"], flags: [], isLoose: false },
+    loose: { currencies: ["TRY"], flags: ["alcohol"], isLoose: true },
+  } as const;
+  const asked = (trade: keyof typeof TRADES): readonly string[] =>
+    Object.keys(
+      defineRetailProgram({ ...SPEC, ...TRADES[trade] }).product.fields
+    );
+
+  it("is its trade's fields only", () => {
+    const own = [
+      "carat",
+      "scale_plu",
+      "equivalent_group",
+      "alcohol",
+      "medicine",
+    ];
+    expect(own.filter((field) => asked("gold").includes(field))).toEqual([
+      "carat",
+    ]);
+    expect(own.filter((field) => asked("loose").includes(field))).toEqual([
+      "scale_plu",
+      "equivalent_group",
+      "alcohol",
+    ]);
+  });
+});
+
 describe("the engine's lists", () => {
   it("keeps the outputs to main and guards every write", () => {
     expect(RETAIL_CHANNELS.all).toContain("core.settings.get");

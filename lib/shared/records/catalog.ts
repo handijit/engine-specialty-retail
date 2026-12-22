@@ -1,7 +1,9 @@
 import { PRODUCT_FIELDS, SYSTEM_UNITS } from "@handijitcom/domain-product";
 import { defineRecord } from "@handijitcom/engine-kit";
+import type { FieldMap, RecordDefinition } from "@handijitcom/engine-kit";
 
 import { CARATS, GOLD_KINDS } from "../gold";
+import { omit } from "../omit";
 import { DAILY_PRICES } from "./pricing";
 
 /**
@@ -212,6 +214,35 @@ const PRODUCT = defineRecord({
   },
 });
 
+/** What of the three trades a product's fields follow. */
+type ProductProfile = {
+  readonly currencies: readonly string[];
+  readonly flags: readonly string[];
+  readonly isLoose: boolean;
+};
+
+/** The product's record with only the fields one program asks for. */
+const productRecord = ({
+  currencies,
+  flags,
+  isLoose,
+}: ProductProfile): RecordDefinition => {
+  const hasGold = currencies.includes("HAS-G");
+  return {
+    ...(PRODUCT as unknown as RecordDefinition),
+    fields: omit(
+      PRODUCT.fields as FieldMap,
+      ...(hasGold
+        ? ["equivalent_group"]
+        : ["gold", "carat", "fineness", "price_key"]),
+      ...(isLoose ? [] : ["origin", "net_weight", "scale_plu"]),
+      ...PRODUCT_FLAGS.map(({ value }) => value).filter(
+        (flag) => !flags.includes(flag)
+      )
+    ),
+  };
+};
+
 /** Ürün grubu (`catalog.group`): a tab of Ürünler. */
 const PRODUCT_GROUP = defineRecord({
   id: "product_group",
@@ -367,6 +398,7 @@ export {
   PRODUCT,
   PRODUCT_FLAGS,
   PRODUCT_GROUP,
+  productRecord,
   QUICK_KEY,
   TRACKING_OPTIONS,
 };

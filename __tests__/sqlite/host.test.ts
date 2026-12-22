@@ -119,6 +119,28 @@ describe("the data process", () => {
     expect(world.refusal("dashboard.report.list")).toBe("ENGINE_MODULE_OFF");
   });
 
+  it("asks a file only for what the program keeps", () => {
+    const world = open({
+      program: defineRetailProgram({
+        id: "bakkal",
+        name: "Bakkal",
+        glyph: "program-frame",
+        currencies: ["TRY"],
+        flags: ["alcohol"],
+      }),
+    });
+    const kinds = world.call("transfer.import.kinds") as {
+      fields: { label: string }[];
+    }[];
+    const labels = kinds.flatMap(({ fields }) =>
+      fields.map(({ label }) => label)
+    );
+    expect(labels).toContain("Alkol");
+    expect(
+      labels.filter((label) => /has|USD|EUR|Ayar|Altın|İlaç/.test(label))
+    ).toEqual([]);
+  });
+
   it("takes a sector's tables and operations", () => {
     const world = open({
       sector: {

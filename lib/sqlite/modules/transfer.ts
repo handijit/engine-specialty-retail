@@ -17,7 +17,12 @@ const transferModule = ({
 }: RetailWorld): OperationTable =>
   transferOps(operations, {
     exports: ALL_RECORDS.filter(isExported),
-    imports: ALL_RECORDS.filter(isImported),
+    // A file is asked only for what the program keeps of a person and of a product.
+    imports: ALL_RECORDS.filter(isImported).map(
+      (record) =>
+        [program.contact, program.product].find(({ id }) => id === record.id) ??
+        record
+    ),
     ops,
     journal: context.journal,
     term: program.term,
