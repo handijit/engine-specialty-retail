@@ -701,6 +701,7 @@ const Orders = ({
 };
 
 const Terms = ({ frame, onChanged }: TabProps): ReactElement => {
+  const { term } = useEngine();
   const [search, setSearch] = useState("");
   const [isAdding, setAdding] = useState(false);
   const list = useRows<Term>("replenish.supplier-term", { search });
@@ -722,7 +723,7 @@ const Terms = ({ frame, onChanged }: TabProps): ReactElement => {
         search={{
           value: search,
           onChange: setSearch,
-          placeholder: "Ürün ya da tedarikçi",
+          placeholder: `Ürün ya da ${term("supplier").toLocaleLowerCase("tr-TR")}`,
         }}
         isLoading={list.isLoading}
         error={list.error}

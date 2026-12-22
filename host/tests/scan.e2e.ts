@@ -82,7 +82,7 @@ test("codes read in a burst each land on their own product", async () => {
     const box = dialog(page);
     await box.waitFor();
     const fields = box.locator("input:not([type=checkbox]):not([type=date])");
-    expect(await fields.count()).toBeGreaterThan(0);
+    await fields.first().waitFor();
     for (const [index, field] of (await fields.all()).entries()) {
       const { code } = LOOSE[index % LOOSE.length] as (typeof LOOSE)[number];
       const before = await field.inputValue();

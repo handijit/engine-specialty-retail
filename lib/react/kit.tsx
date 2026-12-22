@@ -2,6 +2,7 @@ import { formatScaled, ProgramRefusalError } from "@handijitcom/app-kit";
 import {
   useEngine,
   useLoad,
+  useTakenBack,
   sayError,
 } from "@handijitcom/app-kit/program-react";
 import {
@@ -106,11 +107,14 @@ const useRun = (): {
   const { call } = useEngine();
   const [isBusy, setBusy] = useState(false);
   const running = useRef(false);
+  // The message stays while the user goes on: whatever screen is open then shows what is there.
+  const takenBack = useTakenBack();
   const undo = async (onUndone: () => void): Promise<void> => {
     try {
       const { label } = await call<{ label: string }>("core.undo");
       toast.success(`Geri alındı: ${label}.`);
       onUndone();
+      takenBack();
     } catch (error) {
       toast.error(sayError(error));
     }

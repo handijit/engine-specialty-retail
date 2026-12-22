@@ -102,8 +102,9 @@ const createGold = ({ read }: Pick<RetailWorld, "read">): Gold => {
       productId
     );
     if (row === undefined || row.kind === null) return null;
+    // The card of anything but a coin asks for its carat.
     const carat =
-      row.kind === "coin" ? coinCarat(row.priceKey) : (row.carat ?? "24");
+      row.kind === "coin" ? coinCarat(row.priceKey) : (row.carat as string);
     return {
       kind: row.kind,
       carat,
