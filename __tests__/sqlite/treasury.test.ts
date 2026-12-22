@@ -227,7 +227,11 @@ describe("money outside a sale", () => {
       to: "2026-12-22",
     });
     const own = rows.find(({ kind }) => kind === "sale") as Row;
-    expect(own).toMatchObject({ amount: tl(100), isTakenBack: false });
+    expect(own).toMatchObject({
+      amount: tl(100),
+      kindLabel: "Satış",
+      isTakenBack: false,
+    });
     expect(sale.number).toBeDefined();
     expect(
       shop.refused("treasury.movement.reverse", {

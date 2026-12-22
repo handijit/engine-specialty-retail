@@ -17,7 +17,6 @@ import {
   ExpenseDialog,
   ReverseMovementDialog,
   TransferDialog,
-  useTreasuryTexts,
 } from "@handijitcom/domain-treasury/react";
 import { CASH_ACCOUNT } from "@handijitcom/engine-specialty-retail";
 import {
@@ -120,7 +119,9 @@ const MoneyDialog = ({
       kind={kind}
       today={today()}
       accounts={[...own].sort(
-        (a, b) => Number(b.id === from) - Number(a.id === from)
+        (a, b) =>
+          Number(b.id === from) - Number(a.id === from) ||
+          Number(b.currency === "TRY") - Number(a.currency === "TRY")
       )}
       onClose={onClose}
       onSaved={() => {
@@ -272,6 +273,7 @@ type Movement = Pick<
   MovementListRow,
   "id" | "number" | "kind" | "amount" | "currency" | "date" | "accountName"
 > & {
+  readonly kindLabel: string;
   readonly party: string | null;
   readonly description: string | null;
   readonly undo: MovementListRow["undo"];
@@ -445,7 +447,6 @@ const PendingTable = ({
 const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
-  const { movementKinds } = useTreasuryTexts();
   const [dialog, setDialog] = useState<Moving | "edit" | null>(null);
   const [undone, setUndone] = useState<Movement | null>(null);
   const [limit, setLimit] = useState(100);
@@ -567,8 +568,8 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
                         key: "kind",
                         label: "İşlem",
                         isAlwaysVisible: true,
-                        render: ({ isTakenBack, kind }) =>
-                          `${movementKinds[kind] ?? kind}${isTakenBack ? " (geri alındı)" : ""}`,
+                        render: ({ isTakenBack, kindLabel }) =>
+                          `${kindLabel}${isTakenBack ? " (geri alındı)" : ""}`,
                       },
                       {
                         key: "text",

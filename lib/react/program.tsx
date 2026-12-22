@@ -8,7 +8,7 @@ import {
   ProgramSearch,
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
-import type { SearchHit } from "@handijitcom/app-kit/react";
+import type { GuidedTour, SearchHit } from "@handijitcom/app-kit/react";
 import { ALL_RECORDS } from "@handijitcom/engine-specialty-retail";
 import type {
   MenuItemId,
@@ -57,12 +57,17 @@ import { UnitPage, UnitsPage } from "./pages/UnitPages";
 import { ProgramContext } from "./program-context";
 import type { Route } from "./routes";
 import { GlobalScan, ScannerProvider } from "./scan";
+import { toursOf } from "./tours";
 
 type RetailProgramProps = {
   readonly program: RetailProgramDefinition;
   /** The page's `window.desktop` as a client (`createClient()` of electron/renderer). */
   readonly bridge: ProgramBridge;
+  /** The guided tours of the tasks only this program has; Yardım lists them after the engine's. */
+  readonly tours?: readonly GuidedTour<Route>[];
 };
+
+const NO_TOURS: readonly GuidedTour<Route>[] = [];
 
 /** The tab a route names, for a page that keeps its own first tab otherwise. */
 const tabOf = ({ tab }: { readonly tab?: string }): { tab?: string } =>
@@ -127,13 +132,18 @@ const itemsOf = ({ currencies, menu, term }: RetailProgramDefinition) => {
 };
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
-const RetailProgram: FC<RetailProgramProps> = ({ program, bridge }) => {
+const RetailProgram: FC<RetailProgramProps> = ({
+  program,
+  bridge,
+  tours = NO_TOURS,
+}) => {
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
   // An import may be taken back from its message while another screen is open: that screen is
   // then drawn again and reads what is left.
   const [imports, setImports] = useState(0);
   const items = useMemo(() => itemsOf(program), [program]);
   const help = useMemo(() => helpOf(program), [program]);
+  const guides = useMemo(() => toursOf(program, tours), [program, tours]);
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
     [items]
@@ -295,6 +305,7 @@ const RetailProgram: FC<RetailProgramProps> = ({ program, bridge }) => {
         />
       }
       help={help}
+      tours={guides}
       helpScreenOf={helpScreenOf}
       firstRun={(done) => (
         <FirstStart

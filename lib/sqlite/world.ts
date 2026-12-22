@@ -262,7 +262,9 @@ const RATE_KEYS: Readonly<Record<string, string>> = {
 };
 
 /** What a sale does to a till: earned money, unlike a debt collected or paid. */
-const TILL_KINDS: readonly MovementKindDefinition[] = (
+const TILL_KINDS: readonly (MovementKindDefinition & {
+  readonly label: string;
+})[] = (
   [
     ["sale", "Satış", "in"],
     ["sale_return", "Satış iadesi", "out"],

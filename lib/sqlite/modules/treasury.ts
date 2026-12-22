@@ -5,6 +5,7 @@ import type {
   CloseSessionInput,
   MovementListRow,
 } from "@handijitcom/domain-treasury";
+import { TREASURY_TEXTS } from "@handijitcom/domain-treasury";
 import { accountRecord } from "@handijitcom/domain-treasury/sqlite";
 import type { RecordService } from "@handijitcom/engine-kit";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
@@ -14,6 +15,7 @@ import { z } from "zod";
 import type { GoodsMoves } from "../goods";
 import { IN, refuse } from "../kit";
 import type { Till } from "../till";
+import { TILL_KINDS } from "../world";
 import type { RetailWorld, StoredRow } from "../world";
 
 /** Goods counted with the till: coins and scrap gold, by product. */
@@ -46,6 +48,12 @@ const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
 
 const Z_LABEL = "Yazarkasa Z raporu";
 
+/** The name of every kind of movement: the package's own, and what a sale does to a till. */
+const KIND_LABELS: Readonly<Record<string, string>> = {
+  ...TREASURY_TEXTS.movementKinds,
+  ...Object.fromEntries(TILL_KINDS.map(({ id, label }) => [id, label])),
+};
+
 /** What a page shows of a movement of money. */
 type MovementView = Pick<
   MovementListRow,
@@ -60,6 +68,7 @@ type MovementView = Pick<
   | "description"
   | "undo"
 > & {
+  readonly kindLabel: string;
   readonly party: MovementListRow["partyName"];
   readonly isCollection: boolean;
   readonly isTakenBack: boolean;
@@ -69,6 +78,7 @@ const movementView = (row: MovementListRow): MovementView => ({
   id: row.id,
   number: row.number,
   kind: row.kind,
+  kindLabel: KIND_LABELS[row.kind] ?? row.kind,
   method: row.method,
   amount: row.amount,
   currency: row.currency,

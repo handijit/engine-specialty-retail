@@ -369,3 +369,41 @@ describe("what the shop owes its maker", () => {
     expect(shop.debt(maker)).toBe(tl(-400));
   });
 });
+
+describe("Has stok", () => {
+  it("weighs the jewels, the coins and the scrap in the shop", () => {
+    const shop = openJeweller();
+    shop.piece(shop.gold("jewel"), 10);
+    for (const [name, price_key, count] of [
+      ["Çeyrek", "coin.quarter", 4],
+      ["Gram", "coin.gram", 2],
+    ] as const)
+      shop.gold("coin", { name, price_key, opening_stock: count * ONE });
+    shop.gold("scrap", { opening_stock: 5 * ONE });
+    const { rows } = shop.call<{ rows: { values: Row }[] }>(
+      "dashboard.report.page",
+      {
+        id: "idcheck.gold-stock",
+        request: {
+          filters: { as_of: "2026-12-22" },
+          limit: 10,
+          grouping: null,
+        },
+      }
+    );
+    expect(
+      rows.map(({ values }) => [
+        values.name,
+        values.carat,
+        values.pieces,
+        values.gross,
+        values.fine,
+      ])
+    ).toEqual([
+      ["Bilezik", "22 ayar", 1, 10 * ONE, 91_600],
+      ["Çeyrek", "22 ayar", 4, 70_160, 64_267],
+      ["Hurda 22", "22 ayar", 0, 5 * ONE, 45_800],
+      ["Gram", "24 ayar", 2, 2 * ONE, 19_900],
+    ]);
+  });
+});

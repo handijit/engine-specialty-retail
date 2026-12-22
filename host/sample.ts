@@ -314,7 +314,9 @@ export const SAMPLE: SampleScript = (call, { has, on, today }) => {
     unit: "adet",
     tracking: "serial",
     vat_rate: 2_000,
-    sale_price: 18_500 * ONE,
+    ...(has("idcheck")
+      ? { gold: "jewel", carat: "14" }
+      : { sale_price: 18_500 * ONE }),
     purchase_price: 14_200 * ONE,
   });
   for (const [grams, shelf] of [
@@ -339,6 +341,7 @@ export const SAMPLE: SampleScript = (call, { has, on, today }) => {
         rows: [
           { key: "gold.24", buy: 5_940, sell: 6_010 },
           { key: "gold.22", buy: 5_440, sell: 5_560 },
+          { key: "gold.14", buy: 3_460, sell: 3_540 },
           { key: "gold.exchange", buy: 5_930, sell: 5_990 },
           { key: "coin.quarter", buy: 9_980, sell: 10_260 },
           { key: "currency.usd", buy: 42.6, sell: 42.9 },

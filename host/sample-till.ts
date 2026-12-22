@@ -221,6 +221,7 @@ export const tillSample = (
       purchase_price: 10_050 * ONE,
     });
     save("pricing.labour", { carat: "22", sell: 60, least: 40 });
+    save("pricing.labour", { carat: "14", sell: 180, least: 120 });
     call("pos.buyback", {
       requestId: requestId(),
       contact: person("Ayşe Yılmaz"),

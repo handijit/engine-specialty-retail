@@ -30,6 +30,27 @@ test("QA gates", async () => {
   assertQaPassed(report);
 });
 
+test("QA guided tours", async () => {
+  test.setTimeout(10 * 60_000);
+  const { app, page } = await launchHost();
+  await passFirstStart(page, { company: "Demir Market", isSample: true });
+  const qa = defineQa({
+    app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+    routes: [{ name: "Bugün", open: { menu: "Bugün" } }],
+    viewports: [{ width: 1280, height: 800 }],
+    themes: ["light"],
+    tours: {
+      open: () => page.getByText("Yardım", { exact: true }).first().click(),
+    },
+  });
+  const report = await runQa(page, qa, {
+    out: join(import.meta.dirname, "../qa-report/tours"),
+    checks: ["tours"],
+  });
+  await app.close();
+  assertQaPassed(report);
+});
+
 test("QA gates of the read-only program", async () => {
   test.setTimeout(30 * 60_000);
   const { app, page } = await launchReadOnlyHost("Demir Market");

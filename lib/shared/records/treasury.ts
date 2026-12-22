@@ -15,7 +15,7 @@ const CASH_ACCOUNT = defineRecord({
       options: [
         { value: "cash", label: "Kasa" },
         { value: "bank", label: "Banka hesabı" },
-        { value: "pos", label: "Kart alacağı" },
+        { value: "pos", label: "Alacak hesabı" },
       ],
     },
     currency: ACCOUNT_FIELDS.currency,

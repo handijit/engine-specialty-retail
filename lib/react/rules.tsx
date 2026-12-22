@@ -71,7 +71,7 @@ const TOLERANCE: NumberRule = {
 };
 const REMINDER_DAYS: NumberRule = {
   key: SETTING.reminderDays,
-  label: "Hatırlatma",
+  label: "Kaç gün önce hatırlatılsın",
   hint: "İlacı ya da raporu bu kadar gün içinde bitecek hasta hatırlatılır.",
   unit: "gün",
   digits: 0,

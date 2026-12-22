@@ -505,6 +505,7 @@ describe("an institution's month", () => {
       })
       .rows.map((row) => row.values);
     expect(values).toMatchObject({
+      period: expect.stringMatching(/^\d{2}\.\d{4}$/) as string,
       claims: 4,
       billed: tl(340),
       fees: tl(20),

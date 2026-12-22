@@ -7,7 +7,7 @@ import {
 } from "@handijitcom/report";
 import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
-import { CARATS } from "./gold";
+import { CARATS, COIN_GRAMS, finenessOf } from "./gold";
 import { GROUP_COLUMN, PRODUCT_SQL, PRODUCT_JOIN, TRY } from "./report-parts";
 import { CLAIM_KINDS, NOTICE_KINDS } from "./records/claims";
 import { JOB_KINDS, JOB_STATUSES } from "./records/repairs";
@@ -26,6 +26,13 @@ const grams = (key: string, label: string): ReportColumn => ({
 const CARAT_SQL = `COALESCE(json_extract(p.custom_json, '$.carat'), '24')`;
 const FINENESS_SQL = `COALESCE(json_extract(p.custom_json, '$.fineness'), CASE ${CARAT_SQL}
   ${CARATS.map(({ fineness, value }) => `WHEN '${value}' THEN ${String(fineness)}`).join(" ")} END)`;
+const COIN_SQL = "json_extract(p.custom_json, '$.price_key')";
+/** A gram coin is minted of fine gold, the others of 22 carats. */
+const COIN_CARAT_SQL = `CASE ${COIN_SQL} WHEN 'coin.gram' THEN '24' ELSE '22' END`;
+const COIN_FINENESS_SQL = `CASE ${COIN_SQL} WHEN 'coin.gram' THEN ${String(finenessOf("24"))} ELSE ${String(finenessOf("22"))} END`;
+const COIN_GRAMS_SQL = `CASE ${COIN_SQL} ${Object.entries(COIN_GRAMS)
+  .map(([key, grams]) => `WHEN '${key}' THEN ${String(grams)}`)
+  .join(" ")} END`;
 const PATIENT_JOIN = `JOIN party_contact h ON h.id = c.patient_contact_id
   JOIN party_contact i ON i.id = c.institution_contact_id`;
 const BY_INSTITUTION = {
@@ -43,7 +50,7 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
     description:
       "Kurumların dönem ve gruba göre reçete sayısı, tutarı, kesintisi ve kalan borcu.",
     keywords: "sgk kurum alacak kesinti fatura",
-    source: `SELECT d.id AS id, d.period AS period, i.name AS institution, i.search AS account_search,
+    source: `SELECT d.id AS id, d.period AS period_sort, substr(d.period, 6, 2) || '.' || substr(d.period, 1, 4) AS period, i.name AS institution, i.search AS account_search,
         d.group_code AS grp, COUNT(c.id) AS claims, COALESCE(SUM(c.patient_share + c.institution_share), 0) AS total,
         COALESCE(SUM(c.institution_share), 0) AS billed, COALESCE(SUM(c.exam_fee), 0) AS fees,
         COALESCE((SELECT SUM(k.amount) FROM retail_claim_deduction k WHERE k.period_id = d.id), 0) AS deducted,
@@ -55,7 +62,7 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
       WHERE d.deleted_at IS NULL GROUP BY d.id`,
     rowKey: "id",
     columns: [
-      reportColumn.text("period", "Dönem", { sort: "period" }),
+      reportColumn.text("period", "Dönem", { sort: "period_sort" }),
       reportColumn.text("institution", "Kurum", { width: 28 }),
       reportColumn.text("grp", "Grup"),
       reportColumn.integer("claims", "Reçete", "sum"),
@@ -165,7 +172,6 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
       },
     ],
     groupings: [{ key: "name", label: "İlaca göre", columns: ["name"] }],
-    defaultGrouping: "name",
     sort: { key: "day", direction: "asc" },
   }),
   defineReport({
@@ -248,7 +254,12 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
           UNION ALL SELECT v.id, ${PRODUCT_SQL}, ${CARAT_SQL} || ' ayar', 0, t.quantity,
             CAST(ROUND(CAST(t.quantity AS REAL) * ${FINENESS_SQL} / 1000) AS INTEGER)
           FROM stock_item_total t JOIN product_variant v ON v.id = t.variant_id ${PRODUCT_JOIN}
-          WHERE t.quantity > 0 AND json_extract(p.custom_json, '$.gold') = 'scrap')`,
+          WHERE t.quantity > 0 AND json_extract(p.custom_json, '$.gold') = 'scrap'
+          UNION ALL SELECT v.id, ${PRODUCT_SQL}, ${COIN_CARAT_SQL} || ' ayar', t.quantity / 10000,
+            t.quantity * ${COIN_GRAMS_SQL} / 10000,
+            CAST(ROUND(CAST(t.quantity AS REAL) * ${COIN_GRAMS_SQL} / 10000 * ${COIN_FINENESS_SQL} / 1000) AS INTEGER)
+          FROM stock_item_total t JOIN product_variant v ON v.id = t.variant_id ${PRODUCT_JOIN}
+          WHERE t.quantity > 0 AND json_extract(p.custom_json, '$.gold') = 'coin')`,
       params: [day as string],
     }),
     rowKey: "id",
