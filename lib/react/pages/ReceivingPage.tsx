@@ -100,6 +100,12 @@ type Compared = {
   readonly totals: {
     readonly subtotal: number;
     readonly vat: number;
+    /** The taxes beside VAT, by name; a withheld one below zero. */
+    readonly otherTaxes: readonly {
+      readonly name: string;
+      readonly amount: number;
+    }[];
+    readonly withholding: number;
     readonly payable: number;
   };
   readonly unmapped: number;
@@ -912,6 +918,19 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                       label="KDV"
                       value={formatMoney(compared.totals.vat)}
                     />
+                    {compared.totals.otherTaxes.map(({ name, amount }) => (
+                      <Fact
+                        key={name}
+                        label={name}
+                        value={formatMoney(amount)}
+                      />
+                    ))}
+                    {compared.totals.withholding === 0 ? null : (
+                      <Fact
+                        label="KDV tevkifatı"
+                        value={formatMoney(-compared.totals.withholding)}
+                      />
+                    )}
                     <Fact
                       label="Toplam"
                       value={formatMoney(compared.totals.payable)}

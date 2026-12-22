@@ -1,8 +1,8 @@
 // A large purchase of scrap: the law asks who sold it, with a photo of their document.
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { qaFolder } from "@handijitcom/qa";
 import { expect, test } from "@playwright/test";
 
 import {
@@ -28,7 +28,7 @@ test("a large purchase keeps the seller's identity with its photo", async () => 
   const { app, page } = await launchHost();
   page.setDefaultTimeout(8_000);
   await passFirstStart(page, { company: "Demir Kuyum", isSample: true });
-  const photo = join(mkdtempSync(join(tmpdir(), "identity-")), "kimlik.png");
+  const photo = join(qaFolder("qa-identity-"), "kimlik.png");
   writeFileSync(photo, PHOTO);
   await answerDialogs(app, { open: photo, save: photo });
 

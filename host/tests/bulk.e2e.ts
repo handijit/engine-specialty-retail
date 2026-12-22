@@ -1,9 +1,9 @@
 // A bulk price change of a big shop, driven in the built host: the user sees how far it is, works
 // on another screen meanwhile, and one that was cut off half way finishes it at the next start.
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { qaFolder } from "@handijitcom/qa";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -27,7 +27,7 @@ test("a bulk price change shows its progress and outlives the program", async ()
   test.setTimeout(120_000);
   const { app, folder, page } = await launchHost();
   await passFirstStart(page, { company: "Demir Market", isSample: false });
-  const file = join(mkdtempSync(join(tmpdir(), "qa-")), "urunler.csv");
+  const file = join(qaFolder("qa-"), "urunler.csv");
   writeFileSync(
     file,
     [

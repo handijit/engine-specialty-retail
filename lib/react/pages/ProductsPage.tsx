@@ -26,6 +26,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { useBulkPriceRun } from "../bulk-price-run";
 import { usePrintLabels } from "../devices";
 import { labelOf, listFooter, price, quantity, useRun } from "../kit";
 import type { Frame } from "../kit";
@@ -385,12 +386,13 @@ const ExpiringList = ({ frame, onChanged }: TabProps): ReactElement => {
   const navigation = useNavigation<Route>();
   const print = usePrintLabels();
   const { isBusy, run } = useRun();
+  const { round } = useBulkPriceRun();
   const [dialog, setDialog] = useState<"discount" | "return" | "scrap" | null>(
     null
   );
   const list = useLoad(
     () => call<{ rows: readonly ExpiringLot[] }>("expiry.list", {}),
-    []
+    [round]
   );
   const wanted = search.trim().toLocaleLowerCase("tr-TR");
   const rows = (list.data?.rows ?? []).filter(({ code, lotNo, name }) =>
@@ -816,6 +818,7 @@ const ProductsPage: FC<{ readonly tab?: string }> = ({ tab = "all" }) => {
   const { hasClaims } = useSector();
   const panels = useProductPanels();
   const moreActions = useProductActions();
+  const { round } = useBulkPriceRun();
   const counts = useLoad(
     () =>
       Promise.all([
@@ -825,7 +828,7 @@ const ProductsPage: FC<{ readonly tab?: string }> = ({ tab = "all" }) => {
           limit: 1,
         }),
       ]).then(([today, debts]) => ({ ...today, debts: debts.total })),
-    []
+    [round]
   );
   const { critical, debts, expiring, labels, products } = counts.data ?? {};
   const tabs = {

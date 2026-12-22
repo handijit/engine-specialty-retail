@@ -3,7 +3,10 @@ import {
   RECEIVING,
   sheetLines,
 } from "@handijitcom/engine-specialty-retail";
-import { readReceivedInvoice } from "@handijitcom/domain-commercial-document";
+import {
+  breakdownRows,
+  readReceivedInvoice,
+} from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
   DocumentLine,
@@ -265,6 +268,8 @@ const purchaseModule = (
       totals: {
         subtotal: document.totals.subtotal,
         vat: document.totals.vatTotal,
+        otherTaxes: document.otherTaxes,
+        withholding: document.totals.withholdingTotal,
         payable: document.totals.payable,
       },
       unmapped: lines.filter(({ state }) => state === "unmapped").length,
@@ -414,6 +419,11 @@ const purchaseModule = (
             unitPrice: line.unitPrice,
             discountAmount: line.discountAmount,
             vatRate: line.vatRate,
+            taxes: {
+              otv: line.otv,
+              otherTaxes: line.otherTaxes,
+              withholding: line.withholding,
+            },
             origin: {
               name: line.name,
               sellerCode: line.sellerCode,
@@ -620,13 +630,13 @@ const purchaseModule = (
     const draft = documentOf(row);
     const document = documents.finalize(draft.id, draft.version);
 
-    /** One of a product without VAT: what is paid over what came, or what should have come. */
+    /** One of a product without VAT, its ÖTV and other taxes in it: what is paid over what came, or what should have come. */
     const costs = new Map<string, { amount: number; expected: number }>();
     for (const line of document.lines) {
       const variant = (line.item as { id: string }).id;
       const kept = costs.get(variant) ?? { amount: 0, expected: 0 };
       costs.set(variant, {
-        amount: kept.amount + line.baseAmount,
+        amount: kept.amount + line.lineTotal - line.vatAmount,
         expected: kept.expected + expectedOf(line),
       });
     }
@@ -693,11 +703,7 @@ const purchaseModule = (
           { label: "Gelen", value: "line.received", isNumber: true },
           { label: "Tutar", value: "line.amount | money", isNumber: true },
         ],
-        totals: [
-          { label: "Ara toplam", value: "facts.subtotal | money" },
-          { label: "KDV", value: "facts.vat | money" },
-          { label: "TOPLAM", value: "facts.payable | money" },
-        ],
+        totals: "breakdown",
         signatures: ["TESLİM EDEN", "TESLİM ALAN"],
       },
       {
@@ -711,7 +717,7 @@ const purchaseModule = (
         read: (id) => {
           const row = receivings.require(id);
           const document = documentOf(row);
-          const { extras, lines, totals } = compare(row);
+          const { extras, lines } = compare(row);
           return {
             no: numberOf(row),
             facts: {
@@ -720,7 +726,7 @@ const purchaseModule = (
               ).supplier_name,
               date: document.date,
               postedAt: row.posted_at,
-              ...totals,
+              breakdown: breakdownRows(document),
               note: null,
             },
             lines: [

@@ -1,6 +1,7 @@
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { useState } from "react";
 
+import { useBulkPriceRun } from "./bulk-price-run";
 import { useSettled } from "./use-settled";
 
 type Listed<Row> = {
@@ -38,6 +39,8 @@ const useRows = <Row>(
   } = {}
 ): Rows<Row> => {
   const { call } = useEngine();
+  // A bulk price change ends on whatever screen is open: its prices are read again.
+  const { round } = useBulkPriceRun();
   const settled = useSettled(search.trim());
   const key = JSON.stringify([channel, settled, filters]);
   const [asked, setAsked] = useState({ key, limit: PAGE });
@@ -51,7 +54,7 @@ const useRows = <Row>(
             limit,
           })
         : Promise.resolve(null),
-    [key, limit, isOn]
+    [key, limit, isOn, round]
   );
   const rows = load.data?.rows ?? [];
   const total = load.data?.total ?? 0;

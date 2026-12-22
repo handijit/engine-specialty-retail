@@ -1,10 +1,10 @@
 // The main tasks of the three programs within their budget of clicks (program-docs
 // ux/specialty-retail.md section 5), done as a user does them: from the menu, on the sample.
 // What is read, typed or chosen by the keyboard is no click.
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { qaFolder } from "@handijitcom/qa";
 import { expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
@@ -428,7 +428,7 @@ test("the main tasks stay within their clicks", async () => {
     await page.getByRole("textbox", { name, exact: true }).fill(value);
   await button(page, "Kaydet").click();
   await said(page, "Firma bilgileri kaydedildi.");
-  const folder = mkdtempSync(join(tmpdir(), "budget-"));
+  const folder = qaFolder("qa-budget-");
   const only = process.env["TASK"];
   const over: string[] = [];
   for (const { budget, id, run } of TASKS) {

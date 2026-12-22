@@ -33,6 +33,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { useBulkPriceRun } from "../bulk-price-run";
 import { usePrintLabels } from "../devices";
 import { Fact, labelOf, ONE, price, quantity, useRun } from "../kit";
 import type { Page } from "../kit";
@@ -179,9 +180,10 @@ const EditButton = ({
 /** Fiyat geçmişi: every price it had, the newest first. */
 const PriceHistory: FC<{ readonly product: string }> = ({ product }) => {
   const { call } = useEngine();
+  const { round } = useBulkPriceRun();
   const load = useLoad(
     () => call<readonly PriceChange[]>("pricing.history", { product }),
-    [product]
+    [product, round]
   );
   return (
     <DataTable<PriceChange>
@@ -310,6 +312,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const [dialog, setDialog] = useState<Dialog>(null);
   const [tagged, setTagged] = useState<Lot | null>(null);
   const lots = useRows<Lot>("stock.lot", { filters: { product: [id] } });
+  const { round } = useBulkPriceRun();
   const load = useLoad(async () => {
     const [product, stock, movements, barcodes, equivalents, warehouses] =
       await Promise.all([
@@ -333,7 +336,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
       warehouses: warehouses.rows,
       group: group.name,
     };
-  }, [id]);
+  }, [id, round]);
   const { data } = load;
   const close = (): void => setDialog(null);
   const changed = (): void => {

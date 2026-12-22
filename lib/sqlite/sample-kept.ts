@@ -4,15 +4,9 @@ import type { SampleKeepOptions } from "@handijitcom/engine-kit/sqlite";
 
 import type { RetailWorld, StoredRow } from "./world";
 
-/** What a sample record of this engine is whole with when the shop's own work stands on it. */
+/** What a sample record is whole with in this engine's own tables, when the shop's own work stands on it. */
 const RETAIL_KEEP: SampleKeepOptions = {
   parts: [
-    // A sale, and what it wrote in the stock, the till and the account.
-    ["pos_cart_line", "cart_id"],
-    ["pos_payment", "cart_id"],
-    ["stock_movement", "source_id"],
-    ["treasury_movement", "source_id"],
-    ["party_movement", "source_id"],
     ["retail_goods_tender", "payment_id"],
     ["retail_line_usage", "line_id"],
     ["retail_official_notice", "source_id"],

@@ -216,6 +216,12 @@ describe("a bulk change", () => {
     );
     expect(saleOf(shop, milk)).toBe(40 * ONE);
     expect(saleOf(shop, bread)).toBe(11.25 * ONE);
+    // A change of the card beside its price is no price change.
+    shop.save(
+      "catalog.product",
+      { purchase_price: 30 * ONE },
+      shop.call("catalog.product:get", milk.id)
+    );
     expect(shop.call("pricing.history", { product: milk.id })).toHaveLength(3);
   });
 

@@ -63,6 +63,8 @@ const INVOICE = defineRecord({
       "status",
       "subtotal",
       "vat_total",
+      "other_tax_text",
+      "withholding_total",
       "payable",
       "e_document_number",
     ],

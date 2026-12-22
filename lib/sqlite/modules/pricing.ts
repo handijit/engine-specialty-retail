@@ -27,6 +27,9 @@ import type { Prices } from "../prices";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
 /** A product's price in a bulk change: its variant, the price before and the price after. */
+/** Far above what one product is ever changed: its whole journal is read. */
+const MOST_ENTRIES = 100_000;
+
 type PlannedPrice = readonly [string, number, number];
 type RunRow = StoredRow & {
   readonly plan_json: string;
@@ -702,15 +705,21 @@ const pricingModule = (
         input: z.object({ product: IN.id }),
         run: ({ product: id }) => {
           const { variantId } = world.variantOf(id);
-          const card = read.all<{ at: string; before: string; after: string }>(
-            `SELECT at, json_extract(changes, '$.sale_price[0]') AS before,
-                json_extract(changes, '$.sale_price[1]') AS after
-              FROM data_journal WHERE table_name = 'product_variant' AND row_id = ?
-                AND op IN ('insert', 'update')
-                AND json_type(changes, '$.sale_price') = 'array'
-              ORDER BY seq DESC LIMIT 200`,
-            variantId
-          );
+          // Read by the package: it packs an encrypted file's older entries.
+          const card = data.journal
+            .read({
+              table: "product_variant",
+              rowId: variantId,
+              limit: MOST_ENTRIES,
+            })
+            .flatMap(({ at, changes }) => {
+              const { sale_price: change } = changes;
+              return Array.isArray(change)
+                ? [{ at, before: change[0], after: change[1] }]
+                : [];
+            })
+            .reverse()
+            .slice(0, 200);
           const table = read.all<{
             at: string;
             day: string;

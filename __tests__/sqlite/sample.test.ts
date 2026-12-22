@@ -4,9 +4,13 @@ import {
   MODULE_LIST,
   ALL_RECORDS,
 } from "@handijitcom/engine-specialty-retail";
+import type { DataContext } from "@handijitcom/data/sqlite";
+import { moduleTables } from "@handijitcom/engine-kit/sqlite";
+import { auditSampleRemoval } from "@handijitcom/engine-kit/testing";
 import { describe, expect, it } from "vitest";
 
 import { SAMPLE } from "../../host/sample";
+import { RETAIL_MIGRATION_CHAIN } from "../../lib/sqlite/chain";
 import { openShop } from "../support/shop";
 import type { Row } from "../support/shop";
 import { cash, openCounter, tl } from "../support/till";
@@ -205,6 +209,60 @@ describe("the sample shop", () => {
       expect(shop.onHand(id)).toBe(after.get(id));
     expect(shop.rows("catalog.product").length).toBeGreaterThan(0);
   });
+
+  /** What the user does on the sample before it goes. */
+  const OWN: Readonly<
+    Record<string, (shop: ReturnType<typeof openCounter>) => void>
+  > = {
+    nothing: () => undefined,
+    "a sale of its product": (shop) => {
+      const [tea] = shop.rows("catalog.product", { search: "Çay" }) as [Row];
+      shop.sale(tea, 1, [cash((tea["sale_price"] as number) / 10_000)]);
+    },
+    "a debt of its customer collected": (shop) => {
+      const debtor = shop
+        .rows("party.contact", { filters: { kind: ["customer"] } })
+        .find((row) => shop.debt(row) > tl(1)) as Row;
+      shop.call("billing.collect", {
+        contact: debtor.id,
+        amount: tl(1),
+        method: "cash",
+      });
+    },
+    "a sale of its taken back": (shop) => {
+      const sale = shop
+        .rows("pos.sale", { limit: 100 })
+        .find(({ status }) => status === "credit") as Row;
+      shop.giveBack(sale as never, [1]);
+    },
+  };
+
+  it.each(Object.entries(OWN))(
+    "goes without a broken link, an orphan part or a wrong balance after %s",
+    (_name, does) => {
+      let data: DataContext | undefined;
+      const shop = openCounter(
+        openShop({
+          sector: {
+            sample: SAMPLE,
+            operations: (world) => {
+              ({ data } = world);
+              return {};
+            },
+          },
+        })
+      );
+      shop.call("sample.load");
+      does(shop);
+      expect(
+        auditSampleRemoval({
+          data: data as DataContext,
+          registry: moduleTables(RETAIL_MIGRATION_CHAIN),
+          clear: () => shop.call("sample.clear"),
+        })
+      ).toEqual([]);
+    }
+  );
 
   it("leaves the file as it was, a year of nights later", () => {
     let now = Date.parse("2026-12-22T09:00:00.000Z");

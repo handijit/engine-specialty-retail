@@ -4,6 +4,7 @@ import {
   SHORTAGE,
   SUPPLIER_TERM,
 } from "@handijitcom/engine-specialty-retail";
+import { breakdownRows } from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
   DocumentSummary,
@@ -290,11 +291,7 @@ const replenishModule = (
           },
           { label: "Tutar", value: "line.amount | money", isNumber: true },
         ],
-        totals: [
-          { label: "Ara toplam", value: "facts.subtotal | money" },
-          { label: "KDV", value: "facts.vat | money" },
-          { label: "TOPLAM", value: "facts.payable | money" },
-        ],
+        totals: "breakdown",
       },
       {
         frozen: (id) => orderOf(id).status !== "draft",
@@ -312,9 +309,7 @@ const replenishModule = (
               supplier: partyName(document),
               date: document.date,
               delivery: document.deliveryDate,
-              subtotal: document.totals.subtotal,
-              vat: document.totals.vatTotal,
-              payable: document.totals.payable,
+              breakdown: breakdownRows(document),
               note: document.note,
             },
             lines: orderLines(id).map((line) => ({

@@ -41,6 +41,8 @@ type AskedLine = {
   readonly discountRate?: number;
   readonly discountAmount?: number;
   readonly vatRate: number;
+  /** The taxes beside VAT and the withheld VAT the supplier wrote on the line. */
+  readonly taxes?: Pick<LineInput, "otherTaxes" | "otv" | "withholding">;
   readonly origin?: LineOrigin;
 };
 
@@ -109,6 +111,7 @@ const createPurchases = (
     head,
     origin,
     quantity,
+    taxes = {},
     unitPrice,
     vatRate,
   }: AskedLine): LineInput => ({
@@ -120,6 +123,7 @@ const createPurchases = (
     discountRates: discountRate === 0 ? [] : [discountRate as Pct2],
     discountAmount: discountAmount as Kurus,
     vatRate: vatRate as Pct2,
+    ...taxes,
     exemptionCode: vatRate === 0 ? NO_VAT_REASON : null,
     tracksStock: head !== null,
     warehouse: { type: "stock.warehouse", id: world.shop() },

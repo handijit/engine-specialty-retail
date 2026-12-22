@@ -1,10 +1,10 @@
 // A shop's own work, driven in the built host as a user does (program-docs ux/specialty-retail.md
 // section 4): a product and its carton, a scale's label, a raise taken back, a delivery read
 // against its invoice, a batch reduced before its last day, a count, the labels and an order.
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { qaFolder } from "@handijitcom/qa";
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
@@ -58,7 +58,7 @@ const closePreview = async (page: Page): Promise<void> => {
 
 test("a shop's day", async () => {
   test.setTimeout(240_000);
-  const folder = mkdtempSync(join(tmpdir(), "retail-"));
+  const folder = qaFolder("qa-tasks-");
   const { app, page } = await launchHost();
   page.setDefaultTimeout(8_000);
   await passFirstStart(page, { company: "Demir Market", isSample: true });
@@ -108,9 +108,8 @@ test("a shop's day", async () => {
     await menu(page, "Ürünler");
     await expect(row(page, /Çay 1 kg/)).toContainText("285,90 TL");
     await button(page, "Geri al").click();
-    await said(page, /^Geri alındı/);
-    await menu(page, "Bugün");
-    await menu(page, "Ürünler");
+    await said(page, "5 ürünün fiyatı geri alındı.");
+    // The list that is open shows the old price again.
     await expect(row(page, /Çay 1 kg/)).toContainText("259,90 TL");
   });
 

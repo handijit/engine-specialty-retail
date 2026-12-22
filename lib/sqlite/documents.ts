@@ -23,7 +23,8 @@ type Sheet = {
   readonly boxes: readonly Box[];
   readonly heading: string;
   readonly cells: readonly Cell[];
-  readonly totals: readonly Box[];
+  /** `breakdown`: a commercial document's own amounts (`facts.breakdown`, `breakdownRows`). */
+  readonly totals: "breakdown" | readonly Box[];
   readonly signatures?: readonly string[];
 };
 
@@ -65,11 +66,16 @@ ${boxes
       .join("")}</tr>
 {{/each}}  </tbody>
 </table>
-<table class="hd-totals"><tbody>${totals
-      .map(
-        ({ label, value }) => `<tr><td>${label}</td><td>{{${value}}}</td></tr>`
-      )
-      .join("")}</tbody></table>
+<table class="hd-totals"><tbody>${
+      totals === "breakdown"
+        ? "{{#each facts.breakdown as row}}<tr><td>{{row.label}}</td><td>{{row.amount | money}}</td></tr>{{/each}}"
+        : totals
+            .map(
+              ({ label, value }) =>
+                `<tr><td>${label}</td><td>{{${value}}}</td></tr>`
+            )
+            .join("")
+    }</tbody></table>
 ${
   signatures.length === 0
     ? ""

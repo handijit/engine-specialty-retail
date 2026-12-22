@@ -205,6 +205,39 @@ describe("an invoice from its file", () => {
     ).toBe(receiving.supplier);
   });
 
+  it("keeps the ÖTV of the supplier's invoice, names it and takes it into the cost", () => {
+    const shop = openShop();
+    const heater = shop.product({ name: "Isıtıcı", vat_rate: 2_000 });
+    const receiving = start(shop, {
+      source: "xml",
+      createSupplier: true,
+      xml: invoiceXml([{ name: "Isıtıcı", quantity: 2, price: 1000, otv: 20 }]),
+    });
+    const { lines, totals } = compare(shop, receiving);
+    expect(totals).toEqual({
+      subtotal: 200_000,
+      vat: 48_000,
+      otherTaxes: [{ name: "ÖTV", amount: 40_000 }],
+      withholding: 0,
+      payable: 288_000,
+    });
+    shop.call("purchase.receiving.mapItem", {
+      id: receiving.id,
+      line: lines[0]!.line,
+      product: heater.id,
+    });
+    shop.call("purchase.receiving.scan", {
+      id: receiving.id,
+      product: heater.id,
+      quantity: 2 * ONE,
+    });
+    post(shop, receiving);
+    // 1.000,00 and its 200,00 of ÖTV, with VAT.
+    expect(shop.call<Row>("catalog.product:get", heater.id)).toMatchObject({
+      purchase_price: 1440 * ONE,
+    });
+  });
+
   it("takes the free goods into the cost and asks about goods the invoice does not have", () => {
     const shop = openShop();
     const milk = shop.product({ barcode: MILK });
