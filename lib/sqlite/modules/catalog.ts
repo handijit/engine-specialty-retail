@@ -118,14 +118,18 @@ const catalogModule = (
   /** The VAT of a group's new product: its own, else the nearest group's above it, else 1 %. */
   const groupVat = (group: string | null): Pct2 => {
     const rates = settings.read(SETTING.groupVat) as Record<string, number>;
-    const byId = new Map(
-      product.groups.list().map((row) => [row.id as string, row.parentId])
-    );
-    for (let id = group; id !== null; id = byId.get(id) ?? null) {
-      const rate = rates[id];
-      if (rate !== undefined) return rate as Pct2;
-    }
-    return BASE_VAT;
+    // Only the group's own line of ancestors: an import asks this for every row.
+    const nearest = read
+      .all<{ id: string }>(
+        `WITH RECURSIVE up(id, depth) AS (
+           SELECT ?, 1
+           UNION ALL SELECT g.parent_id, up.depth + 1 FROM product_group g
+             JOIN up ON up.id = g.id WHERE g.parent_id IS NOT NULL)
+         SELECT id FROM up ORDER BY depth`,
+        group
+      )
+      .find(({ id }) => rates[id] !== undefined);
+    return (nearest === undefined ? BASE_VAT : rates[nearest.id]) as Pct2;
   };
 
   const withFields = (

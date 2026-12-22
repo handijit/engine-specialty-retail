@@ -52,6 +52,7 @@ const labelsModule = (
         after: priceOf(event.input as never),
       });
     }
+    if (event.type === "product.variant.priced") labels.priceChanged(event);
     if (event.type === "product.product.removed")
       for (const id of event.variantIds) labels.forget("variant_id", id);
     if (event.type === "product.variant.saved" && event.isNew) {

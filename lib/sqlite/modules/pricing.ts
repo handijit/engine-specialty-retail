@@ -3,7 +3,6 @@ import {
   MARGIN_TARGET,
   PRICE_RULE,
 } from "@handijitcom/engine-specialty-retail";
-import type { ProductDetail, ProductId } from "@handijitcom/domain-product";
 import { changedPrice } from "@handijitcom/domain-pricing";
 import type { PriceChange } from "@handijitcom/domain-pricing";
 import { mulDiv } from "@handijitcom/decimal";
@@ -344,17 +343,8 @@ const pricingModule = (
       .filter((row) => key === "" || uniqueKey(row.brand) === key)
       .map((row) => world.headOf(row.id));
   };
-  const setPrice = (head: VariantHead, price: number): void => {
-    const card = product.products.get(
-      head.productId as ProductId
-    ) as ProductDetail;
-    product.products.save({
-      ...card,
-      variants: card.variants.map((variant) => ({
-        ...variant,
-        salePrice: price as Price4,
-      })),
-    });
+  const setPrice = ({ variantId }: VariantHead, price: number): void => {
+    product.variants.setSalePrice(variantId, price as Price4);
   };
   const priceRow = (
     head: VariantHead,

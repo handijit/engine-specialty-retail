@@ -173,7 +173,7 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
     );
     time(
       "bulk change of a quarter",
-      30_000,
+      5_000,
       () =>
         shop.call("pricing.bulkChange", {
           groups: groups.slice(0, 10),
@@ -181,7 +181,7 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
         }),
       1
     );
-    time("bulk change undone", 30_000, () => shop.call("core.undo"), 1);
+    time("bulk change undone", 5_000, () => shop.call("core.undo"), 1);
     process.stdout.write(`${JSON.stringify(taken, null, 2)}\n`);
     expect(over).toEqual([]);
   });
