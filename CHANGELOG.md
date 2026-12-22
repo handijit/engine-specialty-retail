@@ -10,4 +10,7 @@ All notable changes to this package are documented here. The format follows
 
 - The engine's frame: its entries, the settings table, the shared operations (settings, first
   start, search, transfer, sample, reports, outputs), the program shell and the host.
-- Requires @handijitcom/engine-kit ^2.2.2 and @handijitcom/app-kit ^7.2.2.
+- The half that needs no till: products and barcodes, prices and their history, stock, use-by
+  dates, counts, labels, devices, order suggestions and goods receipts, with their screens,
+  outputs and reports.
+- Requires @handijitcom/engine-kit ^2.4.1, @handijitcom/app-kit ^7.5.0 and @handijitcom/domain-stock ^2.6.0.

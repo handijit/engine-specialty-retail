@@ -303,9 +303,44 @@ export const SAMPLE: SampleScript = (call, { has, on, today }) => {
     value_digits: 5,
     decimals: 3,
   });
+  const ring = save("catalog.product", {
+    name: "Alyans 14 ayar",
+    group: groupOf("Takı"),
+    unit: "adet",
+    tracking: "serial",
+    vat_rate: 2_000,
+    sale_price: 18_500 * ONE,
+    purchase_price: 14_200 * ONE,
+  });
+  for (const [grams, shelf] of [
+    [3.42, "V1"],
+    [4.1, "V2"],
+  ] as const)
+    save("stock.unit", {
+      product: ring.id,
+      gross: Math.round(grams * ONE),
+      net: Math.round(grams * ONE),
+      shelf,
+    });
   if (has("labels")) call("labels.clear");
 
   if (has("pricing")) {
+    for (const [days, rise] of [
+      [-1, 1],
+      [0, 1.01],
+    ] as const)
+      call("pricing.daily.save", {
+        day: shift(today, days),
+        rows: [
+          { key: "gold.24", buy: 5_940, sell: 6_010 },
+          { key: "gold.22", buy: 5_440, sell: 5_560 },
+          { key: "currency.usd", buy: 42.6, sell: 42.9 },
+        ].map(({ buy, key, sell }) => ({
+          key,
+          buy: Math.round(buy * rise * ONE),
+          sell: Math.round(sell * rise * ONE),
+        })),
+      });
     save("pricing.margin", {
       group: groupOf("Kuru gıda"),
       target: 2_800,

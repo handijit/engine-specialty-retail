@@ -230,7 +230,6 @@ type Movement = {
   readonly id: string;
   readonly date: string;
   readonly kind: string;
-  readonly serialNo: string | null;
   readonly warehouse: string;
   readonly document: {
     readonly view: "receiving" | "count" | "return-list" | null;
@@ -252,11 +251,9 @@ const UnitPage: FC<{ readonly id: string }> = ({ id }) => {
     const unit = await call<Unit>("stock.unit:get", id);
     const { rows } = await call<Page<Movement>>("stock.item.movements", {
       product: unit.product,
+      unit: id,
     });
-    return {
-      unit,
-      movements: rows.filter(({ serialNo }) => serialNo === unit.code),
-    };
+    return { unit, movements: rows };
   }, [id]);
   const back = {
     label: term("unit.plural"),

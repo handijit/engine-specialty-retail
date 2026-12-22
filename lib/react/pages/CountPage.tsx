@@ -634,12 +634,15 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   id: "missing",
                   label: "Sayılmayanlar",
                   count: difference.missingCount,
+                  frame: "cards" as const,
                   content: (
-                    <LineTable
-                      label="Sayılmayan ürünler"
-                      rows={difference.missing}
-                      emptyMessage="Kapsamdaki bütün ürünler sayıldı."
-                    />
+                    <TableCard title="Sayılmayan ürünler">
+                      <LineTable
+                        label="Sayılmayan ürünler"
+                        rows={difference.missing}
+                        emptyMessage="Kapsamdaki bütün ürünler sayıldı."
+                      />
+                    </TableCard>
                   ),
                 },
               ]),

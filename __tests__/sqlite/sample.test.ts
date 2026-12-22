@@ -9,7 +9,7 @@ describe("the sample shop", () => {
     const shop = openShop({ sector: { sample: SAMPLE } });
     expect(shop.call<{ rows: number }>("sample.load").rows).toBeGreaterThan(20);
     expect(shop.call("dashboard.today")).toMatchObject({
-      products: 16,
+      products: 17,
       critical: 3,
       labels: 5,
       expired: 1,
@@ -33,6 +33,6 @@ describe("the sample shop", () => {
     expect(shop.rows("replenish.order")).toEqual([]);
     // The file is as new: the same sample goes in again.
     shop.call("sample.load");
-    expect(shop.rows("catalog.product")).toHaveLength(16);
+    expect(shop.rows("catalog.product")).toHaveLength(17);
   });
 });

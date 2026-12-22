@@ -75,7 +75,7 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
     title: "Stok değeri",
     description: "Eldeki her ürünün miktarı, ortalama maliyeti ve değeri.",
     keywords: "envanter maliyet",
-    source: `SELECT v.id AS id, ${PRODUCT_SQL}, t.quantity AS quantity, c.avg_cost AS cost, t.value AS value
+    source: `SELECT v.id AS id, ${PRODUCT_SQL}, t.quantity AS quantity, (c.avg_cost + 50) / 100 AS cost, t.value AS value
       FROM stock_item_total t JOIN product_variant v ON v.id = t.variant_id ${PRODUCT_JOIN}
       LEFT JOIN stock_item_cost c ON c.variant_id = v.id
       WHERE t.quantity <> 0 AND p.deleted_at IS NULL`,
@@ -84,7 +84,7 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
       ...PRODUCT_COLUMNS,
       GROUP_COLUMN,
       quantity("quantity", "Miktar"),
-      { key: "cost", label: "Ortalama maliyet", kind: "price", ...TRY },
+      { key: "cost", label: "Ortalama maliyet", kind: "money", ...TRY },
       reportColumn.money("value", "Değer", TRY),
     ],
     filters: [PRODUCT_FILTER],
@@ -217,7 +217,7 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
         sql: `SELECT m.variant_id || '|' || c.id AS id, ${PRODUCT_SQL}, c.name AS supplier, c.name_sort AS supplier_sort,
             c.search AS account_search, SUM(m.quantity) AS quantity,
             ${worth("SUM(CAST(m.quantity AS REAL) * m.unit_cost)", "1")} AS value,
-            CAST(ROUND(SUM(CAST(m.quantity AS REAL) * m.unit_cost) / SUM(m.quantity)) AS INTEGER) AS cost
+            CAST(ROUND(SUM(CAST(m.quantity AS REAL) * m.unit_cost) / SUM(m.quantity) / 100) AS INTEGER) AS cost
           FROM stock_movement m JOIN product_variant v ON v.id = m.variant_id ${PRODUCT_JOIN}
           JOIN commercialdocument_document d ON d.id = m.source_id JOIN party_account a ON a.id = d.account_id
           JOIN party_contact c ON c.id = a.contact_id
@@ -238,7 +238,7 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
       {
         key: "cost",
         label: "Birim net maliyet",
-        kind: "price",
+        kind: "money",
         ...TRY,
         sort: true,
         aggregate: "max",

@@ -17,6 +17,7 @@
 /* The line over a table while its rows are chosen. */
 .retail-chosen {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   gap: var(--gap-md);
   align-items: center;

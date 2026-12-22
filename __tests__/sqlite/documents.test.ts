@@ -291,8 +291,8 @@ describe("the reports", () => {
       expect.objectContaining({ documents: 2, bought: 62_000, returned: 0 }),
     ]);
     expect(page(shop, "purchase.products", period).rows).toEqual([
-      expect.objectContaining({ name: "Süt", cost: 50 * ONE, value: 50_000 }),
-      expect.objectContaining({ name: "Çay", cost: 20 * ONE, value: 12_000 }),
+      expect.objectContaining({ name: "Süt", cost: 5_000, value: 50_000 }),
+      expect.objectContaining({ name: "Çay", cost: 2_000, value: 12_000 }),
     ]);
     expect(page(shop, "expiry.soon").rows).toEqual([
       expect.objectContaining({ lot_no: "A", quantity: 8 * ONE }),

@@ -51,7 +51,10 @@ const PRODUCT = defineRecord({
       options: TRACKING_OPTIONS,
     },
     vat_rate: { ...PRODUCT_FIELDS.vat_rate, default: 100 },
-    sale_price: { ...PRODUCT_FIELDS.sale_price, label: "Satış fiyatı" },
+    sale_price: {
+      ...PRODUCT_FIELDS.sale_price,
+      label: "Satış fiyatı (KDV dahil)",
+    },
     purchase_price: {
       ...PRODUCT_FIELDS.purchase_price,
       label: "Alış fiyatı (KDV dahil)",
@@ -133,7 +136,7 @@ const PRODUCT = defineRecord({
       code: ["Kod", "Stok kodu"],
       group: ["Kategori", "Reyon"],
       vat_rate: ["KDV", "KDV %"],
-      sale_price: ["Fiyat", "Perakende fiyat"],
+      sale_price: ["Satış fiyatı", "Fiyat", "Perakende fiyat"],
       purchase_price: ["Alış fiyatı", "Maliyet"],
       scale_plu: ["PLU", "Terazi kodu"],
     },

@@ -207,7 +207,8 @@ const stockModule = (
           field: "product",
         });
       const code = textOf(value("code")).trim() || nextUnitCode();
-      const cost = (value("unit_cost") ?? 0) as Price4;
+      const cost = (value("unit_cost") ??
+        withoutVat(head.purchasePrice ?? 0, head.vatRate)) as Price4;
       const serialId = stock.serials.register({
         variantId: head.variantId,
         serialNo: code,
@@ -454,11 +455,19 @@ const stockModule = (
       "stock.item.movements": operation({
         input: z.object({
           product: IN.id,
+          /** One piece of it: where that piece has been. */
+          unit: IN.id.optional(),
           offset: z.number().int().min(0).default(0),
           limit: z.number().int().min(1).max(500).default(200),
         }),
-        run: ({ product, ...page }) =>
-          item.movements({ product: product as ProductId, ...page }),
+        run: ({ product, unit, ...page }) =>
+          item.movements({
+            product: product as ProductId,
+            ...(unit === undefined
+              ? {}
+              : { serial: unitStore.require(unit).serial_id }),
+            ...page,
+          }),
       }),
       "stock.enter": operation({
         input: z.object({
