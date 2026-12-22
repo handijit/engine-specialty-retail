@@ -26,6 +26,13 @@ const SETTING = Object.freeze({
   unitLabel: "labels.size.unit",
 } as const);
 
+/** The label sizes a roll comes in (`width x height`, millimetres), by the setting. */
+const LABEL_SIZES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  [SETTING.shelfLabel]: ["60x40", "40x30", "80x40", "100x50"],
+  [SETTING.discountLabel]: ["60x40", "40x30", "80x40"],
+  [SETTING.unitLabel]: ["72x10", "60x12"],
+});
+
 /** Every setting's value until the user changes it. */
 const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   [SETTING.countLimit]: 50_000,
@@ -36,4 +43,4 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
 });
 
 export type { MessageText };
-export { MESSAGE_TEXTS, SETTING, SETTING_DEFAULTS };
+export { LABEL_SIZES, MESSAGE_TEXTS, SETTING, SETTING_DEFAULTS };

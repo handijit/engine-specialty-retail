@@ -3,7 +3,12 @@ export {
   RETAIL_OPERATIONS,
   RETAIL_OUTPUT_CHANNELS,
 } from "./shared/channels";
-export { MESSAGE_TEXTS, SETTING, SETTING_DEFAULTS } from "./shared/messages";
+export {
+  MESSAGE_TEXTS,
+  LABEL_SIZES,
+  SETTING,
+  SETTING_DEFAULTS,
+} from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { RetailModule } from "./shared/modules";
 export { OUTPUT_NAMES } from "./shared/outputs";

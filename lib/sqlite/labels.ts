@@ -1,0 +1,246 @@
+import { renderLabelsHtml } from "@handijitcom/print";
+import type { LabelData } from "@handijitcom/print";
+import { SETTING } from "@handijitcom/engine-specialty-retail";
+import { mulDiv } from "@handijitcom/decimal";
+
+import { said } from "./goods";
+import { labelTemplate } from "./label-templates";
+import type { LabelKind } from "./label-templates";
+import type { Prices } from "./prices";
+import type { RetailWorld, StoredRow, VariantHead } from "./world";
+
+type LabelRow = StoredRow & {
+  readonly variant_id: string;
+  readonly kind: LabelKind;
+  readonly reason: string;
+  readonly old_price: number | null;
+  readonly new_price: number | null;
+  readonly changed_on: string;
+  readonly unit_id: string | null;
+  readonly lot_id: string | null;
+  readonly copies: number;
+  readonly printed_at: string | null;
+};
+
+type Asked = {
+  readonly variantId: string;
+  readonly kind: LabelKind;
+  readonly reason: string;
+  readonly oldPrice?: number | null;
+  readonly newPrice: number | null;
+  readonly unitId?: string | null;
+  readonly lotId?: string | null;
+  readonly copies?: number;
+};
+
+/** A sheet of labels ready to print (app-kit's `Printouts.show`). */
+type LabelSheet = {
+  readonly title: string;
+  readonly html: string;
+  readonly widthMm: number;
+  readonly heightMm: number;
+};
+
+const LIRA = 10_000;
+const MAX_COPIES = 999;
+
+const SIZE_SETTING = {
+  shelf: SETTING.shelfLabel,
+  discount: SETTING.discountLabel,
+  unit: SETTING.unitLabel,
+} as const;
+
+const TITLES = {
+  shelf: "Raf etiketi",
+  discount: "İndirim etiketi",
+  unit: "Takı etiketi",
+} as const;
+
+/** 42,50 TL. */
+const money = (price: number): string =>
+  `${(price / LIRA).toLocaleString("tr-TR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} TL`;
+const dayOf = (day: string): string => day.split("-").reverse().join(".");
+
+/** The label queue and the labels drawn from it. */
+const createLabels = (
+  world: RetailWorld,
+  { prices }: { readonly prices: Prices }
+) => {
+  const { clock, data, read, settings, stylesheet } = world;
+  const queue = world.store<LabelRow>("label_queue");
+
+  /** The label already waiting for the same thing. */
+  const waiting = ({ kind, lotId = null, unitId = null, variantId }: Asked) =>
+    read.one<LabelRow>(
+      `SELECT * FROM retail_label_queue WHERE variant_id = ? AND kind = ? AND printed_at IS NULL
+        AND unit_id IS ? AND lot_id IS ? AND deleted_at IS NULL LIMIT 1`,
+      variantId,
+      kind,
+      unitId,
+      lotId
+    );
+
+  /** Puts a label in the queue; one that waits already is brought up to date instead. */
+  const enqueue = (asked: Asked): void => {
+    const {
+      copies = 1,
+      kind,
+      lotId = null,
+      newPrice,
+      oldPrice = null,
+      reason,
+      unitId = null,
+      variantId,
+    } = asked;
+    const row = {
+      reason,
+      new_price: newPrice,
+      changed_on: clock.today(),
+      copies: Math.min(Math.max(copies, 1), MAX_COPIES),
+    };
+    const kept = waiting(asked);
+    if (kept === undefined)
+      queue.insert({
+        ...row,
+        variant_id: variantId,
+        kind,
+        old_price: oldPrice,
+        unit_id: unitId,
+        lot_id: lotId,
+      });
+    else queue.update(kept.id, kept.version, row);
+  };
+
+  /** A changed price asks for a new shelf label; one that came back to the old asks for none. */
+  const priceChanged = ({
+    after,
+    before,
+    variantId,
+  }: {
+    readonly variantId: string;
+    readonly before: number | null;
+    readonly after: number | null;
+  }): void => {
+    if (after === before) return;
+    const kept = waiting({
+      variantId,
+      kind: "shelf",
+      reason: "",
+      newPrice: null,
+    });
+    if (
+      after === null ||
+      (kept?.reason === "price_change" && kept.old_price === after)
+    ) {
+      if (kept !== undefined) queue.remove(kept.id, kept.version);
+      return;
+    }
+    enqueue({
+      variantId,
+      kind: "shelf",
+      reason: kept?.reason ?? "price_change",
+      oldPrice: before,
+      newPrice: after,
+    });
+  };
+
+  const priceText = (price: number | null): string =>
+    price === null ? "" : money(price);
+
+  const shelfData = (row: LabelRow, head: VariantHead): LabelData => {
+    const card = read.one<{ grams: number | null; origin: string | null }>(
+      `SELECT p.weight_g AS grams, json_extract(p.custom_json, '$.origin') AS origin
+        FROM product_product p WHERE p.id = ?`,
+      head.productId
+    );
+    const { price } = prices.listPrice(head);
+    const grams = card?.grams ?? 0;
+    return {
+      name: head.name,
+      price: priceText(price),
+      unitPrice:
+        price === null || grams <= 0
+          ? ""
+          : `1 kg: ${money(mulDiv(price, 1_000, grams))}`,
+      origin: card?.origin ? `Üretim yeri: ${card.origin}` : "",
+      since: dayOf(row.changed_on),
+      barcode: head.barcode ?? head.code,
+    };
+  };
+  const discountData = (row: LabelRow, head: VariantHead): LabelData => {
+    const cut = read.one<{
+      code: string;
+      price: number | null;
+      expires: string | null;
+    }>(
+      `SELECT d.code AS code, d.sell_price AS price, l.expires_on AS expires
+        FROM retail_daily_price d LEFT JOIN stock_lot l ON l.id = d.lot_id
+        WHERE d.kind = 'intraday' AND d.price_key = ? AND d.lot_id IS ? AND d.deleted_at IS NULL
+        ORDER BY d.priced_on DESC LIMIT 1`,
+      head.variantId,
+      row.lot_id
+    );
+    return {
+      name: head.name,
+      price: priceText(cut?.price ?? row.new_price),
+      before:
+        row.old_price === null ? "" : `Önceki fiyat: ${money(row.old_price)}`,
+      expires: cut?.expires ? `Son tarih: ${dayOf(cut.expires)}` : "",
+      since: dayOf(row.changed_on),
+      barcode: cut?.code ?? head.code,
+    };
+  };
+  const unitData = (row: LabelRow, head: VariantHead): LabelData => {
+    const piece = read.one<{ code: string; gross: number | null }>(
+      `SELECT code, json_extract(custom_json, '$.gross') AS gross FROM retail_unit WHERE id = ?`,
+      row.unit_id
+    );
+    return {
+      name: head.name,
+      code: piece?.code ?? head.code,
+      weight: piece?.gross == null ? "" : said(piece.gross, "g"),
+    };
+  };
+  const DATA = { shelf: shelfData, discount: discountData, unit: unitData };
+
+  /** The labels of the rows, a sheet per kind, each on the size the settings give it. */
+  const draw = (rows: readonly LabelRow[]): readonly LabelSheet[] =>
+    (["shelf", "discount", "unit"] as const).flatMap((kind) => {
+      const own = rows.filter((row) => row.kind === kind);
+      if (own.length === 0) return [];
+      const template = labelTemplate(
+        kind,
+        settings.read(SIZE_SETTING[kind]) as string
+      );
+      return [
+        {
+          title: TITLES[kind],
+          widthMm: template.widthMm,
+          heightMm: template.heightMm,
+          html: renderLabelsHtml(
+            template,
+            own.map((row) => ({
+              data: DATA[kind](row, world.headOf(row.variant_id)),
+              copies: row.copies,
+            })),
+            { css: stylesheet }
+          ),
+        },
+      ];
+    });
+
+  const markPrinted = (rows: readonly LabelRow[]): void => {
+    const at = data.now();
+    for (const { id, version } of rows)
+      queue.update(id, version, { printed_at: at });
+  };
+  return { draw, enqueue, markPrinted, priceChanged, queue };
+};
+
+type Labels = ReturnType<typeof createLabels>;
+
+export type { LabelRow, Labels, LabelSheet };
+export { createLabels, money };

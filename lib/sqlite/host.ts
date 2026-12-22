@@ -10,9 +10,11 @@ import type {
 
 import { RETAIL_MIGRATION_CHAIN } from "./chain";
 import { createGoods } from "./goods";
+import { createLabels } from "./labels";
 import { catalogModule } from "./modules/catalog";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import { labelsModule } from "./modules/labels";
 import { partyModule } from "./modules/party";
 import { pricingModule } from "./modules/pricing";
 import { sampleModule } from "./modules/sample";
@@ -64,12 +66,14 @@ const createRetailDataHost = ({
       const prices = createPrices(world);
       const scan = createScan(world);
       const goods = createGoods(world);
+      const labels = createLabels(world, { prices });
       const operations = {
         ...coreModule(world),
         ...partyModule(world),
         ...catalogModule(world, { prices, scan }),
         ...pricingModule(world, { prices }),
         ...stockModule(world, { goods }),
+        ...labelsModule(world, { labels }),
         ...shellModule(world, {
           sources: world.registry.sources,
           hasRecords: () =>

@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest";
+
+import { ONE, openShop } from "../support/shop";
+import type { Row, Shop } from "../support/shop";
+
+type Sheets = {
+  printed: number;
+  sheets: { title: string; html: string; widthMm: number }[];
+};
+const waiting = (shop: Shop) =>
+  shop.rows("labels.queue", { filters: { printed: false } });
+const price = (shop: Shop, row: Row, lira: number | null) =>
+  shop.save(
+    "catalog.product",
+    { sale_price: lira === null ? null : lira * ONE },
+    shop.call<Row>("catalog.product:get", row.id)
+  );
+
+describe("the label queue", () => {
+  it("takes a new product and a changed price, and forgets a price that came back", () => {
+    const shop = openShop();
+    const milk = shop.product({ name: "Süt" });
+    const bare = shop.product({ name: "Fiyatsız", sale_price: null });
+    expect(waiting(shop)).toMatchObject([
+      { product_name: "Süt", reason: "new_product", new_price: 100 * ONE },
+    ]);
+    price(shop, milk, 110);
+    expect(waiting(shop)).toMatchObject([
+      { reason: "new_product", new_price: 110 * ONE },
+    ]);
+    expect(shop.call<Sheets>("labels.print", {}).printed).toBe(1);
+    expect(waiting(shop)).toEqual([]);
+    price(shop, milk, 120);
+    price(shop, milk, 125);
+    expect(waiting(shop)).toMatchObject([
+      { reason: "price_change", old_price: 110 * ONE, new_price: 125 * ONE },
+    ]);
+    price(shop, milk, 110);
+    expect(waiting(shop)).toEqual([]);
+    price(shop, milk, null);
+    price(shop, bare, 5);
+    price(shop, bare, null);
+    expect(waiting(shop)).toEqual([]);
+    expect(shop.refused("labels.print", {}).code).toBe("NOT_FOUND");
+    expect(
+      shop.rows("labels.queue", {
+        filters: { printed: true, kind: ["shelf"] },
+        search: "süt",
+        sort: { field: "changed_on", direction: "asc" },
+      })
+    ).toMatchObject([{ is_printed: true }]);
+  });
+
+  it("follows a bulk change and its undo", () => {
+    const shop = openShop();
+    const milk = shop.product();
+    shop.call("labels.clear");
+    shop.call("pricing.bulkChange", {
+      products: [milk.id],
+      change: { kind: "percent", percent: 1_000 },
+    });
+    expect(waiting(shop)).toHaveLength(1);
+    shop.call("core.undo");
+    expect(waiting(shop)).toEqual([]);
+  });
+
+  it("follows the official list of a product", () => {
+    const shop = openShop();
+    shop.product({ barcode: "8690000000012" });
+    shop.call("labels.clear");
+    const list = (lira: number) =>
+      shop.call("pricing.officialList.import", {
+        day: "2026-12-22",
+        dryRun: false,
+        rows: [{ code: "8690000000012", price: lira * ONE }],
+      });
+    list(120);
+    list(130);
+    expect(waiting(shop)).toMatchObject([
+      { reason: "price_change", new_price: 130 * ONE },
+    ]);
+  });
+
+  it("takes what is picked by hand, its copies and its removal", () => {
+    const shop = openShop();
+    const milk = shop.product();
+    const ring = shop.product({ name: "Yüzük", tracking: "serial" });
+    const piece = shop.save("stock.unit", {
+      product: ring.id,
+      gross: 3.25 * ONE,
+      net: 3 * ONE,
+    });
+    shop.call("labels.clear");
+    expect(
+      shop.call("labels.enqueue", {
+        products: [milk.id],
+        units: [piece.id],
+        copies: 3,
+      })
+    ).toEqual({ added: 2 });
+    expect(shop.refused("labels.enqueue", {}).code).toBe("INVALID");
+    const [first] = shop.rows("labels.queue", { filters: { kind: ["unit"] } });
+    expect(first).toMatchObject({ product_code: "T000001", copies: 3 });
+    const one = shop.save("labels.queue", { copies: 1 }, first);
+    expect(one.copies).toBe(1);
+    expect(shop.save("labels.queue", {}, one).copies).toBe(1);
+    const { sheets } = shop.call<Sheets>("labels.print", { ids: [one.id] });
+    expect(sheets).toHaveLength(1);
+    expect(sheets[0]).toMatchObject({ title: "Takı etiketi", widthMm: 72 });
+    expect(sheets[0]?.html).toContain("3,25 g");
+    const [last] = waiting(shop);
+    shop.call("labels.queue:remove", { id: last!.id, version: last!.version });
+    expect(waiting(shop)).toEqual([]);
+    expect(shop.refused("labels.queue:save", { copies: 2 }).code).toBe(
+      "INVALID"
+    );
+    expect(shop.answer("labels.queue:get", "yok")).toMatchObject({ ok: false });
+  });
+});
+
+describe("a shelf label", () => {
+  it("says the price now, a kilo's price and where the product is from", () => {
+    const shop = openShop();
+    const milk = shop.product({
+      name: "Peynir",
+      net_weight: 250,
+      origin: "Türkiye",
+      barcode: "8690000000012",
+    });
+    const plain = shop.product({ name: "Simit", sale_price: 1_234.5 * ONE });
+    shop.call("core.settings.save", {
+      key: "labels.size.shelf",
+      value: "80x40",
+    });
+    const { sheets } = shop.call<Sheets>("labels.print", {});
+    const html = sheets[0]?.html ?? "";
+    expect(sheets[0]?.widthMm).toBe(80);
+    expect(milk.id).not.toBe(plain.id);
+    for (const said of [
+      "Peynir",
+      "100,00 TL",
+      "1 kg: 400,00 TL",
+      "Üretim yeri: Türkiye",
+      "1.234,50 TL",
+      "22.12.2026",
+      "KDV dahil",
+    ])
+      expect(html).toContain(said);
+    price(shop, plain, null);
+    shop.call("labels.enqueue", { products: [plain.id] });
+    expect(shop.call<Sheets>("labels.print", {}).sheets[0]?.html).not.toContain(
+      "NaN"
+    );
+  });
+});
+
+describe("the scale's list", () => {
+  it("has the weighed products by their number", () => {
+    const shop = openShop();
+    expect(shop.refused("labels.scale.export").code).toBe("NOT_FOUND");
+    shop.product({
+      name: "Domates; salkım",
+      scale_plu: 12,
+      sale_price: 42.5 * ONE,
+    });
+    shop.product({ name: "Biber", scale_plu: 7, sale_price: null });
+    const { fileName, text } = shop.call<{ fileName: string; text: string }>(
+      "labels.scale.export"
+    );
+    expect(fileName).toBe("terazi-urunleri-2026-12-22.csv");
+    const rows = text.split("\r\n");
+    expect(rows[1]).toMatch(/^7;Biber;;adet;/);
+    expect(rows[2]).toMatch(/^12;"Domates; salkım";42,50;adet;/);
+  });
+});

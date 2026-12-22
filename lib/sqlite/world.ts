@@ -87,10 +87,19 @@ type VariantHead = {
   readonly barcode: string | null;
 };
 
+/** A product's price as it was and as it is now; null for none. */
+type PriceChanged = {
+  readonly variantId: string;
+  readonly before: number | null;
+  readonly after: number | null;
+};
+
 /** What the modules tell each other, by name; a module that is off is simply not there. */
 type Registry = {
   /** Told of every write of a card (`domain-product`'s events), before and after it. */
   readonly productListeners: ((event: ProductEvent) => void)[];
+  /** Told of a price the day's table changed for the whole product (an official list). */
+  readonly priceListeners: ((change: PriceChanged) => void)[];
   /** What Ctrl+K finds. */
   readonly sources: SearchSource[];
   /** The record services other records name (a reference's text in an export). */
@@ -100,6 +109,7 @@ type Registry = {
 /** One open file's services (`createWorld`). */
 type RetailWorld = EngineWorld & {
   readonly program: RetailProgramDefinition;
+  readonly stylesheet: string;
   readonly data: DataContext;
   readonly operations: OperationWorld;
   readonly clock: CompanyClock;
@@ -162,6 +172,7 @@ const createWorld = (
   const read = createReader(context.db);
   const registry: Registry = {
     productListeners: [],
+    priceListeners: [],
     sources: [],
     services: new Map(),
   };
@@ -242,6 +253,7 @@ const createWorld = (
   return {
     ...engine,
     program,
+    stylesheet,
     data,
     operations,
     clock,
@@ -308,5 +320,12 @@ const hit = (
   ...(subtitle === null || subtitle === "" ? {} : { subtitle }),
 });
 
-export type { Registry, RetailWorld, StoredRow, VariantHead, WorldOptions };
+export type {
+  PriceChanged,
+  Registry,
+  RetailWorld,
+  StoredRow,
+  VariantHead,
+  WorldOptions,
+};
 export { createWorld, hit };

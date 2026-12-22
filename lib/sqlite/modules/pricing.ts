@@ -559,10 +559,16 @@ const pricingModule = (
             );
             if (last?.price === price) continue;
             changed += 1;
-            if (!dryRun)
-              putRow("official", found.variantId, day, {
-                sell_price: price,
-                source: "dosya",
+            if (dryRun) continue;
+            putRow("official", found.variantId, day, {
+              sell_price: price,
+              source: "dosya",
+            });
+            for (const listen of world.registry.priceListeners)
+              listen({
+                variantId: found.variantId,
+                before: last?.price ?? null,
+                after: price,
               });
           }
           return {

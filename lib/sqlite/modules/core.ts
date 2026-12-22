@@ -4,7 +4,7 @@ import {
   settingsOps,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
-import { SETTING } from "@handijitcom/engine-specialty-retail";
+import { LABEL_SIZES, SETTING } from "@handijitcom/engine-specialty-retail";
 import { z } from "zod";
 
 import { IN, refuse } from "../kit";
@@ -20,6 +20,9 @@ const messageText = z
 const RULES: Readonly<Record<string, z.ZodType>> = {
   [SETTING.countLimit]: z.number().int().min(0),
   [SETTING.expiryDays]: z.number().int().min(1).max(3_650),
+  ...Object.fromEntries(
+    Object.entries(LABEL_SIZES).map(([key, sizes]) => [key, z.enum(sizes)])
+  ),
 };
 
 /** The rule of a setting's value, by its key; a setting without one keeps any JSON value. */
