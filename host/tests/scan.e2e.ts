@@ -76,14 +76,32 @@ test("codes read in a burst each land on their own product", async () => {
     await said(page, `${UNKNOWN} kayıtlı değil.`);
   });
 
-  await test.step("a code read while paying is told, not lost", async () => {
+  await test.step("a code read while paying is told, and is no amount", async () => {
     await page.getByRole("textbox", { name: /Barkod/ }).click();
     await page.keyboard.press("F8");
-    await dialog(page).waitFor();
-    await dialog(page).getByRole("button").last().focus();
+    const box = dialog(page);
+    await box.waitFor();
+    const fields = box.locator("input:not([type=checkbox]):not([type=date])");
+    expect(await fields.count()).toBeGreaterThan(0);
+    for (const [index, field] of (await fields.all()).entries()) {
+      const { code } = LOOSE[index % LOOSE.length] as (typeof LOOSE)[number];
+      const before = await field.inputValue();
+      await field.click();
+      await scan(app, code);
+      await said(page, `${code} satışa eklenmedi`);
+      await expect(field).toHaveValue(before);
+      // The reader's Enter took no payment.
+      await expect(box).toBeVisible();
+    }
+    await page.screenshot({ path: "/tmp/claude-501/pay.png" });
+    await box.getByRole("button", { name: "Vazgeç", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const lines = page.getByTestId("register").getByRole("table");
+    await expect(lines.getByRole("row")).toHaveCount(4);
     await scan(app, PASTA);
-    await said(page, `${PASTA} satışa eklenmedi`);
-    await page.keyboard.press("Escape");
+    await expect(
+      lines.getByRole("row", { name: "Makarna 500 g" })
+    ).toContainText("2 adet");
   });
 
   await test.step("a delivery, also when a code asks for its batch", async () => {

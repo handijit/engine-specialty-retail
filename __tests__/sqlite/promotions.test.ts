@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { ONE, openShop } from "../support/shop";
 import type { Row, Shop } from "../support/shop";
 import { cash, openCounter, tl } from "../support/till";
-import type { CartView } from "../support/till";
 
 const campaign = (shop: Shop, values: object): Row =>
   shop.save("promotions.campaign", { name: "Hafta sonu", ...values });

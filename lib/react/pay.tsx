@@ -330,6 +330,12 @@ const PayDialog = ({
   // Until a payment is changed the first way pays it all, also when the total itself is typed.
   const lines =
     typed ?? (total === 0 ? [] : [{ id: "first", method, amount: total }]);
+  // A payment put back as it was is no change to ask about.
+  const isChanged =
+    typed !== null &&
+    (typed.length !== 1 ||
+      typed[0]?.method !== method ||
+      typed[0].amount !== total);
   const [more, setMore] = useState<Readonly<Record<string, More>>>({});
   const [identity, setIdentity] = useState(NO_IDENTITY);
   const [warning, setWarning] = useState<string | null>(null);
@@ -476,7 +482,7 @@ const PayDialog = ({
       title={title}
       submitLabel={submitLabel}
       isSubmitting={isSaving}
-      isDirty={isDirty || typed !== null || Object.keys(more).length > 0}
+      isDirty={isDirty || isChanged || Object.keys(more).length > 0}
       error={error ?? load.error}
       onClose={onClose}
       onSubmit={submit}

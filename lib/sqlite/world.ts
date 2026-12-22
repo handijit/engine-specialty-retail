@@ -80,7 +80,6 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import { createMerge } from "./contact-merge";
-import { sayInputsInTurkish } from "./input-texts";
 import { createReader, refuse } from "./kit";
 import type { Reader } from "./kit";
 import { RETAIL_TABLE, SETTING_TABLE } from "./schema";
@@ -298,7 +297,6 @@ const createWorld = (
   engine: EngineWorld,
   { program, stylesheet }: WorldOptions
 ): RetailWorld => {
-  sayInputsInTurkish();
   const { context, serviceImports, undo } = engine;
   const { data, transaction } = context;
   const operations: OperationWorld = {
