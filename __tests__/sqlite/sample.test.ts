@@ -143,19 +143,96 @@ describe("the sample shop", () => {
     expect(shop.rows("party.contact")).toEqual([]);
   });
 
-  it("says why it stays while a sale of the user's own stands on it", () => {
+  it("leaves the product the user sold, whole with its stock, and takes the rest", () => {
     const shop = openCounter(openShop({ sector: { sample: SAMPLE } }));
     shop.call("sample.load");
     const [tea] = shop.rows("catalog.product", { search: "Çay" }) as [Row];
+    const before = shop.onHand(tea.id);
     const price = tea["sale_price"] as number;
     const own = shop.sale(tea, 1, [cash(price / 10_000)]);
-    const { code, message } = shop.refused("sample.clear");
-    expect(code).toBe("CONFLICT");
-    expect(message).not.toContain("constraint");
-    expect(message.length).toBeGreaterThan(20);
+    const { kept } = shop.call<{ kept?: number }>("sample.clear");
+    expect(kept).toBeGreaterThan(0);
+    expect(shop.rows("catalog.product").map(({ id }) => id)).toContain(tea.id);
+    expect(shop.rows("catalog.product").length).toBeLessThan(23);
+    expect(shop.onHand(tea.id)).toBe(before - 10_000);
     expect(
       shop.rows("pos.sale").filter(({ number }) => number === own.number)
     ).toHaveLength(1);
+    // It is the shop's own now: a second clearing has nothing to take.
+    expect(shop.call("sample.clear")).toEqual({ rows: 0 });
+    expect(shop.onHand(tea.id)).toBe(before - 10_000);
+  });
+
+  it("leaves the customer whose debt the user collected, and what is still owed", () => {
+    const shop = openCounter(openShop({ sector: { sample: SAMPLE } }));
+    shop.call("sample.load");
+    const debtor = shop
+      .rows("party.contact", { filters: { kind: ["customer"] } })
+      .find((row) => shop.debt(row) > tl(1)) as Row;
+    const owed = shop.debt(debtor);
+    shop.call("billing.collect", {
+      contact: debtor.id,
+      amount: tl(1),
+      method: "cash",
+    });
+    expect(shop.call<{ kept: number }>("sample.clear").kept).toBeGreaterThan(0);
+    expect(shop.debt(debtor)).toBe(owed - tl(1));
+    expect(shop.held("Kasa")).toBe(tl(1));
+  });
+
+  it("leaves a sale the user took back, with its money, its debt and its goods", () => {
+    const shop = openCounter(openShop({ sector: { sample: SAMPLE } }));
+    shop.call("sample.load");
+    const products = shop.rows("catalog.product");
+    const stock = () =>
+      products.map(({ id }) => [id, shop.onHand(id)] as const);
+    const sale = shop
+      .rows("pos.sale", { limit: 100 })
+      .find(({ status }) => status === "credit") as Row;
+    const debtor = { ...sale, id: sale["contact"] as string };
+    shop.giveBack(sale as never, [1]);
+    const owed = shop.debt(debtor);
+    const after = new Map(stock());
+    shop.call("sample.clear");
+    expect(
+      shop
+        .rows("pos.sale")
+        .map(({ kind }) => kind)
+        .toSorted()
+    ).toEqual(["return", "sale"]);
+    expect(shop.debt(debtor)).toBe(owed);
+    for (const { id } of shop.rows("catalog.product"))
+      expect(shop.onHand(id)).toBe(after.get(id));
+    expect(shop.rows("catalog.product").length).toBeGreaterThan(0);
+  });
+
+  it("leaves the file as it was, a year of nights later", () => {
+    let now = Date.parse("2026-12-22T09:00:00.000Z");
+    const shop = openCounter(
+      openShop({ sector: { sample: SAMPLE }, now: () => now })
+    );
+    /** Every row of every table but the journal, which forgets nothing. */
+    const file = (): Record<string, unknown> =>
+      Object.fromEntries(
+        shop
+          .read<{ name: string }>(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND name <> 'data_journal' AND name NOT LIKE '%fts%'"
+          )
+          .map(({ name }) => [
+            name,
+            shop
+              .read(`SELECT * FROM "${name}"`)
+              .map((row) => ({ ...row, updated_at: null, version: null })),
+          ])
+      );
+    // The rules of the reminders are written at the first look.
+    shop.call("messaging.reminders.scan");
+    const before = file();
+    shop.call("sample.load");
+    now = Date.parse("2027-12-22T09:00:00.000Z");
+    shop.call("messaging.reminders.scan");
+    shop.call("sample.clear");
+    expect(file()).toEqual(before);
   });
 
   it("a copy of any of its records is written or refused in a sentence", () => {

@@ -12,6 +12,7 @@ import {
   useNavigation,
   useOpen,
   WriteButton,
+  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import {
   OUTPUT,
@@ -54,7 +55,6 @@ import {
   useRun,
 } from "../kit";
 import type { Route } from "../routes";
-import { useLanding } from "../use-landing";
 import { useRows } from "../use-rows";
 
 type StockLot = {
@@ -233,7 +233,7 @@ type Returned = {
 /** Tedarikçiye iade: goods go back at once and leave the stock. */
 const SupplierReturnPage: FC = () => {
   const navigation = useNavigation<Route>();
-  const { land, refused } = useLanding();
+  const isOnScreen = useOnScreen();
   const { call } = useEngine();
   const [isBusy, setBusy] = useState(false);
   const [supplier, setSupplier] = useState<string | null>(null);
@@ -266,11 +266,14 @@ const SupplierReturnPage: FC = () => {
         ),
       });
       toast.success(`${number} numaralı iade yazıldı, ürünler stoktan düştü.`);
-      land(() =>
-        navigation.replace({ view: "supplier", id: supplier, tab: "documents" })
-      );
+      if (isOnScreen())
+        navigation.replace({
+          view: "supplier",
+          id: supplier,
+          tab: "documents",
+        });
     } catch (failure) {
-      refused(failure);
+      if (!isOnScreen()) toast.error(sayError(failure));
       setError(sayError(failure));
       setBusy(false);
     }

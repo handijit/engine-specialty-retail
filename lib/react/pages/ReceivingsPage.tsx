@@ -8,6 +8,7 @@ import {
   ListPage,
   RecordPage,
   useNavigation,
+  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import { today } from "@handijitcom/date";
 import { RECEIVING_STATUSES } from "@handijitcom/engine-specialty-retail";
@@ -25,6 +26,7 @@ import {
   Input,
   SegmentedControl,
   UIVariant,
+  toast,
 } from "@handijitcom/ui";
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
@@ -39,7 +41,6 @@ import {
 import type { Frame, Page } from "../kit";
 import { useProgram } from "../program-context";
 import type { Route } from "../routes";
-import { useLanding } from "../use-landing";
 import { useRows } from "../use-rows";
 import { useSheet } from "../use-sheet";
 import type { Sheet } from "../use-sheet";
@@ -260,7 +261,7 @@ const NewReceivingPage: FC<{
   readonly supplier?: string;
 }> = ({ order, supplier: given }) => {
   const navigation = useNavigation<Route>();
-  const { land, refused } = useLanding();
+  const isOnScreen = useOnScreen();
   const { call } = useEngine();
   const { isReading, readSheet } = useSheet();
   const [source, setSource] = useState<Source>(
@@ -324,9 +325,9 @@ const NewReceivingPage: FC<{
               ...(order === undefined ? {} : { order }),
             }
       );
-      land(() => navigation.replace({ view: "receiving", id }));
+      if (isOnScreen()) navigation.replace({ view: "receiving", id });
     } catch (failure) {
-      refused(failure);
+      if (!isOnScreen()) toast.error(sayError(failure));
       const { name, reason } = refusalDetails(failure);
       if (reason === "supplierMissing") setMissing({ name: name as string });
       else setError(sayError(failure));

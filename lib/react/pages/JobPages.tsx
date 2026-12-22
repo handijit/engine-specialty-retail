@@ -14,6 +14,7 @@ import {
   useOpen,
   Wizard,
   WriteButton,
+  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import {
   JOB_KINDS,
@@ -60,7 +61,6 @@ import { PersonField, StaffField, useKinds } from "../people";
 import type { Route } from "../routes";
 import { JobRules } from "../rules";
 import { WeighButton } from "../scale";
-import { useLanding } from "../use-landing";
 import { useRows } from "../use-rows";
 
 type Job = {
@@ -283,7 +283,7 @@ const JobsPage: FC<{ readonly tab?: string }> = ({ tab = "open" }) => {
 const NewJobPage: FC = () => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const { land, refused } = useLanding();
+  const isOnScreen = useOnScreen();
   const { customers } = useKinds();
   const [contact, setContact] = useState<string | null>(null);
   const [kind, setKind] = useState<Job["kind"]>("repair");
@@ -346,12 +346,9 @@ const NewJobPage: FC = () => {
           workshop,
           dueOn: dueOn === "" ? null : dueOn,
           fee,
-        }).catch((error: unknown) => {
-          refused(error);
-          throw error;
         });
         toast.success("Kaydedildi. Fişi yazdırıp müşteriye verin.");
-        land(() => navigation.replace({ view: "job", id }));
+        if (isOnScreen()) navigation.replace({ view: "job", id });
       }}
       steps={[
         {

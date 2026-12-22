@@ -32,9 +32,10 @@ All notable changes to this package are documented here. The format follows
 - Whoever opens another page while a record is being written stays there, and a refusal that comes later is
   said in a notice.
 - A code another record has (a piece, a price rule, a restriction) is refused in a sentence at its field.
-- The sample loads beside a till the shop opened itself, and goes without its money, its sales or a
-  day it counted; a sample script is told whether the till is new (`isTillNew`).
-- Requires @handijitcom/engine-kit ^2.16.0, @handijitcom/app-kit ^8.7.1, @handijitcom/ui ^4.21.0,
-  @handijitcom/data ^2.15.1, @handijitcom/tr-codes ^1.4.0, @handijitcom/domain-product ^3.5.1,
+- The sample loads beside a till the shop opened itself; a sample script is told whether the till is new
+  (`isTillNew`). Clearing it never refuses: a sample record the shop's own work stands on (a product sold, a
+  customer who paid, a sale taken back) stays whole with its stock, money and debt, and the rest goes.
+- Requires @handijitcom/engine-kit ^2.17.0, @handijitcom/app-kit ^8.8.0, @handijitcom/ui ^4.22.0,
+  @handijitcom/data ^2.16.0, @handijitcom/tr-codes ^1.4.0, @handijitcom/domain-product ^3.5.1,
   @handijitcom/domain-treasury ^3.10.0, @handijitcom/domain-party ^1.12.0, @handijitcom/report ^1.6.4
   and @handijitcom/devices ^1.1.0.

@@ -3,6 +3,7 @@ import {
   ContentCard,
   RecordPage,
   useNavigation,
+  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import {
   createRecordClient,
@@ -17,7 +18,6 @@ import { useMemo, useState } from "react";
 import type { Page } from "../kit";
 import { useProgram, useSector } from "../program-context";
 import type { Route } from "../routes";
-import { useLanding } from "../use-landing";
 
 /** What a new card asks; the rest is written on its page when it is needed. */
 const NEW_FIELDS = [
@@ -43,7 +43,7 @@ const GOLD_FIELDS = ["gold", "carat", "fineness", "price_key"] as const;
 /** Yeni ürün: a card whose barcode may have come from the scanner. */
 const NewProductPage: FC<{ readonly barcode?: string }> = ({ barcode }) => {
   const navigation = useNavigation<Route>();
-  const { land } = useLanding();
+  const isOnScreen = useOnScreen();
   const { call, client, term, terms } = useEngine();
   const { hasGold } = useSector();
   const { flags, menu } = useProgram();
@@ -105,9 +105,8 @@ const NewProductPage: FC<{ readonly barcode?: string }> = ({ barcode }) => {
                 onSaved={({ andNew, row }) =>
                   andNew
                     ? setRound((value) => value + 1)
-                    : land(() =>
-                        navigation.replace({ view: "product", id: row.id })
-                      )
+                    : isOnScreen() &&
+                      navigation.replace({ view: "product", id: row.id })
                 }
               />
             </ContentCard>

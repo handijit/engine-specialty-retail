@@ -16,6 +16,7 @@ import {
   useOpen,
   WholeNumberInput,
   WriteButton,
+  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import { searchText } from "@handijitcom/data";
 import {
@@ -57,7 +58,6 @@ import {
   useRun,
 } from "../kit";
 import type { Route } from "../routes";
-import { useLanding } from "../use-landing";
 import { useRows } from "../use-rows";
 import { TermDialog, TermsTable } from "./SupplierPages";
 import type { Term } from "./SupplierPages";
@@ -96,7 +96,7 @@ const NO_SUPPLIER = "none";
 /** Öneri: what to order, one table per supplier; the user corrects it and makes the orders. */
 const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
   const navigation = useNavigation<Route>();
-  const { land } = useLanding();
+  const isOnScreen = useOnScreen();
   const open = useOpen<Route>();
   const { call } = useEngine();
   const { isBusy, run } = useRun();
@@ -175,13 +175,12 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
     const [first] = made?.orders ?? [];
     if (made === undefined || first === undefined) return;
     onChanged();
-    land(() =>
+    if (isOnScreen())
       navigation.navigate(
         made.orders.length === 1
           ? { view: "order", id: first }
           : { view: "replenish", tab: "orders" }
-      )
-    );
+      );
   };
   return (
     <>

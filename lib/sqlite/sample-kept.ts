@@ -1,40 +1,36 @@
 import { createStore } from "@handijitcom/data/sqlite";
 import { TREASURY_TABLES } from "@handijitcom/domain-treasury/sqlite";
+import type { SampleKeepOptions } from "@handijitcom/engine-kit/sqlite";
 
 import type { RetailWorld, StoredRow } from "./world";
 
-/** A row the sample wrote, and one it did not or no longer takes with it. */
-const isSample = (table: string, id: string): string =>
-  `EXISTS (SELECT 1 FROM data_sample s WHERE s.table_name = '${table}' AND s.row_id = ${id})`;
-const isOwn = (table: string, id: string): string =>
-  `NOT ${isSample(table, id)}`;
-
-/** The till days the shop used itself: its money, its sales or its own day's end is in them. */
-const USED_DAYS = `SELECT m.session_id FROM treasury_movement m
-    WHERE m.session_id IS NOT NULL AND ${isOwn("treasury_movement", "m.id")}
-  UNION SELECT c.session_ref FROM pos_cart c
-    WHERE c.session_ref IS NOT NULL AND ${isOwn("pos_cart", "c.id")}
-  UNION SELECT j.value FROM retail_day_end d, json_each(d.session_ids_json) j
-    WHERE ${isOwn("retail_day_end", "d.id")}`;
-/** The accounts those days and the shop's own money are of. */
-const USED_ACCOUNTS = `SELECT m.account_id FROM treasury_movement m
-    WHERE ${isOwn("treasury_movement", "m.id")}
-  UNION SELECT t.account_id FROM treasury_session t
-    WHERE ${isOwn("treasury_session", "t.id")}`;
-
-/**
- * Takes the sample's mark off the tills the shop has used beside it: its money stays where it was
- * taken, the sample's goes.
- */
-const keepUsedTills = ({ data: { db } }: Pick<RetailWorld, "data">): void => {
-  const release = (table: string, rows: string): void => {
-    db.exec(
-      `DELETE FROM data_sample WHERE table_name = '${table}' AND row_id IN (${rows})`
-    );
-  };
-  release("treasury_session", USED_DAYS);
-  release("treasury_account", USED_ACCOUNTS);
-  release("treasury_balance", USED_ACCOUNTS);
+/** What a sample record of this engine is whole with when the shop's own work stands on it. */
+const RETAIL_KEEP: SampleKeepOptions = {
+  parts: [
+    // A sale, and what it wrote in the stock, the till and the account.
+    ["pos_cart_line", "cart_id"],
+    ["pos_payment", "cart_id"],
+    ["stock_movement", "source_id"],
+    ["treasury_movement", "source_id"],
+    ["party_movement", "source_id"],
+    ["retail_goods_tender", "payment_id"],
+    ["retail_line_usage", "line_id"],
+    ["retail_official_notice", "source_id"],
+    ["retail_id_record", "subject_id"],
+    ["retail_unit", "serial_id"],
+    ["retail_lot_provenance", "lot_id"],
+    ["retail_price_rule_scope", "rule_id"],
+    ["retail_return_list_line", "list_id"],
+    ["retail_count_entry", "session_id"],
+    ["retail_receiving", "document_id"],
+    ["retail_receiving_scan", "receiving_id"],
+    ["retail_job", "work_order_id"],
+    ["retail_job_measure", "work_order_id"],
+    ["retail_claim_line", "claim_id"],
+    ["retail_claim_deduction", "period_id"],
+  ],
+  // Written by the program about a product or a person.
+  followers: ["reminder_followup", "retail_label_queue"],
 };
 
 /** Counts the tills again once the sample is gone: the running day began without its money. */
@@ -57,4 +53,4 @@ const recountTills = ({
   }
 };
 
-export { keepUsedTills, recountTills };
+export { recountTills, RETAIL_KEEP };

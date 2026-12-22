@@ -3,6 +3,7 @@ import {
   ListPage,
   RecordPage,
   useNavigation,
+  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import {
   sayError,
@@ -24,6 +25,7 @@ import {
   formatDateTime,
   SegmentedControl,
   Select,
+  toast,
 } from "@handijitcom/ui";
 import type { FC } from "react";
 import { useState } from "react";
@@ -33,7 +35,6 @@ import { GroupField } from "../groups-field";
 import { Badge, listFooter, ProductPicker } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
-import { useLanding } from "../use-landing";
 import { useRows } from "../use-rows";
 
 type Session = {
@@ -130,7 +131,7 @@ type Scope = (typeof COUNT_SCOPES)[number]["value"];
 /** Sayım başlat: what is counted, where and how. */
 const NewCountPage: FC = () => {
   const navigation = useNavigation<Route>();
-  const { land, refused } = useLanding();
+  const isOnScreen = useOnScreen();
   const { call } = useEngine();
   const [scope, setScope] = useState<Scope>("all");
   const [mode, setMode] =
@@ -180,9 +181,9 @@ const NewCountPage: FC = () => {
         ids: ids[scope],
         ...(own === null ? {} : { warehouse: own }),
       });
-      land(() => navigation.replace({ view: "count", id }));
+      if (isOnScreen()) navigation.replace({ view: "count", id });
     } catch (failure) {
-      refused(failure);
+      if (!isOnScreen()) toast.error(sayError(failure));
       setError(sayError(failure));
       setBusy(false);
     }
