@@ -33,11 +33,35 @@ const draftOf = (shop: Counter, sale: Pick<Done, "id">, op = "draft") =>
   shop.call<Draft>(`billing.invoice.${op}`, { sale: sale.id });
 const invoiceOf = (shop: Counter, { id }: Pick<Draft, "id">) =>
   shop.call<Invoice>("billing.invoice.detail", { invoice: id });
+/** Why a finished slip is not voided. */
+const kept = (shop: Counter, { id }: Pick<Done, "id">): string =>
+  shop.refused("pos.cart.void", {
+    cart: id,
+    version: shop.call<{ cart: CartView }>("pos.sale.detail", { sale: id }).cart
+      .version,
+    reason: "Yanlış",
+  }).message;
 const vatOf = (shop: Counter, sale: Pick<Done, "id">) =>
   shop.call<{ cart: CartView }>("pos.sale.detail", { sale: sale.id }).cart
     .totals.vat;
 
 describe("a debt collected", () => {
+  it("is less by what comes back, down to nothing, and no return fails on it", () => {
+    const shop = openCounter();
+    const ayse = person(shop);
+    const sale = shop.sale(
+      shop.stocked({ name: "Çay" }),
+      3,
+      [{ method: "account", amount: tl(100) }, cash(200)],
+      { customer: ayse.id }
+    );
+    shop.giveBack(sale, [1]);
+    expect(shop.debt(ayse)).toBe(0);
+    const last = shop.giveBack(sale, [1]);
+    expect(last.total).toBe(tl(100));
+    expect(shop.held("Kasa")).toBe(tl(100));
+  });
+
   it("closes the oldest first, gives a receipt and goes back", () => {
     const shop = openCounter();
     const ayse = person(shop);
@@ -242,6 +266,7 @@ describe("an invoice", () => {
           record: draft.id,
         }).html
       ).toContain(number);
+      expect(kept(shop, given)).toContain("Bu iadenin faturası var");
     }
     expect(invoiceOf(shop, invoice).related).toHaveLength(3);
   });
@@ -271,6 +296,7 @@ describe("an invoice", () => {
     expect(
       shop.refused("billing.invoice.return", { sale: back.id }).message
     ).toContain("faturadan önce");
+    expect(kept(shop, back)).toContain("bu iadeden sonra kesildi");
     const other = shop.sale(tea, 1, [cash(33.33)], { customer: ayse.id });
     const whole = shop.giveBack(other, [1]);
     expect(shop.refused("billing.invoice.draft", { sale: other.id }).code).toBe(

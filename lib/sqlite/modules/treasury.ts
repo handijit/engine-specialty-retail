@@ -121,22 +121,31 @@ const treasuryModule = (
         ORDER BY json_extract(p.custom_json, '$.gold'), p.name_sort`
     );
 
-  /** What the day sold, by the way it was paid, in lira. */
-  const takenBy = (day: string, method: string): number =>
+  /**
+   * What a till's day took one way, in lira: one left open overnight is counted with the evening
+   * before, one opened again the same day without what was counted already. A day's slips are
+   * found by their day, no earlier than the one it was opened on.
+   */
+  const takenBy = ({ id, openedAt }: CashSession, method: string): number =>
     (
       read.one<{ total: number }>(
-        `SELECT COALESCE(SUM(direction * amount_base), 0) AS total FROM pos_payment
-          WHERE business_day = ? AND method = ?`,
-        day,
+        `SELECT COALESCE(SUM(p.direction * p.amount_base), 0) AS total
+          FROM pos_cart c JOIN pos_payment p ON p.cart_id = c.id
+          WHERE c.deleted_at IS NULL AND c.business_day >= ? AND c.session_ref = ? AND p.method = ?`,
+        openedAt.slice(0, 10),
+        id,
         method
       ) as { total: number }
     ).total;
-  const soldOn = (day: string): number =>
+  /** What the cash register rang up; goods that come back have a paper of their own, not a slip. */
+  const soldIn = ({ id, openedAt }: CashSession): number =>
     (
       read.one<{ total: number }>(
-        `SELECT COALESCE(SUM(CASE kind WHEN 'sale' THEN total ELSE -total END), 0) AS total
-          FROM pos_cart WHERE business_day = ? AND status = 'completed' AND kind IN ('sale', 'return')`,
-        day
+        `SELECT COALESCE(SUM(total), 0) AS total FROM pos_cart
+          WHERE deleted_at IS NULL AND business_day >= ? AND session_ref = ?
+            AND status = 'completed' AND kind = 'sale'`,
+        openedAt.slice(0, 10),
+        id
       ) as { total: number }
     ).total;
 
@@ -145,11 +154,6 @@ const treasuryModule = (
   /** The day as the count sees it; asking for the tills opens their day. */
   const readDay = () => {
     const today = clock.today();
-    const claims = [
-      { label: "Kart", expected: takenBy(today, "card") },
-      { label: "Yemek kartı", expected: takenBy(today, "meal_card") },
-      { label: Z_LABEL, expected: soldOn(today) },
-    ].filter(({ expected }) => expected !== 0);
     return {
       day: today,
       blockers: blockers(),
@@ -162,12 +166,21 @@ const treasuryModule = (
           accountId: account.id,
           summary: treasury.sessionSummary(session.id),
           count: account.currency === "HAS-G" ? "total" : "denominations",
-          comparisons: isLira ? claims : [],
+          comparisons: isLira
+            ? [
+                { label: "Kart", expected: takenBy(session, "card") },
+                {
+                  label: "Yemek kartı",
+                  expected: takenBy(session, "meal_card"),
+                },
+                { label: Z_LABEL, expected: soldIn(session) },
+              ].filter(({ expected }) => expected !== 0)
+            : [],
           lines: isLira
             ? [
                 {
                   label: "Veresiye bırakılan",
-                  amount: takenBy(today, "account"),
+                  amount: takenBy(session, "account"),
                 },
               ].filter(({ amount }) => amount !== 0)
             : [],

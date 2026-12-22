@@ -365,6 +365,16 @@ describe("a prescription", () => {
     expect(shop.held("Kurum alacağı")).toBe(0);
     // Already reported to İTS: the box coming back is a notice of its own.
     expect(shop.notices("sale_cancel")).toMatchObject([{ box_count: 1 }]);
+    const [back] = shop
+      .rows("pos.sale")
+      .filter(({ kind }) => kind === "return") as [Row];
+    expect(
+      shop.refused("pos.cart.void", {
+        cart: back.id,
+        version: back.version,
+        reason: "x",
+      }).message
+    ).toContain("reçeteyi kendi sayfasından");
   });
 });
 
@@ -627,5 +637,21 @@ describe("the İTS notices", () => {
     });
     voided(second);
     expect(shop.notices("sale_cancel")).toHaveLength(1);
+    // Given back and the return undone: the box is out, as İTS was told; nothing is left to say.
+    const third = sale();
+    const { cart } = shop.call<{ cart: { lines: { id: string }[] } }>(
+      "pos.sale.detail",
+      { sale: third }
+    );
+    const back = shop.call<{ id: string }>("pos.return.create", {
+      requestId: "iade-1",
+      sale: third,
+      reason: "Yanlış",
+      lines: [{ line: cart.lines[0]?.id, quantity: 10_000 }],
+    });
+    expect(shop.notices("sale_cancel")).toHaveLength(1);
+    voided(back.id);
+    expect(shop.notices("sale_cancel")).toHaveLength(0);
+    expect(shop.notices("sale")).toHaveLength(1);
   });
 });

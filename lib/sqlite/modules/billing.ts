@@ -138,11 +138,21 @@ const billingModule = (
         : allInvoices.list({ ...query, filters: { ...filters, account } });
     },
   };
-  registry.saleRules.push((cart) =>
-    invoiceOf(cart, SALES_INVOICE) === null
-      ? null
-      : { void: "Bu satışın faturası var; iptal edilmez, iade alınır." }
-  );
+  registry.saleRules.push((id) => {
+    if (invoiceOf(id, SALES_INVOICE) !== null)
+      return { void: "Bu satışın faturası var; iptal edilmez, iade alınır." };
+    if (invoiceOf(id, SALES_RETURN) !== null)
+      return { void: "Bu iadenin faturası var; iade iptal edilmez." };
+    const { completedAt, returnOfId } = carts.get(id) as Cart;
+    const invoice =
+      returnOfId === null ? null : invoiceOf(returnOfId, SALES_INVOICE);
+    // An invoice made after the goods came back is made without them.
+    return invoice !== null && invoice.createdAt > (completedAt as string)
+      ? {
+          void: "Satışın faturası bu iadeden sonra kesildi; iade iptal edilmez.",
+        }
+      : null;
+  });
 
   /** What an invoice's draft takes of a cart whose lines are said as they were sold. */
   const draftOf = (

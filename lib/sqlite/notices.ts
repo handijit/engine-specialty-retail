@@ -43,6 +43,7 @@ const TAKEN_BACK: Partial<
   Record<NoticeKind, { of: NoticeKind; as: NoticeKind | null }>
 > = {
   sale: { of: "sale", as: "sale_cancel" },
+  sale_cancel: { of: "sale_cancel", as: "sale" },
   purchase: { of: "purchase", as: "return" },
   return: { of: "return", as: null },
   destroy: { of: "destroy", as: null },
@@ -122,11 +123,12 @@ const installNotices = (world: RetailWorld): void => {
           name,
         })
       );
+      // A box that comes back takes its sale's report back; a return undone, the return's.
       const back =
-        kind === "sale_cancel"
-          ? TAKEN_BACK.sale
-          : first.isUndone === 1
-            ? TAKEN_BACK[kind]
+        first.isUndone === 1
+          ? TAKEN_BACK[kind]
+          : kind === "sale_cancel"
+            ? TAKEN_BACK.sale
             : undefined;
       if (back === undefined) {
         add(kind, first, boxes);

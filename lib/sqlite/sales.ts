@@ -625,12 +625,11 @@ const createSales = (
       });
     },
     open: (payment) =>
-      (
-        ledger.sourceDebts({
-          sourceType: SALE_SOURCE,
-          sourceId: payment.cartId,
-        }) as unknown as [{ movement: { openAmount: Kurus } }]
-      )[0].movement.openAmount,
+      // None is left when a return took all of it off.
+      ledger.sourceDebts({
+        sourceType: SALE_SOURCE,
+        sourceId: payment.cartId,
+      })[0]?.movement.openAmount ?? (0 as Kurus),
   };
 
   const pos = createPosService(
@@ -642,7 +641,11 @@ const createSales = (
       // 261222-014: the day's own row, unique for ever, short enough to type.
       number: ({ day }) =>
         `${day.slice(2).replaceAll("-", "")}-${daily.next().text}`,
-      session: till.session,
+      // Opened by the first sale however it is paid: the day's count begins with it.
+      session: () => {
+        till.accountOf("cash");
+        return till.session();
+      },
       offers,
       specialBase,
       limits,

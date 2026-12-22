@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { openJeweller } from "../support/jeweller";
-import { ONE } from "../support/shop";
+import { ONE, openShop } from "../support/shop";
 import type { Row, Shop } from "../support/shop";
 import { cash, openCounter, tl } from "../support/till";
 
@@ -93,6 +93,25 @@ describe("the day's end", () => {
       canVoid: false,
       canReturn: true,
     });
+    // Goods that come back are not on the cash register's Z: a day of returns alone has none.
+    // A till closed twice a day counts what came after the first.
+    shop.giveBack(shop.sale(tea, 1, [cash(100)]), [1]);
+    expect(readDay(shop).tills[0]?.comparisons).toEqual([
+      { label: "Yazarkasa Z raporu", expected: tl(100) },
+    ]);
+  });
+
+  it("counts a till left open overnight with the evening before", () => {
+    let at = Date.parse("2026-12-22T18:00:00.000Z");
+    const shop = openCounter(openShop({ now: () => at }));
+    const tea = shop.stocked({ name: "Çay" });
+    shop.sale(tea, 1, [{ method: "card", amount: tl(100) }]);
+    at += 15 * 60 * 60_000;
+    shop.sale(tea, 2, [{ method: "card", amount: tl(200) }]);
+    expect(readDay(shop).tills[0]?.comparisons).toEqual([
+      { label: "Kart", expected: tl(300) },
+      { label: "Yazarkasa Z raporu", expected: tl(300) },
+    ]);
   });
 
   it("waits for the sales put aside", () => {

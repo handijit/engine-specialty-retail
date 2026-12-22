@@ -148,9 +148,13 @@ const createClaims = (
     });
 
   if (program.isModuleOn("claims"))
+    // The slip it was given with, and the one it came back with when it was cancelled later.
     registry.saleRules.push((cart) =>
-      read.one("SELECT 1 FROM retail_claim WHERE cart_id = ? LIMIT 1", cart) ===
-      undefined
+      read.one(
+        `SELECT 1 FROM pos_cart t JOIN retail_claim c ON c.cart_id IN (t.id, t.return_of_id)
+          WHERE t.id = ? LIMIT 1`,
+        cart
+      ) === undefined
         ? null
         : {
             void: "Bu satış bir reçetenin; reçeteyi kendi sayfasından iptal edin.",
