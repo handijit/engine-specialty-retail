@@ -51,6 +51,8 @@ type Prices = {
   readonly lowestLately: (head: VariantHead, now: number) => number;
   /** The price of a line and where it comes from; a product without one is refused. */
   readonly quote: (asked: QuoteInput) => Quote;
+  /** What a reduced batch is sold for today; null when it goes for the product's own price. */
+  readonly reducedPrice: (head: VariantHead, lotId: string) => number | null;
   readonly ruleOf: (head: VariantHead) => RuleRow | undefined;
 };
 
@@ -190,6 +192,19 @@ const createPrices = (
     );
   };
 
+  /** Whether a batch's own price counts: there is one, under the product's if that has one. */
+  const isCheaper = (
+    cut: Table | undefined,
+    list: number | null
+  ): cut is Table & { readonly price: number } =>
+    cut !== undefined &&
+    cut.price !== null &&
+    (list === null || cut.price < list);
+  const reducedPrice: Prices["reducedPrice"] = (head, lotId) => {
+    const cut = reduced(head.variantId, lotId, clock.today());
+    return isCheaper(cut, listPrice(head).price) ? cut.price : null;
+  };
+
   const quote = ({
     day = clock.today(),
     lotId = null,
@@ -213,10 +228,7 @@ const createPrices = (
     }
     const list = listPrice(head, day);
     const cut = reduced(variantId, lotId, day);
-    const isCut =
-      cut !== undefined &&
-      cut.price !== null &&
-      (list.price === null || cut.price < list.price);
+    const isCut = isCheaper(cut, list.price);
     const price = isCut ? cut.price : list.price;
     if (price === null)
       return refuse("INVALID", `${head.name} için satış fiyatı girilmemiş.`, {
@@ -236,7 +248,7 @@ const createPrices = (
         : list.basis,
     };
   };
-  return { listPrice, lowestLately, quote, ruleOf };
+  return { listPrice, lowestLately, quote, reducedPrice, ruleOf };
 };
 
 /** What a piece costs after the free goods and the discount: 10 bought, 1 free, 5 % off. */

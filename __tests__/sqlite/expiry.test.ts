@@ -89,6 +89,22 @@ describe("the old price of a reduced batch", () => {
     expect(said(shop, [label as string])).toEqual([80 * ONE]);
   });
 
+  it("is still seen and ended when the card's own price is gone", () => {
+    const { shop } = timed();
+    const milk = shop.product({ sale_price: 60 * ONE, tracking: "lot" });
+    enter(shop, milk, "A", "2026-12-30");
+    reduce(shop, 50);
+    shop.save(
+      "catalog.product",
+      { sale_price: null },
+      shop.call<Row>("catalog.product:get", milk.id)
+    );
+    const [row] = list(shop).rows;
+    expect(row).toMatchObject({ price: null, discounted: 50 * ONE });
+    shop.call("expiry.discount.end", { lots: [row!.lot] });
+    expect(list(shop).rows).toMatchObject([{ price: null, discounted: null }]);
+  });
+
   it("follows the official list and a day's own price", () => {
     const { at, shop } = timed();
     const pill = shop.product({

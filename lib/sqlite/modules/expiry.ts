@@ -99,17 +99,6 @@ const expiryModule = (
       ? refuse("NOT_FOUND", "Bu lottan stokta kalmamış.", { field: "lots" })
       : row;
   };
-  /** The price a batch is sold for today when it is reduced. */
-  const cutOf = (lot: LotRow): number | null => {
-    const { basis, unitPrice } = quoteOf(lot);
-    return basis?.source === "discount" ? unitPrice : null;
-  };
-  const quoteOf = ({ lot, variant }: LotRow) => {
-    const head = world.headOf(variant);
-    return prices.listPrice(head).price === null
-      ? { basis: null, unitPrice: 0 }
-      : prices.quote({ variantId: variant, quantity: ONE, lotId: lot });
-  };
   const shown = (
     lot: LotRow,
     head: VariantHead = world.headOf(lot.variant),
@@ -126,7 +115,7 @@ const expiryModule = (
       unit: head.unit,
       quantity: lot.quantity,
       price: prices.listPrice(head).price,
-      discounted: isReduced ? cutOf(lot) : null,
+      discounted: isReduced ? prices.reducedPrice(head, lot.lot) : null,
       cost: lineAmount(
         lot.quantity as Qty4,
         stock.averageCost(head.variantId)
@@ -484,7 +473,8 @@ const expiryModule = (
           let ended = 0;
           for (const id of chosen) {
             const lot = lotOf(id);
-            if (cutOf(lot) === null) continue;
+            if (prices.reducedPrice(world.headOf(lot.variant), id) === null)
+              continue;
             const today = clock.today();
             const last = read.one<
               StoredRow & { readonly code: string; readonly priced_on: string }
