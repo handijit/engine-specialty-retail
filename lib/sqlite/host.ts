@@ -13,6 +13,7 @@ import { createGoods } from "./goods";
 import { createLabels } from "./labels";
 import { catalogModule } from "./modules/catalog";
 import { coreModule } from "./modules/core";
+import { countModule } from "./modules/count";
 import { dashboardModule } from "./modules/dashboard";
 import { labelsModule } from "./modules/labels";
 import { partyModule } from "./modules/party";
@@ -73,6 +74,7 @@ const createRetailDataHost = ({
         ...catalogModule(world, { prices, scan }),
         ...pricingModule(world, { prices }),
         ...stockModule(world, { goods }),
+        ...countModule(world, { goods, prices, scan }),
         ...labelsModule(world, { labels }),
         ...shellModule(world, {
           sources: world.registry.sources,

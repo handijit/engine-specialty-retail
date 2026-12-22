@@ -286,11 +286,13 @@ const TABLES = {
     columns: {
       session_id: ref("retail_count_session"),
       variant_id: ref("product_variant"),
+      // A piece or a box is counted by its serial; `unit_id` names the piece's own card.
       unit_id: optionalRef("retail_unit"),
+      serial_id: optionalRef("stock_serial"),
       lot_id: optionalRef("stock_lot"),
       location_id: optionalRef("stock_location"),
       qty: signed("qty4"),
-      source: choice(["scan", "manual", "file"]),
+      source: choice(["scan", "manual", "file", "undo"]),
       scanned_at: instant,
     },
     index: [["session_id", "variant_id"]],
