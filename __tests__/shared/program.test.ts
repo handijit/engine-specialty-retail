@@ -1,4 +1,5 @@
 import {
+  ALL_RECORDS,
   defineRetailProgram,
   isExported,
   isImported,
@@ -49,6 +50,15 @@ describe("a program on the engine", () => {
     expect(program.text({ term: "record" })).toBe("Dosya");
     expect(program.text("Ad")).toBe("Ad");
     expect(program.terms["record.acc"]).toBe("dosyayı");
+  });
+});
+
+it("keeps accounts in the program's own currencies", () => {
+  const { records } = defineRetailProgram({ ...SPEC, currencies: ["TRY"] });
+  expect(records).toHaveLength(ALL_RECORDS.length);
+  const account = records.find(({ id }) => id === "account");
+  expect(account?.fields["currency"]).toMatchObject({
+    options: [{ value: "TRY" }],
   });
 });
 

@@ -233,9 +233,9 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
   defineReport({
     id: "treasury.claims",
     group: "treasury",
-    title: "Kart ve yemek kartı alacağı",
+    title: "Kart alacağı",
     description:
-      "Kart, yemek kartı ve kurum alacağına yazılan ve ondan yatan para.",
+      "Kartla ödenen satışlar gibi sonradan yatan para: yazılan, yatan ve kalan.",
     keywords: "pos bloke banka komisyon",
     source: `SELECT m.id AS id, m.date AS day, a.name AS account, COALESCE(m.description, '') AS note,
         MAX(m.amount, 0) AS came, MAX(-m.amount, 0) AS went, m.amount AS net

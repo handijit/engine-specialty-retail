@@ -1,5 +1,6 @@
 import { ACCOUNT_FIELDS } from "@handijitcom/domain-treasury";
 import { defineRecord } from "@handijitcom/engine-kit";
+import type { RecordDefinition } from "@handijitcom/engine-kit";
 
 /** Kasa hesabı (`treasury.account`): a till, a bank account or what a card company owes. */
 const CASH_ACCOUNT = defineRecord({
@@ -50,4 +51,19 @@ const CASH_ACCOUNT = defineRecord({
   },
 });
 
-export { CASH_ACCOUNT };
+/** The account's record in the currencies one program keeps. */
+const accountRecord = (currencies: readonly string[]): RecordDefinition =>
+  ({
+    ...CASH_ACCOUNT,
+    fields: {
+      ...CASH_ACCOUNT.fields,
+      currency: {
+        ...ACCOUNT_FIELDS.currency,
+        options: ACCOUNT_FIELDS.currency.options.filter(({ value }) =>
+          currencies.includes(value)
+        ),
+      },
+    },
+  }) as unknown as RecordDefinition;
+
+export { accountRecord, CASH_ACCOUNT };

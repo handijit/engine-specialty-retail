@@ -36,6 +36,7 @@ import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
 import { ActionDialog } from "../action-dialog";
+import { useProgram } from "../program-context";
 import { Fact, labelOf, moneyOf } from "../kit";
 import type { Frame, Page } from "../kit";
 import type { Route } from "../routes";
@@ -63,6 +64,8 @@ const FIELDS = [
   "opening_balance",
   "opening_rate",
 ] as const;
+/** Asked only where money of more than one country is kept. */
+const FOREIGN_FIELDS: readonly string[] = ["currency", "opening_rate"];
 const EDIT_FIELDS = [
   "name",
   "iban",
@@ -170,6 +173,7 @@ const MoneyDialog = ({
 /** Kasalar: the tills, the banks and what card companies are still to pay out. */
 const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
   const { call } = useEngine();
+  const { currencies } = useProgram();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const [dialog, setDialog] = useState<Moving | "new" | null>(null);
@@ -263,7 +267,11 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         <ProgramRecordDialog
           record="account"
           title="Yeni hesap"
-          fields={FIELDS}
+          fields={
+            currencies.length > 1
+              ? FIELDS
+              : FIELDS.filter((field) => !FOREIGN_FIELDS.includes(field))
+          }
           onClose={close}
           onSaved={() => {
             close();

@@ -12,6 +12,7 @@ import { ALL_RECORDS } from "./records";
 import { PRODUCT_FLAGS, productRecord } from "./records/catalog";
 import { CONTACT_KINDS, contactRecord, CURRENCIES } from "./records/party";
 import type { ContactProfile } from "./records/party";
+import { accountRecord } from "./records/treasury";
 import { ENGINE_TERMS } from "./terms";
 
 type ProductFlag = (typeof PRODUCT_FLAGS)[number]["value"];
@@ -72,7 +73,7 @@ type RetailProgramDefinition = Readonly<Required<RetailProgramSpec>> & {
   readonly contact: RecordDefinition;
   /** The product's record with this program's fields. */
   readonly product: RecordDefinition;
-  /** Every record of the engine, these two as the program has them: its windows and its files. */
+  /** Every record of the engine, those a trade changes as the program has them: its windows and its files. */
   readonly records: readonly RecordDefinition[];
   /** A word of the program; the key itself when it has none. */
   readonly term: (key: string) => string;
@@ -108,6 +109,7 @@ const defineRetailProgram = ({
   const term = ENGINE_TERMS.of(terms);
   const contact = contactRecord({ contactKinds, currencies });
   const product = productRecord({ currencies, flags, isLoose });
+  const own = [contact, product, accountRecord(currencies)];
   return Object.freeze({
     id,
     name,
@@ -122,8 +124,7 @@ const defineRetailProgram = ({
     contact,
     product,
     records: ALL_RECORDS.map(
-      (record) =>
-        [contact, product].find(({ id }) => id === record.id) ?? record
+      (record) => own.find(({ id }) => id === record.id) ?? record
     ),
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),
