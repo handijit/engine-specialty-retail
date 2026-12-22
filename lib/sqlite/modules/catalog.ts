@@ -158,7 +158,8 @@ const catalogModule = (
       tracking: (tracking === "box" ? "serial" : tracking) as never,
       expiryKind:
         tracking === "lot"
-          ? (value("expiry_kind") as ExpiryKind)
+          ? // An older card's stays open while something else of it changes.
+            ((value("expiry_kind") ?? "none") as ExpiryKind)
           : tracking === "box"
             ? "use_by"
             : "none",
@@ -288,7 +289,11 @@ const catalogModule = (
         const critical = policy?.critical ?? null;
         return {
           tracking: trackingOf(card),
-          expiry_kind: card.tracking === "lot" ? card.expiryKind : null,
+          // A card that does not say yet has the question open: it is asked when it is saved.
+          expiry_kind:
+            card.tracking === "lot" && card.expiryKind !== "none"
+              ? card.expiryKind
+              : null,
           origin: customOf(card).origin ?? null,
           scale_plu: variant.scalePlu,
           net_weight: card.weightGrams,

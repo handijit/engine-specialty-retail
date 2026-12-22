@@ -8,7 +8,10 @@ const EXPIRY_KIND_OPTIONS = Object.freeze([
   { value: "best_before", label: "Tavsiye edilen tüketim tarihi" },
 ] as const);
 
-/** The day's own name on the package; a box with a data matrix is a medicine, whose day is this. */
+/**
+ * The day's own name on the package; a box with a data matrix is a medicine, whose day is this. A
+ * card that does not say yet which day it is gets no guess.
+ */
 const expiryName = ({
   expiryKind,
   isBox,
@@ -18,9 +21,7 @@ const expiryName = ({
 }): string =>
   isBox
     ? "Son kullanma tarihi"
-    : (
-        EXPIRY_KIND_OPTIONS.find(({ value }) => value === expiryKind) ??
-        EXPIRY_KIND_OPTIONS[0]
-      ).label;
+    : (EXPIRY_KIND_OPTIONS.find(({ value }) => value === expiryKind)?.label ??
+      "Ambalajdaki tarih");
 
 export { EXPIRY_KIND_OPTIONS, expiryName };

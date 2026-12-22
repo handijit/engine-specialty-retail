@@ -174,6 +174,22 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
       const { total } = shop.cart();
       shop.complete([{ method: "cash", amount: total }]);
     });
+    // The till's own answers: a barcode read into the basket and a product picked, a dated one too.
+    for (const [kind, first] of [
+      ["plain", 1],
+      ["dated", 0],
+    ] as const) {
+      const row = (turn: number): number => at(turn) - (at(turn) % 20) + first;
+      time(`till scan, ${kind}`, 150, (turn) =>
+        shop.call("pos.cart.scan", {
+          cart: shop.cart().id,
+          text: barcodeOf(row(turn)),
+        })
+      );
+      time(`till add, ${kind}`, 150, (turn) =>
+        shop.add({ id: ids[row(turn + 10)] } as Row, 1)
+      );
+    }
     time("sales list", 1_000, () => shop.rows("pos.sale"));
     time("sales list, searched", 1_000, (turn) =>
       shop.rows("pos.sale", { search: `h${String(at(turn))}` })

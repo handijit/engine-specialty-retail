@@ -1,3 +1,6 @@
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { ONE, openShop } from "../support/shop";
@@ -127,5 +130,55 @@ describe("the kind of the day", () => {
     expect(
       card({ tracking: "lot", expiry_kind: "best_before" }).expiry_kind
     ).toBe("best_before");
+  });
+});
+
+describe("an older card that does not say which day it is", () => {
+  it("is sold with a notice, and is asked the next time its card is saved", () => {
+    const { add, at, enter, product, scan, shop } = dated("use_by");
+    enter("A", "2026-12-05");
+    const db = new DatabaseSync(join(shop.directory, "data", "data.sqlite"));
+    db.exec("UPDATE product_product SET expiry_kind = 'none'");
+    db.close();
+    const notices = () =>
+      shop.call<{ notices: string[] }>("pos.cart.add", add()).notices;
+    expect(notices()).toEqual([]);
+    at(10);
+    expect(notices()).toEqual([
+      "Yoğurt: ambalajdaki tarih geçti. Son tüketim tarihiyse satmayın; tarihin türünü ürün kartından seçin.",
+    ]);
+    expect(
+      shop.call("pos.cart.scan", { cart: shop.cart().id, text: CODE })
+    ).toBeDefined();
+    expect(shop.complete([cash(300)])).toBeDefined();
+    // The card shows the question open, and its form is not saved without an answer.
+    const card = shop.call<Row & { expiry_kind: string | null }>(
+      "catalog.product:get",
+      product.id
+    );
+    expect(card.expiry_kind).toBeNull();
+    const other = {
+      id: product.id,
+      version: card.version,
+      name: "Yoğurt 1 kg",
+      tracking: "lot",
+    };
+    const saved = { ...other, expiry_kind: null };
+    expect(
+      shop
+        .refused("catalog.product:save", saved)
+        .fields.map(({ field }) => field)
+    ).toEqual(["expiry_kind"]);
+    // Another part of the card changes without it.
+    const { version } = shop.call<Row & { version: number }>(
+      "catalog.product:save",
+      other
+    );
+    shop.call("catalog.product:save", {
+      ...saved,
+      version,
+      expiry_kind: "use_by",
+    });
+    expect(scan().code).toBe("RESTRICTED");
   });
 });

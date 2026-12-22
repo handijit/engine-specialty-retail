@@ -17,7 +17,10 @@ type Handed = {
 type Expired = {
   /** Refuses goods past the day after which they may be given to nobody. */
   readonly check: (handed: Handed) => void;
-  /** What the cashier is told of goods past their recommended day; null when nothing is. */
+  /**
+   * What the cashier is told of goods past their recommended day, or past a day whose kind the
+   * card does not say yet (an older file's); null when nothing is.
+   */
   readonly notice: (handed: Handed) => string | null;
 };
 
@@ -79,18 +82,21 @@ const createExpired = ({
   return {
     check: (handed) => {
       const { head } = handed;
-      if (head.expiryKind === "best_before" || !isPast(dayOfHanded(handed)))
-        return;
+      if (head.expiryKind !== "use_by" || !isPast(dayOfHanded(handed))) return;
       refuse(
         "RESTRICTED",
         `${head.name}: ${nameOf(head)} geçti, satılamaz. Fire yazın ya da tedarikçiye iade edin.`,
         { field: "code", details: { reason: "expired" } }
       );
     },
-    notice: (handed) =>
-      handed.head.expiryKind === "best_before" && isPast(dayOfHanded(handed))
-        ? `${handed.head.name}: ${nameOf(handed.head)} geçti. Satmadan önce ürüne bakın ve müşteriye söyleyin.`
-        : null,
+    notice: (handed) => {
+      const { head } = handed;
+      if (head.expiryKind === "use_by" || !isPast(dayOfHanded(handed)))
+        return null;
+      return head.expiryKind === "best_before"
+        ? `${head.name}: ${nameOf(head)} geçti. Satmadan önce ürüne bakın ve müşteriye söyleyin.`
+        : `${head.name}: ${nameOf(head)} geçti. Son tüketim tarihiyse satmayın; tarihin türünü ürün kartından seçin.`;
+    },
   };
 };
 
