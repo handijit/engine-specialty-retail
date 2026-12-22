@@ -25,6 +25,7 @@ import { z } from "zod";
 import type { GoodsMoves } from "../goods";
 import type { Labels } from "../labels";
 import { IN, refuse } from "../kit";
+import { withoutVat } from "../purchase";
 import { hit, lotQuantity } from "../world";
 import type { RetailWorld, StoredRow } from "../world";
 
@@ -488,19 +489,36 @@ const stockModule = (
               `${head.name} tek tek izleniyor: her parça okutularak girilir.`,
               { field: "product" }
             );
-          stock.goods.receive({
-            source,
-            lines: [
-              {
-                variantId: head.variantId,
-                warehouseId: world.shop(),
-                quantity: quantity as Qty4,
-                lot,
+          const line = {
+            variantId: head.variantId,
+            warehouseId: world.shop(),
+            quantity: quantity as Qty4,
+          };
+          stock.goods.check([{ ...line, lot, expiresOn: expires_on }]);
+          const unitCost = withoutVat(head.purchasePrice ?? 0, head.vatRate);
+          stock.post(source, [
+            {
+              ...line,
+              lotId: stock.lots.getOrCreate({
+                productId: product as ProductId,
+                lotNo: lot,
                 expiresOn: expires_on,
-                ...(shelf === "" ? {} : { locationId: shelfOf(shelf) }),
-              },
-            ],
-          });
+                unitCost,
+              }),
+              locationId:
+                shelfOf(shelf) ??
+                stock.policies.defaultLocation(
+                  head.variantId,
+                  line.warehouseId
+                ),
+              direction: 1,
+              kind: "opening",
+              unitCost,
+              isManual: true,
+              date: clock.today(),
+              note,
+            },
+          ]);
           return { source: source.id };
         },
       }),

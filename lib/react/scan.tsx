@@ -4,6 +4,7 @@ import {
   sayError,
 } from "@handijitcom/app-kit/program-react";
 import { hasOpenDialog, useNavigation } from "@handijitcom/app-kit/react";
+import { scanCandidates } from "@handijitcom/devices";
 import type { ScannerSettings } from "@handijitcom/devices";
 import {
   useBarcodeScanner,
@@ -12,15 +13,33 @@ import {
 } from "@handijitcom/devices/react";
 import { SETTING } from "@handijitcom/engine-specialty-retail";
 import { Alert, Field, Input, toast } from "@handijitcom/ui";
-import type { ReactElement } from "react";
-import { useRef, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 
 import type { Route } from "./routes";
 
 type Setting = Readonly<Record<string, { readonly value: unknown }>>;
 
-/** The scanner's settings as Ayarlar › Cihazlar keeps them. */
-const useScannerSettings = (): Partial<ScannerSettings> => {
+type Scanner = {
+  readonly settings: Partial<ScannerSettings>;
+  /** Reads the settings again, after Ayarlar › Cihazlar changed them. */
+  readonly reload: () => void;
+};
+
+const ScannerContext = createContext<Scanner>({
+  settings: {},
+  reload: () => undefined,
+});
+
+/**
+ * Holds the scanner's settings of Ayarlar › Cihazlar above the screens. A screen that read them
+ * itself would start listening anew when they arrive, and lose the keys of a scan in between.
+ */
+const ScannerProvider = ({
+  children,
+}: {
+  readonly children: ReactNode;
+}): ReactElement => {
   const { call } = useEngine();
   const load = useLoad(
     () =>
@@ -29,8 +48,15 @@ const useScannerSettings = (): Partial<ScannerSettings> => {
       ),
     []
   );
-  return load.data ?? {};
+  return (
+    <ScannerContext.Provider
+      value={{ settings: load.data ?? {}, reload: load.reload }}
+    >
+      {children}
+    </ScannerContext.Provider>
+  );
 };
+const useScanner = (): Scanner => useContext(ScannerContext);
 
 type Found = {
   readonly kind: string;
@@ -42,7 +68,7 @@ type Found = {
 const GlobalScan = (): null => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
-  const settings = useScannerSettings();
+  const { settings } = useScanner();
   useGlobalScan<Found>({
     settings,
     isBlocked: hasOpenDialog,
@@ -78,7 +104,8 @@ type ScanBoxProps = {
 
 /** The box a screen reads codes in: the scanner from anywhere on the page, or typed and Enter. */
 const ScanBox = ({ hint, label, onCode }: ScanBoxProps): ReactElement => {
-  const settings = useScannerSettings();
+  const { call } = useEngine();
+  const { settings } = useScanner();
   const [typed, setTyped] = useState("");
   const [last, setLast] = useState<{
     readonly text: string;
@@ -86,12 +113,21 @@ const ScanBox = ({ hint, label, onCode }: ScanBoxProps): ReactElement => {
   } | null>(null);
   const queue = useRef(Promise.resolve());
   const scannedAt = useRef(0);
+  /** The code as printed: a keyboard layout that changed its letters is read back when it helps. */
+  const known = async (code: string): Promise<string> => {
+    const [asRead = code, repaired] = scanCandidates(code, {
+      repairLayout: settings.repairLayout ?? true,
+    });
+    if (repaired === undefined) return asRead;
+    const found = await call("catalog.scan.resolve", { code: repaired });
+    return found === null ? asRead : repaired;
+  };
   const take = (code: string): void => {
     setTyped("");
     if (code.trim() === "") return;
     queue.current = queue.current.then(async () => {
       try {
-        setLast({ text: await onCode(code), isTaken: true });
+        setLast({ text: await onCode(await known(code)), isTaken: true });
       } catch (error) {
         setLast({ text: sayError(error), isTaken: false });
       }
@@ -138,4 +174,4 @@ const ScanBox = ({ hint, label, onCode }: ScanBoxProps): ReactElement => {
   );
 };
 
-export { GlobalScan, ScanBox };
+export { GlobalScan, ScanBox, ScannerProvider, useScanner };

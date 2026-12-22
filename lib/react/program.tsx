@@ -39,7 +39,7 @@ import { SupplierPage, SuppliersPage } from "./pages/SupplierPages";
 import { TodayPage } from "./pages/TodayPage";
 import { UnitPage, UnitsPage } from "./pages/UnitPages";
 import type { Route } from "./routes";
-import { GlobalScan } from "./scan";
+import { GlobalScan, ScannerProvider } from "./scan";
 
 type RetailProgramProps = {
   readonly program: RetailProgramDefinition;
@@ -119,6 +119,9 @@ const RetailProgram: FC<RetailProgramProps> = ({ program, bridge }) => {
         return (
           <NewReceivingPage
             {...(route.order === undefined ? {} : { order: route.order })}
+            {...(route.supplier === undefined
+              ? {}
+              : { supplier: route.supplier })}
           />
         );
       case "receiving":
@@ -192,8 +195,10 @@ const RetailProgram: FC<RetailProgramProps> = ({ program, bridge }) => {
           records={ALL_RECORDS}
         >
           <DevicesProvider bridge={bridge}>
-            <GlobalScan />
-            {screenOf(route)}
+            <ScannerProvider>
+              <GlobalScan />
+              {screenOf(route)}
+            </ScannerProvider>
           </DevicesProvider>
         </EngineProvider>
       )}

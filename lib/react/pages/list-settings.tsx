@@ -182,6 +182,7 @@ const ScopesField = ({
 type Renderers = NonNullable<
   ComponentProps<typeof RecordListSettings>["renderField"]
 >;
+const RULE_SPANS = { scopes: 12 } as const;
 const RULE_FIELDS: Renderers = {
   scopes: ({ error, onChange, value }) => (
     <ScopesField
@@ -204,6 +205,16 @@ const PriceRuleSettings = (): ReactElement => (
     label="Fiyat kuralları"
     addLabel="Fiyat kuralı ekle"
     emptyMessage="Kural yoksa her ürün kendi satış fiyatından satılır."
+    fields={[
+      "code",
+      "name",
+      "kind",
+      "rounding",
+      "manual_price",
+      "scopes",
+      "active",
+    ]}
+    spans={RULE_SPANS}
     renderField={RULE_FIELDS}
     columns={[
       {
@@ -437,6 +448,7 @@ const useLimitSettings = (): Saved => {
               <MoneyInput
                 {...props}
                 minorDigits={2}
+                currency="TL"
                 value={form?.difference ?? null}
                 onChange={(difference) => {
                   if (form !== null) setForm({ ...form, difference });

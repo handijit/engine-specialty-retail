@@ -39,6 +39,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { useDevices } from "../devices";
+import { useScanner } from "../scan";
 
 type Form = {
   readonly printer: string;
@@ -113,6 +114,7 @@ const useDeviceSettings = (): {
   readonly isSaving: boolean;
 } => {
   const ask = useDevices();
+  const { reload } = useScanner();
   const printers = useLoad(
     () => ask<readonly Printer[]>("hardware:printers"),
     []
@@ -181,7 +183,7 @@ const useDeviceSettings = (): {
   return {
     isDirty: settings.isDirty,
     isSaving: settings.isSaving,
-    onSave: settings.save,
+    onSave: () => settings.save().then(reload),
     content: (
       <>
         <SettingsGroup title="Etiket yazıcısı">
@@ -245,10 +247,14 @@ const useDeviceSettings = (): {
               <FormGridItem span={3}>
                 <Field label="Kapı" error={errors["port"]}>
                   {(props) => (
-                    <WholeNumberInput
+                    <Input
                       {...props}
+                      inputMode="numeric"
+                      maxLength={5}
                       value={form?.port ?? ""}
-                      onChange={(port) => set({ port })}
+                      onChange={(event) =>
+                        set({ port: event.target.value.replace(/\D/g, "") })
+                      }
                     />
                   )}
                 </Field>

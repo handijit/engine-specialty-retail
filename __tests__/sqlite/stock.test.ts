@@ -44,6 +44,22 @@ describe("the warehouses", () => {
 });
 
 describe("goods by the count", () => {
+  it("say they were entered by hand, a lot too, at the card's cost", () => {
+    const shop = openShop();
+    const milk = shop.product({
+      tracking: "lot",
+      purchase_price: 101 * ONE,
+      vat_rate: 100,
+    });
+    enter(shop, milk, 2, { lot: "L1", expires_on: "2027-03-01", note: "Raf" });
+    expect(
+      shop.call("stock.item.movements", { product: milk.id })
+    ).toMatchObject({ rows: [{ kind: "opening", lotNo: "L1", note: "Raf" }] });
+    expect(shop.call("stock.item.view", { product: milk.id })).toMatchObject({
+      averageCost: 100 * ONE,
+    });
+  });
+
   it("come in on a shelf, are scrapped with a reason and come back when undone", () => {
     const shop = openShop();
     const milk = shop.product();

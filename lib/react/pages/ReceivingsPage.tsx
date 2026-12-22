@@ -182,7 +182,10 @@ type Source = "xml" | "sheet" | "manual";
 type Missing = { readonly name: string };
 
 /** Mal kabul başlat: the supplier's e-invoice file, a list kept as a sheet, or by hand. */
-const NewReceivingPage: FC<{ readonly order?: string }> = ({ order }) => {
+const NewReceivingPage: FC<{
+  readonly order?: string;
+  readonly supplier?: string;
+}> = ({ order, supplier: given }) => {
   const navigation = useNavigation<Route>();
   const { call } = useEngine();
   const ask = useAsk();
@@ -196,7 +199,7 @@ const NewReceivingPage: FC<{ readonly order?: string }> = ({ order }) => {
     text: string;
   } | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [supplier, setSupplier] = useState<string | null>(null);
+  const [supplier, setSupplier] = useState(given ?? null);
   const [number, setNumber] = useState("");
   const [date, setDate] = useState(today());
   /** The supplier an invoice names and the program does not know. */
@@ -292,6 +295,7 @@ const NewReceivingPage: FC<{ readonly order?: string }> = ({ order }) => {
                       title={`${missing.name} kayıtlı değil`}
                       action={
                         <Button
+                          variant={UIVariant.SECONDARY}
                           isLoading={isBusy}
                           onClick={() => void start(true)}
                         >

@@ -740,15 +740,23 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           {
             id: "prices",
             label: "Fiyat geçmişi",
+            frame: "cards",
             content: (
-              <PriceHistory key={String(product.version)} product={id} />
+              <TableCard title="Fiyat geçmişi">
+                <PriceHistory key={String(product.version)} product={id} />
+              </TableCard>
             ),
           },
           {
             id: "movements",
             label: "Hareketler",
             count: movements.total,
-            content: <Movements rows={movements.rows} unit={unit} />,
+            frame: "cards",
+            content: (
+              <TableCard title="Hareketler">
+                <Movements rows={movements.rows} unit={unit} />
+              </TableCard>
+            ),
           },
         ]}
       />

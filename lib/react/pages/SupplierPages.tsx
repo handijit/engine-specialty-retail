@@ -407,7 +407,8 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         nextStep={{
           label: "Mal kabul başlat",
           isWrite: true,
-          onClick: () => navigation.navigate({ view: "new-receiving" }),
+          onClick: () =>
+            navigation.navigate({ view: "new-receiving", supplier: id }),
         }}
         secondaryActions={[
           {

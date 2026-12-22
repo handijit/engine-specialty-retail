@@ -218,7 +218,7 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
             <TableCard
               key={id}
               title={name}
-              totals={
+              toolbar={
                 <Outcome>
                   {`${formatNumber(own.length)} ürün, ${formatMoney(
                     own.reduce(

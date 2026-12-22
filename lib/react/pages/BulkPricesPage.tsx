@@ -144,14 +144,14 @@ const ByRate: FC = () => {
     <>
       <ContentCard title="Ne değişecek">
         <FormGrid>
-          <FormGridItem span={4}>
+          <FormGridItem span={6}>
             <GroupField
               value={group}
               onChange={setGroup}
               placeholder="Grup seçin"
             />
           </FormGridItem>
-          <FormGridItem span={4}>
+          <FormGridItem span={6}>
             <Field label="Marka" hint="Grup yerine ya da grupla birlikte">
               {(props) => (
                 <Input
@@ -163,20 +163,7 @@ const ByRate: FC = () => {
               )}
             </Field>
           </FormGridItem>
-          <FormGridItem span={4}>
-            <Field label="Yuvarlama">
-              {(props) => (
-                <Select
-                  {...props}
-                  label="Yuvarlama"
-                  value={step}
-                  onChange={setStep}
-                  options={[...STEPS]}
-                />
-              )}
-            </Field>
-          </FormGridItem>
-          <FormGridItem span={4}>
+          <FormGridItem span={6}>
             <SegmentedControl
               label="Yön"
               value={direction}
@@ -187,7 +174,7 @@ const ByRate: FC = () => {
               ]}
             />
           </FormGridItem>
-          <FormGridItem span={4}>
+          <FormGridItem span={6}>
             <SegmentedControl
               label="Değişiklik biçimi"
               value={kind}
@@ -198,7 +185,7 @@ const ByRate: FC = () => {
               ]}
             />
           </FormGridItem>
-          <FormGridItem span={4}>
+          <FormGridItem span={6}>
             {kind === "percent" ? (
               <Field label="Oran" isRequired>
                 {(props) => (
@@ -221,6 +208,19 @@ const ByRate: FC = () => {
                 onChange={setAmount}
               />
             )}
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <Field label="Yuvarlama">
+              {(props) => (
+                <Select
+                  {...props}
+                  label="Yuvarlama"
+                  value={step}
+                  onChange={setStep}
+                  options={[...STEPS]}
+                />
+              )}
+            </Field>
           </FormGridItem>
         </FormGrid>
       </ContentCard>

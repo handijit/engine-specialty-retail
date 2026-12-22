@@ -31,7 +31,11 @@ type Route =
   | { readonly view: "new-count" }
   | { readonly view: "count"; readonly id: string; readonly tab?: string }
   | { readonly view: "receivings"; readonly tab?: string }
-  | { readonly view: "new-receiving"; readonly order?: string }
+  | {
+      readonly view: "new-receiving";
+      readonly order?: string;
+      readonly supplier?: string;
+    }
   | { readonly view: "receiving"; readonly id: string }
   | { readonly view: "supplier-return" }
   | { readonly view: "return-lists" }

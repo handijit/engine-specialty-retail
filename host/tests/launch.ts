@@ -10,22 +10,49 @@ import type { ElectronApplication, Page } from "@playwright/test";
 
 const HOST = join(import.meta.dirname, "..");
 
-export const launchHost = async (): Promise<{
+/** Starts it on a new data folder, or again on `folder` with other switches. */
+export const launchHost = async ({
+  folder = mkdtempSync(join(tmpdir(), "qa-")),
+  switches = [],
+}: {
+  readonly folder?: string;
+  readonly switches?: readonly string[];
+} = {}): Promise<{
   app: ElectronApplication;
   page: Page;
+  folder: string;
 }> => {
   const app = await _electron.launch({
     args: [
       ...QA_LAUNCH_ARGS,
       HOST,
       "--use-mock-keychain",
-      `--handijit-app-data=${mkdtempSync(join(tmpdir(), "qa-"))}`,
+      `--handijit-app-data=${folder}`,
+      ...switches,
     ],
     env: qaLaunchEnv(),
     // A host that throws at load never opens a window: say so soon.
     timeout: 30_000,
   });
-  return { app, page: await app.firstWindow() };
+  return { app, page: await app.firstWindow(), folder };
+};
+
+/**
+ * The program read-only (ORTAK section 11): the first start, then again on the same data with a
+ * revoked license, which only a local build can be opened with.
+ */
+export const launchReadOnlyHost = async (
+  company: string
+): Promise<{ app: ElectronApplication; page: Page }> => {
+  const first = await launchHost();
+  await passFirstStart(first.page, { company, isSample: true });
+  await first.app.close();
+  const again = await launchHost({
+    folder: first.folder,
+    switches: ["--handijit-license=revoked"],
+  });
+  await again.page.getByRole("heading", { name: "Bugün" }).first().waitFor();
+  return again;
 };
 
 /** The first start: the company's name, then the sample or an empty program. */
