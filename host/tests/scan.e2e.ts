@@ -93,7 +93,6 @@ test("codes read in a burst each land on their own product", async () => {
       // The reader's Enter took no payment.
       await expect(box).toBeVisible();
     }
-    await page.screenshot({ path: "/tmp/claude-501/pay.png" });
     await box.getByRole("button", { name: "Vazgeç", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const lines = page.getByTestId("register").getByRole("table");

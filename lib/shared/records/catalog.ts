@@ -212,7 +212,7 @@ const PRODUCT = defineRecord({
   },
 });
 
-/** Ürün grubu (`catalog.group`): Ayarlar › Ürün grupları. */
+/** Ürün grubu (`catalog.group`): a tab of Ürünler. */
 const PRODUCT_GROUP = defineRecord({
   id: "product_group",
   module: "catalog",

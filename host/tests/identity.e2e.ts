@@ -53,13 +53,11 @@ test("a large purchase keeps the seller's identity with its photo", async () => 
   await said(page, "Kimliğin görüntüsünü ekleyin.");
   await button(paying, "Dosya ekle").click();
   await expect(page.getByText("kimlik", { exact: true })).toBeVisible();
-  await page.screenshot({ path: "/tmp/claude-501/id1.png" });
   await button(paying, "Ödemeyi yap").click();
   await said(page, "Alım kaydedildi.");
   await expect(
     page.getByRole("heading", { name: "Kimliğin görüntüsü" })
   ).toBeVisible();
   await said(page, "Ayşe Yılmaz");
-  await page.screenshot({ path: "/tmp/claude-501/id2.png", fullPage: true });
   await app.close();
 });

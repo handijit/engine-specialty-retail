@@ -50,7 +50,7 @@ const productField = {
   required: true,
 } as const;
 
-/** Depo (`stock.warehouse`): Ayarlar › Depolar. */
+/** Depo (`stock.warehouse`): a tab of Ürünler. */
 const WAREHOUSE = defineRecord({
   id: "warehouse",
   module: "stock",
