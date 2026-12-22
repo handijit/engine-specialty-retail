@@ -61,6 +61,6 @@ describe("the sample shop", () => {
     expect(shop.held("Kasa")).toBe(0);
     // The file is as new: the same sample goes in again.
     shop.call("sample.load");
-    expect(shop.rows("catalog.product")).toHaveLength(22);
+    expect(shop.rows("catalog.product")).toHaveLength(23);
   });
 });
