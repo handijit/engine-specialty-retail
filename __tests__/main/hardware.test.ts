@@ -1,4 +1,7 @@
-import { HARDWARE_CHANNELS } from "@handijitcom/engine-specialty-retail";
+import {
+  ATTACHMENTS_CHANNEL,
+  HARDWARE_CHANNELS,
+} from "@handijitcom/engine-specialty-retail";
 import {
   HARDWARE_CONTRACT,
   hardwareHandlers,
@@ -18,7 +21,19 @@ vi.mock("@handijitcom/print/node", async (load) => ({
   sendRaw: vi.fn(),
 }));
 
+const PORT = {
+  portId: "7",
+  portName: "COM3",
+  displayName: "USB Seri (COM3)",
+};
+const serialPort = {
+  chosen: vi.fn(),
+  ask: vi.fn(),
+  choose: vi.fn(),
+  forget: vi.fn(),
+};
 const handlers = hardwareHandlers({
+  serialPort: serialPort as never,
   window: () =>
     ({
       webContents: {
@@ -40,9 +55,10 @@ beforeEach(() => {
 
 it("names the same channels in the contract, the preload and the shared entry", () => {
   expect(Object.keys(HARDWARE_CONTRACT.invoke)).toEqual(HARDWARE_CHANNELS);
-  expect(Object.keys(RETAIL_PRELOAD_CHANNELS.invoke)).toEqual(
-    HARDWARE_CHANNELS
-  );
+  expect(Object.keys(RETAIL_PRELOAD_CHANNELS.invoke)).toEqual([
+    ...HARDWARE_CHANNELS,
+    ATTACHMENTS_CHANNEL,
+  ]);
 });
 
 it("lists the computer's printers by the name to show", async () => {
@@ -92,4 +108,22 @@ it("tells a printer that does not answer from one that fails", async () => {
   expect((await handlers["hardware:drawer"](DRAWER, EVENT)).error).toMatch(
     /^Çekmece açılamadı/
   );
+});
+
+it("shows the ports in sight, keeps the chosen one and forgets it", async () => {
+  serialPort.chosen.mockReturnValue(null);
+  expect(await handlers["hardware:scale"](undefined, EVENT)).toBeNull();
+  serialPort.ask.mockResolvedValue([PORT, { portId: "8", portName: "COM4" }]);
+  expect(await handlers["hardware:scale-ports"](undefined, EVENT)).toEqual([
+    { id: "7", name: "USB Seri (COM3)" },
+    { id: "8", name: "COM4" },
+  ]);
+  serialPort.choose.mockResolvedValue(PORT);
+  expect(await handlers["hardware:scale-choose"]({ id: "7" }, EVENT)).toEqual({
+    id: "COM3",
+    name: "USB Seri (COM3)",
+  });
+  expect(serialPort.choose).toHaveBeenCalledWith("7");
+  await handlers["hardware:scale-forget"](undefined, EVENT);
+  expect(serialPort.forget).toHaveBeenCalledOnce();
 });

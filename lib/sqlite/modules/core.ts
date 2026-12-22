@@ -17,6 +17,8 @@ const messageText = z
   .min(1, "Mesaj metni boş kalmaz.")
   .max(4000);
 
+const rate = z.number().int().min(0).max(10_000);
+
 const RULES: Readonly<Record<string, z.ZodType>> = {
   [SETTING.countLimit]: z.number().int().min(0),
   [SETTING.expiryDays]: z.number().int().min(1).max(3_650),
@@ -25,6 +27,33 @@ const RULES: Readonly<Record<string, z.ZodType>> = {
     maxInterKeyMs: z.number().int().min(10).max(150),
     suffix: z.enum(["enter", "tab", "any"]),
     repairLayout: z.boolean(),
+  }),
+  [SETTING.repairTolerance]: z.number().int().min(0).max(100_000),
+  [SETTING.discountLimit]: rate,
+  [SETTING.staffLimits]: z.record(IN.id, rate),
+  [SETTING.groupVat]: z.record(IN.id, rate),
+  [SETTING.reminderDays]: z.number().int().min(1).max(365),
+  [SETTING.coolers]: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, "Buzdolabının adını yazın.").max(60),
+        min: z.number().int().min(-400).max(400),
+        max: z.number().int().min(-400).max(400),
+      })
+    )
+    .max(20)
+    .refine(
+      (coolers) => coolers.every(({ max, min }) => min < max),
+      "En düşük sıcaklık en yüksekten küçük olmalı."
+    )
+    .refine(
+      (coolers) =>
+        new Set(coolers.map(({ name }) => name)).size === coolers.length,
+      "Bu adla bir buzdolabı var."
+    ),
+  [SETTING.scale]: z.object({
+    baudRate: z.number().int().min(300).max(921_600),
+    unit: z.enum(["g", "kg"]),
   }),
   [SETTING.labelPrinter]: z.string().max(300),
   [SETTING.drawer]: z.object({

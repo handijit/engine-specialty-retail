@@ -88,7 +88,7 @@ const dashboardModule = ({
           AND price_key = 'gold.24' AND priced_on = ? AND deleted_at IS NULL`,
         today
       ) ?? null,
-    /** Fine gold the shop owes its wholesalers (`Qty4`'s hundredth is the account's unit). */
+    /** Fine gold the shop owes its wholesalers, in milligrams. */
     goldOwed: count(
       `SELECT COALESCE(SUM(CASE m.side WHEN 'credit' THEN m.amount ELSE -m.amount END), 0) AS n
         FROM party_movement m JOIN party_account a ON a.id = m.account_id

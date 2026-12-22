@@ -14,11 +14,13 @@ export {
   MILLIGRAM,
 } from "./shared/gold";
 export type { GoldKind } from "./shared/gold";
-export { HARDWARE_CHANNELS } from "./shared/hardware";
+export { ATTACHMENTS_CHANNEL, HARDWARE_CHANNELS } from "./shared/hardware";
 export type {
   DeviceSettings,
   DrawerSettings,
   Printer,
+  ScalePort,
+  ScaleSettings,
 } from "./shared/hardware";
 export {
   MESSAGE_TEXTS,

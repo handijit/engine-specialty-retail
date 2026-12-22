@@ -13,7 +13,9 @@ import { z } from "zod";
 /** How it went, with the sentence the page shows when it did not. */
 const outcome = z.object({ error: z.string().nullable() });
 
-/** The devices the main process reaches: the printers and the cash drawer. */
+const scalePort = z.object({ id: z.string(), name: z.string() });
+
+/** The devices the main process reaches: the printers, the cash drawer and the scale's port. */
 const HARDWARE_CONTRACT = {
   invoke: {
     "hardware:printers": {
@@ -35,6 +37,15 @@ const HARDWARE_CONTRACT = {
       }),
       output: outcome,
     },
+    // The scale chosen on this computer.
+    "hardware:scale": { output: scalePort.nullable() },
+    // The page's `requestPort()` of the same click waits for the answer of `choose`.
+    "hardware:scale-ports": { output: z.array(scalePort) },
+    "hardware:scale-choose": {
+      input: z.object({ id: z.string().min(1).nullable() }),
+      output: scalePort.nullable(),
+    },
+    "hardware:scale-forget": {},
   },
   events: {},
 } as const;
@@ -51,45 +62,64 @@ const DRAWER_FAILED = "Çekmece açılamadı. Yazıcının bağlantısını kont
 const drawerKick = (): Uint8Array =>
   new EscPosBuilder("pc857").drawerKick().build();
 
-/** The engine's main-side channels: labels printed without a dialog, the drawer opened. */
+type Port = {
+  readonly portName: string;
+  readonly displayName?: string | undefined;
+};
+const portView = (port: Port | null, id = port?.portName ?? "") =>
+  port === null ? null : { id, name: port.displayName ?? port.portName };
+
+/**
+ * The engine's main-side channels: labels printed without a dialog, the drawer opened, and the one
+ * serial port of the scale, which the user chooses.
+ */
 const hardwareHandlers = ({
+  serialPort: asked,
   window,
-}: Pick<Parameters<Extension["handlers"]>[0], "window">): Handlers<
-  typeof HARDWARE_CONTRACT
-> => ({
-  "hardware:printers": async () =>
-    (await listSystemPrinters(window().webContents)).map(
-      ({ displayName, name }) => ({ name, displayName })
-    ),
-  "hardware:print": async ({ heightMm, html, printer, widthMm }) => {
-    try {
-      await printHtmlSilently(
-        () => new BrowserWindow(PRINT_WINDOW_OPTIONS) as never,
-        { html, widthMm, heightMm, deviceName: printer }
-      );
-      return { error: null };
-    } catch {
-      return { error: PRINT_FAILED };
-    }
-  },
-  "hardware:drawer": async ({ host, port }) => {
-    try {
-      await sendRaw({ host, port, data: drawerKick() });
-      return { error: null };
-    } catch (error) {
-      return {
-        error:
-          error instanceof PrinterError && error.code !== "FAILED"
-            ? NO_ANSWER
-            : DRAWER_FAILED,
-      };
-    }
-  },
-});
+}: Pick<
+  Parameters<Extension["handlers"]>[0],
+  "serialPort" | "window"
+>): Handlers<typeof HARDWARE_CONTRACT> => {
+  // `retailProgramOptions` asks for the port, so the program has one.
+  const serialPort = asked as NonNullable<typeof asked>;
+  return {
+    "hardware:printers": async () =>
+      (await listSystemPrinters(window().webContents)).map(
+        ({ displayName, name }) => ({ name, displayName })
+      ),
+    "hardware:print": async ({ heightMm, html, printer, widthMm }) => {
+      try {
+        await printHtmlSilently(
+          () => new BrowserWindow(PRINT_WINDOW_OPTIONS) as never,
+          { html, widthMm, heightMm, deviceName: printer }
+        );
+        return { error: null };
+      } catch {
+        return { error: PRINT_FAILED };
+      }
+    },
+    "hardware:drawer": async ({ host, port }) => {
+      try {
+        await sendRaw({ host, port, data: drawerKick() });
+        return { error: null };
+      } catch (error) {
+        return {
+          error:
+            error instanceof PrinterError && error.code !== "FAILED"
+              ? NO_ANSWER
+              : DRAWER_FAILED,
+        };
+      }
+    },
+    "hardware:scale": async () => portView(serialPort.chosen()),
+    "hardware:scale-ports": async () =>
+      (await serialPort.ask()).map(
+        (port) => portView(port, port.portId) as { id: string; name: string }
+      ),
+    "hardware:scale-choose": async ({ id }) =>
+      portView(await serialPort.choose(id)),
+    "hardware:scale-forget": async () => serialPort.forget(),
+  };
+};
 
-const hardwareExtension = {
-  contract: HARDWARE_CONTRACT,
-  handlers: hardwareHandlers,
-} as unknown as Extension;
-
-export { HARDWARE_CONTRACT, hardwareExtension, hardwareHandlers };
+export { HARDWARE_CONTRACT, hardwareHandlers };

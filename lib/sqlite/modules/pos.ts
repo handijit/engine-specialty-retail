@@ -326,7 +326,7 @@ const posModule = (
         run: () =>
           pos.methods
             .filter(({ id }) => paymentType(id) !== undefined)
-            .map(({ id, label }) => {
+            .map(({ givesChange, id, label, refundAs }) => {
               const { currency = "TRY", kind } = paymentType(id) as NonNullable<
                 ReturnType<typeof paymentType>
               >;
@@ -336,6 +336,8 @@ const posModule = (
                 kind,
                 currency,
                 rate: currency === "TRY" ? null : world.rateOf(currency),
+                givesChange,
+                refundAs,
               };
             }),
       }),

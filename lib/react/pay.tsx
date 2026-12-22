@@ -1,0 +1,566 @@
+import { ProgramRefusalError } from "@handijitcom/app-kit";
+import { PaymentLines, WriteFormDialog } from "@handijitcom/app-kit/react";
+import type { PaymentRow } from "@handijitcom/app-kit/react";
+import {
+  sayError,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import { today } from "@handijitcom/date";
+import { settlePayments } from "@handijitcom/domain-pos";
+import type { PaymentMethod } from "@handijitcom/domain-pos";
+import {
+  Alert,
+  DateField,
+  Field,
+  FormGrid,
+  FormGridItem,
+  formatMoney,
+  Input,
+  ScaledInput,
+  Select,
+} from "@handijitcom/ui";
+import type { ReactElement, ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { quantity, QuantityField, refusalDetails } from "./kit";
+import type { Page } from "./kit";
+import { WeighButton } from "./scale";
+import { useSettled } from "./use-settled";
+
+/** A way to pay as `pos.types` answers it. */
+type PayType = PaymentMethod & {
+  readonly kind: "cash" | "claim" | "bank" | "goods" | "debt";
+  readonly currency: string;
+  readonly rate: number | null;
+};
+type Goods = {
+  readonly product: string | null;
+  readonly gross: number | null;
+  readonly loss: number | null;
+  readonly source: "scale" | "manual";
+};
+/** What a line says beside its amount in lira. */
+type More = {
+  /** The currency's minor unit: a cent, a milligram. */
+  readonly foreign?: number | null;
+  readonly dueOn?: string;
+  readonly goods?: Goods;
+};
+/** A payment as the engine takes it. */
+type Asked = {
+  readonly method: string;
+  readonly amount: number;
+  readonly dueOn: string | null;
+  readonly reason: string | null;
+  readonly goods: {
+    readonly product: string;
+    readonly gross: number;
+    readonly loss: number;
+    readonly source: string;
+  } | null;
+};
+type Identity = {
+  readonly fullName: string;
+  readonly nationalId: string;
+  readonly docType: string;
+  readonly address: string;
+  readonly phone: string;
+};
+type IdAsked = {
+  readonly required: boolean;
+  readonly threshold: number | null;
+  readonly fields: readonly string[];
+  readonly image: boolean;
+};
+type Paid = {
+  readonly requestId: string;
+  readonly payments: readonly Asked[];
+  readonly identity: Identity | null;
+};
+
+const NO_GOODS: Goods = {
+  product: null,
+  gross: null,
+  loss: 0,
+  source: "manual",
+};
+const RATE = 1_000_000;
+/** Gold is counted in milligrams, money in hundredths. */
+const digitsOf = (currency: string): number => (currency === "HAS-G" ? 3 : 2);
+const inLira = (foreign: number, { currency, rate }: PayType): number =>
+  Math.round(
+    (foreign * (rate as number)) / RATE / 10 ** (digitsOf(currency) - 2)
+  );
+const inForeign = (lira: number, { currency, rate }: PayType): number =>
+  Math.floor((lira * RATE * 10 ** (digitsOf(currency) - 2)) / (rate as number));
+const SUFFIX: Readonly<Record<string, string>> = {
+  "HAS-G": "g has",
+  USD: "USD",
+  EUR: "EUR",
+};
+
+/** Scrap or coins given for a payment: which, how much, and what they are worth today. */
+const GoodsFields = ({
+  goods,
+  kind,
+  onChange,
+  onValue,
+}: {
+  readonly kind: "scrap" | "coin";
+  readonly goods: Goods;
+  readonly onChange: (goods: Goods) => void;
+  /** The value in lira; null while something is missing. */
+  readonly onValue: (value: number | null) => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const products = useLoad(
+    () =>
+      call<Page<{ id: string; name: string; unit: string }>>(
+        "catalog.product:list",
+        { filters: { gold: [kind] }, limit: 200 }
+      ),
+    [kind]
+  );
+  const rows = products.data?.rows ?? [];
+  const asked = useSettled(JSON.stringify(goods));
+  const valued = useLoad(async () => {
+    const { gross, loss, product, source } = JSON.parse(asked) as Goods;
+    return product === null || gross === null || gross === 0
+      ? null
+      : call<{ value: number; fine: number }>("pos.goods.value", {
+          product,
+          gross,
+          loss: loss ?? 0,
+          source,
+        });
+  }, [asked]);
+  const value = valued.data?.value ?? null;
+  const tell = useRef(onValue);
+  useEffect(() => {
+    tell.current = onValue;
+  });
+  useEffect(() => {
+    tell.current(value);
+  }, [value]);
+  const unit = rows.find(({ id }) => id === goods.product)?.unit;
+  return (
+    <FormGrid>
+      <FormGridItem span={12}>
+        <Field label={kind === "scrap" ? "Hurda" : "Sarrafiye"} isRequired>
+          {({ id }) => (
+            <Select<string>
+              id={id}
+              label={kind === "scrap" ? "Hurda" : "Sarrafiye"}
+              placeholder={
+                rows.length === 0 ? "Önce Ürünler'den ekleyin" : "Seçin"
+              }
+              options={rows.map((row) => ({ value: row.id, label: row.name }))}
+              value={goods.product}
+              onChange={(product) => onChange({ ...goods, product })}
+            />
+          )}
+        </Field>
+      </FormGridItem>
+      <FormGridItem span={6}>
+        <QuantityField
+          label={kind === "scrap" ? "Brüt gram" : "Adet"}
+          unit={unit}
+          isRequired
+          value={goods.gross}
+          onChange={(gross) => onChange({ ...goods, gross, source: "manual" })}
+        />
+        {kind === "scrap" && (
+          <WeighButton
+            onWeight={(gross) => onChange({ ...goods, gross, source: "scale" })}
+          />
+        )}
+      </FormGridItem>
+      {kind === "scrap" && (
+        <FormGridItem span={6}>
+          <Field label="Fire (%)">
+            {(props) => (
+              <ScaledInput
+                {...props}
+                scaleDigits={2}
+                minFractionDigits={0}
+                min={0}
+                max={10_000}
+                value={goods.loss}
+                onChange={(loss) => onChange({ ...goods, loss })}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      )}
+      <FormGridItem span={12}>
+        <p className="retail-note" role="status">
+          {valued.error ??
+            (valued.data === null
+              ? "Tartılınca değeri burada yazar."
+              : `Değeri ${formatMoney(valued.data.value)}${valued.data.fine > 0 ? `, has ${quantity(valued.data.fine, "g")}` : ""}`)}
+        </p>
+      </FormGridItem>
+    </FormGrid>
+  );
+};
+
+const ID_FIELDS = [
+  { key: "fullName", asked: "full_name", label: "Adı soyadı" },
+  { key: "nationalId", asked: "national_id", label: "T.C. kimlik no" },
+  { key: "docType", asked: "doc_type", label: "Kimlik belgesi" },
+  { key: "phone", asked: "phone", label: "Telefon" },
+  { key: "address", asked: "address", label: "Adres" },
+] as const;
+const NO_IDENTITY: Identity = {
+  fullName: "",
+  nationalId: "",
+  docType: "",
+  address: "",
+  phone: "",
+};
+
+/** Kimlik: what the rule asks for at this amount. */
+const IdentityFields = ({
+  asked,
+  identity,
+  onChange,
+  problems,
+}: {
+  readonly asked: IdAsked;
+  readonly identity: Identity;
+  readonly onChange: (identity: Identity) => void;
+  readonly problems: Readonly<Record<string, string>>;
+}): ReactElement => (
+  <>
+    <FormGridItem span={12}>
+      <Alert tone="warning" variant="inline">
+        {`${formatMoney(asked.threshold)} ve üstündeki işlemde kimlik yazılır.`}
+      </Alert>
+    </FormGridItem>
+    {ID_FIELDS.filter(({ asked: name }) => asked.fields.includes(name)).map(
+      ({ key, label }) => (
+        <FormGridItem key={key} span={key === "address" ? 12 : 6}>
+          <Field label={label} isRequired error={problems[`identity.${key}`]}>
+            {(props) => (
+              <Input
+                {...props}
+                value={identity[key]}
+                maxLength={key === "nationalId" ? 11 : 200}
+                onChange={(event) =>
+                  onChange({ ...identity, [key]: event.target.value })
+                }
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      )
+    )}
+  </>
+);
+
+type PayDialogProps = {
+  readonly title: string;
+  /** What is to be paid, in kuruş. */
+  readonly total: number;
+  /** The way the first line starts with. */
+  readonly method?: string;
+  /** A debt is written to somebody: null when nobody was picked. */
+  readonly contact: string | null;
+  /** The person's word in the sentences ("müşteri"). */
+  readonly person?: string;
+  /** Money given to the person instead of taken. */
+  readonly operation?: "sale" | "purchase";
+  readonly submitLabel?: string;
+  /** What the page asks besides (the weight at a delivery). */
+  readonly children?: ReactNode;
+  readonly isDirty?: boolean;
+  /** Writes; its refusal is said in the dialog. */
+  readonly onPay: (paid: Paid) => Promise<void>;
+  readonly onClose: () => void;
+};
+
+/**
+ * Ödemeyi al: the ways it is paid with, foreign money and gold at the day's price, what is left as
+ * a debt with its day; over a limit the reason, over the threshold the identity.
+ */
+const PayDialog = ({
+  children,
+  contact,
+  isDirty = false,
+  method = "cash",
+  onClose,
+  onPay,
+  operation = "sale",
+  person = "müşteri",
+  submitLabel = "Ödemeyi al",
+  title,
+  total,
+}: PayDialogProps): ReactElement => {
+  const { call } = useEngine();
+  const requestId = useRef(crypto.randomUUID());
+  const load = useLoad(
+    () =>
+      Promise.all([
+        call<readonly PayType[]>("pos.types"),
+        call<IdAsked>("idcheck.required", {
+          operation: operation === "sale" ? "sale" : "purchase",
+          amount: total,
+        }),
+      ]),
+    [total, operation]
+  );
+  const types = (load.data?.[0] ?? []).filter(
+    ({ id, kind }) =>
+      id !== "institution" &&
+      (operation === "sale" || (kind !== "goods" && kind !== "claim"))
+  );
+  const idAsked = load.data?.[1] ?? null;
+  const [lines, setLines] = useState<readonly PaymentRow<string>[]>(
+    total === 0 ? [] : [{ id: "first", method, amount: total }]
+  );
+  const [more, setMore] = useState<Readonly<Record<string, More>>>({});
+  const [identity, setIdentity] = useState(NO_IDENTITY);
+  const [warning, setWarning] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [problems, setProblems] = useState<Readonly<Record<string, string>>>(
+    {}
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [isSaving, setSaving] = useState(false);
+
+  const typeOf = (id: string): PayType | undefined =>
+    types.find((type) => type.id === id);
+  const tell = (line: string, patch: More): void =>
+    setMore((all) => ({ ...all, [line]: { ...all[line], ...patch } }));
+  const isForeign = (type: PayType | undefined): type is PayType =>
+    type !== undefined && type.currency !== "TRY";
+  /** What a line gives in its own currency: as typed, else what its lira comes to. */
+  const givenOf = (line: PaymentRow<string>): number => {
+    const type = typeOf(line.method);
+    const lira = line.amount ?? 0;
+    if (!isForeign(type)) return lira;
+    if (type.rate === null) return 0;
+    const typed = more[line.id]?.foreign ?? null;
+    return typed !== null && inLira(typed, type) === lira
+      ? typed
+      : inForeign(lira, type);
+  };
+  const missingRate = lines
+    .map((line) => typeOf(line.method))
+    .find((type) => isForeign(type) && type.rate === null);
+  const settlement = settlePayments(
+    total as never,
+    missingRate === undefined
+      ? lines.map((line) => {
+          const type = typeOf(line.method);
+          return {
+            method: line.method,
+            amount: givenOf(line) as never,
+            ...(isForeign(type)
+              ? { currency: type.currency, rate: type.rate as never }
+              : {}),
+          };
+        })
+      : [],
+    types
+  );
+  const hasDebt = lines.some(
+    (line) => typeOf(line.method)?.kind === "debt" && (line.amount ?? 0) > 0
+  );
+  const isBare = lines.some((line) => {
+    const goods = more[line.id]?.goods;
+    return (
+      typeOf(line.method)?.kind === "goods" &&
+      (goods === undefined || goods.product === null || !goods.gross)
+    );
+  });
+  const missing =
+    missingRate !== undefined
+      ? `${missingRate.label} için önce günün fiyatını Fiyatlar'a yazın.`
+      : isBare
+        ? "Verilen altını seçip tartın."
+        : hasDebt && contact === null
+          ? `Borç bırakmak için ${person} seçin.`
+          : settlement.remaining > 0
+            ? `${formatMoney(settlement.remaining)} daha yazın.`
+            : settlement.excess > 0 ||
+                (operation === "purchase" && settlement.change > 0)
+              ? "Yazılan ödeme tutardan fazla."
+              : null;
+
+  const submit = async (): Promise<void> => {
+    if (warning !== null && reason.trim() === "") {
+      setProblems({ reason: "Nedenini yazın." });
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setProblems({});
+    try {
+      await onPay({
+        requestId: requestId.current,
+        identity: idAsked?.required === true ? identity : null,
+        payments: lines
+          .filter((line) => (line.amount ?? 0) > 0)
+          .map((line): Asked => {
+            const { dueOn, goods } = more[line.id] ?? {};
+            const kind = typeOf(line.method)?.kind;
+            return {
+              method: line.method,
+              amount: givenOf(line),
+              dueOn: kind === "debt" && dueOn ? dueOn : null,
+              reason: warning === null ? null : reason.trim(),
+              goods:
+                kind === "goods" && goods !== undefined
+                  ? {
+                      product: goods.product as string,
+                      gross: goods.gross as number,
+                      loss: goods.loss ?? 0,
+                      source: goods.source,
+                    }
+                  : null,
+            };
+          }),
+      });
+    } catch (failure) {
+      const limit = refusalDetails(failure);
+      if (limit.warning !== undefined && limit.subject === "payment")
+        setWarning(limit.warning);
+      else {
+        const fields =
+          failure instanceof ProgramRefusalError
+            ? failure.fields.filter(({ field }) => field.startsWith("identity"))
+            : [];
+        setProblems(
+          Object.fromEntries(
+            fields.map(({ field, message }) => [field, message])
+          )
+        );
+        if (fields.length === 0) setError(sayError(failure));
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <WriteFormDialog
+      isOpen
+      size="standard"
+      title={title}
+      submitLabel={submitLabel}
+      isSubmitting={isSaving}
+      isDirty={isDirty || lines.length > 1 || Object.keys(more).length > 0}
+      error={error ?? load.error}
+      onClose={onClose}
+      onSubmit={submit}
+      {...(missing === null || load.data === null
+        ? {}
+        : { isSubmitDisabled: true, submitDisabledReason: missing })}
+      testId="pay-dialog"
+    >
+      <FormGrid>
+        {children}
+        {total > 0 && types.length > 0 && (
+          <FormGridItem span={12}>
+            <PaymentLines<string>
+              total={total}
+              lines={lines}
+              onChange={setLines}
+              methods={types.map(({ givesChange, id, label }) => ({
+                value: id,
+                label,
+                givesChange: givesChange && operation === "sale",
+              }))}
+              detail={(line, change) => {
+                const type = typeOf(line.method);
+                if (type === undefined) return null;
+                if (type.kind === "goods")
+                  return (
+                    <GoodsFields
+                      kind={type.id as "scrap" | "coin"}
+                      goods={more[line.id]?.goods ?? NO_GOODS}
+                      onChange={(goods) => tell(line.id, { goods })}
+                      onValue={(value) => {
+                        if (value !== null)
+                          change({ amount: Math.min(value, total) });
+                      }}
+                    />
+                  );
+                if (type.kind === "debt")
+                  return (
+                    <Field label="Ödeme tarihi">
+                      {(props) => (
+                        <DateField
+                          {...props}
+                          min={today()}
+                          value={more[line.id]?.dueOn ?? ""}
+                          onChange={(event) =>
+                            tell(line.id, { dueOn: event.target.value })
+                          }
+                        />
+                      )}
+                    </Field>
+                  );
+                return isForeign(type) && type.rate !== null ? (
+                  <Field
+                    label={operation === "sale" ? "Alınan" : "Verilen"}
+                    hint={`1 ${SUFFIX[type.currency] ?? ""} = ${formatMoney(Math.round(type.rate / 10_000))}`}
+                  >
+                    {(props) => (
+                      <ScaledInput
+                        {...props}
+                        scaleDigits={digitsOf(type.currency)}
+                        min={0}
+                        suffix={SUFFIX[type.currency] ?? ""}
+                        value={givenOf(line)}
+                        onChange={(foreign) => {
+                          tell(line.id, { foreign });
+                          change({ amount: inLira(foreign ?? 0, type) });
+                        }}
+                      />
+                    )}
+                  </Field>
+                ) : null;
+              }}
+            />
+          </FormGridItem>
+        )}
+        {warning !== null && (
+          <>
+            <FormGridItem span={12}>
+              <Alert tone="warning" variant="inline">
+                {warning}
+              </Alert>
+            </FormGridItem>
+            <FormGridItem span={12}>
+              <Field label="Neden" isRequired error={problems.reason}>
+                {(props) => (
+                  <Input
+                    {...props}
+                    autoFocus
+                    maxLength={300}
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          </>
+        )}
+        {idAsked?.required === true && (
+          <IdentityFields
+            asked={idAsked}
+            identity={identity}
+            onChange={setIdentity}
+            problems={problems}
+          />
+        )}
+      </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
+export type { Asked, Goods, Paid, PayType };
+export { GoodsFields, NO_GOODS, PayDialog };

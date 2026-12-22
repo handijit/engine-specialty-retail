@@ -1,4 +1,5 @@
 import {
+  ATTACHMENTS_CHANNEL,
   defineRetailProgram,
   OUTPUT_NAMES,
   RETAIL_CHANNELS,
@@ -24,7 +25,19 @@ it("gives startProgram the page's channels, the guarded writes and the outputs' 
   for (const [output, name] of Object.entries(OUTPUT_NAMES))
     expect(titleOf?.(output)).toBe(name);
   expect(titleOf?.("unknown")).toBeUndefined();
-  expect(options.extension?.contract.invoke).toHaveProperty("hardware:print");
+  expect(options.serialPort).toBe(true);
+  expect(options.writeChannels).toContain(ATTACHMENTS_CHANNEL);
+  const channels = Object.keys(options.extension?.contract.invoke ?? {});
+  expect(channels).toEqual(
+    expect.arrayContaining(["hardware:print", ATTACHMENTS_CHANNEL])
+  );
+  // Every channel of the contract is answered.
+  const handlers = options.extension?.handlers({
+    data: { request: () => Promise.reject(new Error("the data is not open")) },
+    folders: { attachments: "none" },
+    guard: { check: () => null },
+  } as never);
+  expect(Object.keys(handlers ?? {}).sort()).toEqual(channels.sort());
 });
 
 it("exposes one bridge, window.desktop", () => {

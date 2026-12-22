@@ -70,6 +70,8 @@ const SETTING = Object.freeze({
   labelPrinter: "hardware.labelPrinter",
   /** The receipt printer whose port opens the cash drawer (`DrawerSettings`). */
   drawer: "hardware.drawer",
+  /** How the counter's scale talks (`ScaleSettings`). */
+  scale: "hardware.scale",
 } as const);
 
 /** The label sizes a roll comes in (`width x height`, millimetres), by the setting. */
@@ -104,6 +106,7 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   [SETTING.scanner]: { ...SCANNER_DEFAULTS },
   [SETTING.labelPrinter]: "",
   [SETTING.drawer]: { host: "", port: 9_100 },
+  [SETTING.scale]: { baudRate: 9_600, unit: "g" },
 });
 
 export type { Cooler, MessageText };

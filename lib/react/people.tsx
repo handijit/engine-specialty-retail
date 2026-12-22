@@ -1,0 +1,135 @@
+import {
+  ProgramRecordDialog,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import { WriteButton } from "@handijitcom/app-kit/react";
+import {
+  CONTACT_KINDS,
+  SUPPLIER_KINDS,
+} from "@handijitcom/engine-specialty-retail";
+import type { ContactKindId } from "@handijitcom/engine-specialty-retail";
+import { Field, Select, UISize, UIVariant } from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useMemo, useState } from "react";
+
+import { RecordPicker } from "./kit";
+import type { Page } from "./kit";
+import { useProgram } from "./program-context";
+
+/** What a new person of each side starts as, and which the lists and the pickers show. */
+const useKinds = (): {
+  readonly customers: readonly ContactKindId[];
+  readonly suppliers: readonly ContactKindId[];
+} => {
+  const { contactKinds } = useProgram();
+  return useMemo(() => {
+    const isSupplier = (kind: ContactKindId): boolean =>
+      (SUPPLIER_KINDS as readonly string[]).includes(kind);
+    return {
+      customers: contactKinds.filter(
+        (kind) => !isSupplier(kind) && kind !== "institution"
+      ),
+      suppliers: contactKinds.filter(isSupplier),
+    };
+  }, [contactKinds]);
+};
+
+type PersonFieldProps = {
+  readonly label: string;
+  /** Whom it offers; the first is a new one's kind. */
+  readonly kinds: readonly ContactKindId[];
+  readonly value: string | null;
+  readonly onChange: (id: string | null) => void;
+  readonly isRequired?: boolean;
+  readonly error?: string | undefined;
+  readonly hint?: string;
+  readonly placeholder?: string;
+};
+
+/** A person picked by typing, or added on the spot. */
+const PersonField = ({
+  kinds,
+  label,
+  onChange,
+  value,
+  ...field
+}: PersonFieldProps): ReactElement => {
+  const [isAdding, setAdding] = useState(false);
+  const kind = kinds[0] as ContactKindId;
+  const name = CONTACT_KINDS.find((each) => each.value === kind)?.label ?? "";
+  return (
+    <div className="retail-person">
+      <RecordPicker
+        {...field}
+        label={label}
+        channel="party.contact"
+        filters={{ kind: kinds }}
+        value={value}
+        onChange={onChange}
+        searchPlaceholder="Ad ya da telefon"
+        emptyMessage="Bu adla kayıt yok."
+      />
+      <WriteButton
+        type="button"
+        size={UISize.SMALL}
+        variant={UIVariant.GHOST}
+        onClick={() => setAdding(true)}
+      >
+        {`Yeni ${name.toLocaleLowerCase("tr")}`}
+      </WriteButton>
+      {isAdding && (
+        <ProgramRecordDialog
+          record="contact"
+          title={`Yeni ${name.toLocaleLowerCase("tr")}`}
+          fields={["name", "phone"]}
+          initial={{ kind }}
+          onClose={() => setAdding(false)}
+          onSaved={({ id }) => {
+            setAdding(false);
+            onChange(id);
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+/** Who works at the counter; nothing is drawn while the shop has nobody written. */
+const StaffField = ({
+  label = "Kasiyer",
+  onChange,
+  value,
+}: {
+  readonly label?: string;
+  readonly value: string | null;
+  readonly onChange: (id: string | null) => void;
+}): ReactElement | null => {
+  const { call } = useEngine();
+  const staff = useLoad(
+    () =>
+      call<Page<{ id: string; name: string }>>("staff.employee:list", {
+        filters: { active: true },
+        limit: 200,
+      }),
+    []
+  );
+  const rows = staff.data?.rows ?? [];
+  if (rows.length === 0) return null;
+  return (
+    <Field label={label}>
+      {({ id }) => (
+        <Select<string>
+          id={id}
+          label={label}
+          placeholder="Seçin"
+          options={rows.map((row) => ({ value: row.id, label: row.name }))}
+          value={value}
+          onChange={onChange}
+        />
+      )}
+    </Field>
+  );
+};
+
+export { PersonField, StaffField, useKinds };
