@@ -225,4 +225,63 @@ describe("the scale's list", () => {
     expect(rows[1]).toMatch(/^7;Biber;;adet;/);
     expect(rows[2]).toMatch(/^12;"Domates; salkım";42,50;adet;/);
   });
+
+  it.each(["60x40", "40x30", "80x40", "100x50"])(
+    "say the whole price at %s",
+    (size) => {
+      const shop = openShop();
+      shop.call("core.settings.save", {
+        key: "labels.size.shelf",
+        value: size,
+      });
+      shop.product({ name: "Un", sale_price: 100 * ONE });
+      shop.product({ name: "Fırın", sale_price: 12_345.67 * ONE });
+      const html = shop.call<Sheets>("labels.print", {}).sheets[0]?.html ?? "";
+      expect(html).toContain("100,00 TL");
+      expect(html).toContain("12.345,67 TL");
+      expect(html).not.toContain("…");
+    }
+  );
+
+  it("carry the künye and the origin of the latest batch in stock", () => {
+    const shop = openShop();
+    const apple = shop.product({
+      name: "Elma",
+      tracking: "lot",
+      origin: "Türkiye",
+    });
+    const sheet = (): string =>
+      shop.call<Sheets>("labels.print", {}).sheets[0]?.html ?? "";
+    const tagged = (lot: string, day: string, tag: object): Row => {
+      shop.call("stock.enter", {
+        product: apple.id,
+        quantity: 5 * ONE,
+        lot,
+        expires_on: day,
+      });
+      const [row] = shop.rows("stock.lot", {
+        search: lot,
+        filters: { product: [apple.id] },
+      });
+      return shop.save("stock.lot", tag, row);
+    };
+    tagged("A", "2026-12-30", { ref_no: "3401" });
+    const first = sheet();
+    expect(first).toContain("Künye no: 3401");
+    expect(first).toContain("Üretim yeri: Türkiye");
+    const latest = tagged("B", "2026-12-31", {
+      ref_no: "3402",
+      origin: "Isparta",
+    });
+    shop.call("labels.enqueue", { products: [apple.id] });
+    const next = sheet();
+    expect(next).toContain("Künye no: 3402");
+    expect(next).toContain("Üretim yeri: Isparta");
+    shop.call("expiry.discount", { lots: [latest.id], price: 50 * ONE });
+    expect(sheet()).toContain("Künye no: 3402");
+    const other = shop.product({ name: "Armut", tracking: "lot" });
+    expect(
+      shop.rows("stock.lot", { filters: { product: [other.id] } })
+    ).toEqual([]);
+  });
 });

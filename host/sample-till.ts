@@ -343,7 +343,7 @@ export const tillSample = (
       diagnosis: "I10",
       substances: "Amlodipin",
       starts_on: shift(today, -300),
-      ends_on: shift(today, 9),
+      ends_on: shift(today, 5),
     });
     const claim = (
       name: string,

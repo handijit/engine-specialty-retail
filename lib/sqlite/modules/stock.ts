@@ -295,12 +295,13 @@ const stockModule = (
     NULL AS deleted_at, t.lot_no, p.id AS product, p.name AS product_name, t.expires_on,
     ${LOT_QTY} AS quantity, r.ref_no, NULLIF(r.origin, '') AS origin`;
   const lots: RecordService = {
-    list: ({ limit, offset, search, sort }) =>
+    list: ({ filters, limit, offset, search, sort }) =>
       readPage(data.db, {
         select: LOT_SELECT,
         from: LOT_FROM,
         where: allOf([
           { sql: `t.deleted_at IS NULL AND ${LOT_QTY} <> 0`, params: [] },
+          inClause("t.product_id", filters.product),
           ...(search === ""
             ? []
             : [

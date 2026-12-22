@@ -190,6 +190,14 @@ const LOT = defineRecord({
   terms: { one: "lot", many: "lot.plural" },
   fields: {
     lot_no: { kind: "text", label: "Lot no", readOnly: true, search: true },
+    product: {
+      kind: "ref",
+      label: "Ürün",
+      record: "product",
+      display: "name",
+      table: "product_product",
+      readOnly: true,
+    },
     product_name: { kind: "text", label: "Ürün", readOnly: true, search: true },
     expires_on: { kind: "date", label: "Son tarih", readOnly: true },
     quantity: {
@@ -210,6 +218,7 @@ const LOT = defineRecord({
       { field: "quantity", sortable: false },
     ],
     defaultSort: { field: "expires_on", direction: "asc" },
+    filters: [{ id: "product", label: "Ürün", field: "product", kind: "ref" }],
   },
   export: {
     columns: ["product_name", "lot_no", "expires_on", "quantity", "ref_no"],

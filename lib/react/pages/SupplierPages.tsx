@@ -34,7 +34,7 @@ import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
 import { Fact, listFooter, price, useRun } from "../kit";
 import type { Page } from "../kit";
 import { MergeDialog } from "../merge-dialog";
-import { useKinds } from "../people";
+import { useKinds, useOpeningFields } from "../people";
 import { useProgram, useSector } from "../program-context";
 import type { Route } from "../routes";
 import { GoldMovementDialog, SettleAccountDialog } from "../settle";
@@ -52,7 +52,8 @@ type Supplier = {
   readonly address: string | null;
   readonly tax_number: string | null;
   readonly tax_office: string | null;
-  readonly note: string | null;
+  readonly e_invoice: boolean;
+  readonly notes: string | null;
   /** Below zero the shop owes them. */
   readonly balance: number;
 };
@@ -62,19 +63,11 @@ const FIELDS = [
   "email",
   "tax_number",
   "tax_office",
-  "city",
+  "e_invoice",
   "address",
+  "district",
+  "city",
 ] as const;
-/** What stood on the account before the program. */
-const useOpeningFields = (): readonly string[] =>
-  useSector().hasGold
-    ? [
-        "opening_payable",
-        "opening_payable_has_g",
-        "opening_balance",
-        "opening_balance_has_g",
-      ]
-    : ["opening_payable"];
 
 /** Tedarikçiler: who the shop buys from. */
 const SuppliersPage: FC = () => {
@@ -82,7 +75,7 @@ const SuppliersPage: FC = () => {
   const [search, setSearch] = useState("");
   const [isAdding, setAdding] = useState(false);
   const { suppliers } = useKinds();
-  const opening = useOpeningFields();
+  const opening = useOpeningFields("opening_payable");
   const { term } = useEngine();
   const list = useRows<Supplier>("party.contact", {
     search,
@@ -386,7 +379,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const { run } = useRun();
   const { menu } = useProgram();
   const { hasGold } = useSector();
-  const opening = useOpeningFields();
+  const opening = useOpeningFields("opening_payable");
   const [round, setRound] = useState(0);
   const [current, setCurrent] = useState(tab);
   const [dialog, setDialog] = useState<
@@ -537,10 +530,16 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       }
                     />
                     <Fact label="E-posta" value={supplier.email} />
+                    <Fact label="İlçe" value={supplier.district} />
                     <Fact label="İl" value={supplier.city} />
                     <Fact label="Vergi no" value={supplier.tax_number} />
                     <Fact label="Vergi dairesi" value={supplier.tax_office} />
-                    <Fact label="Adres" value={supplier.address} />
+                    <Fact
+                      label="e-Fatura mükellefi"
+                      value={supplier.e_invoice ? "Evet" : "Hayır"}
+                    />
+                    <Fact label="Adres" value={supplier.address} span={12} />
+                    <Fact label="Not" value={supplier.notes} span={12} />
                   </FormGrid>
                 </ContentCard>
               </>
@@ -662,7 +661,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           record="contact"
           title="Bilgileri düzenle"
           size="standard"
-          fields={[...FIELDS, ...opening, "note"]}
+          fields={[...FIELDS, ...opening, "notes"]}
           row={supplier}
           onClose={close}
           onSaved={changed}

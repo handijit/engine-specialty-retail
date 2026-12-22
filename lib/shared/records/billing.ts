@@ -14,7 +14,8 @@ const INVOICE = defineRecord({
   channel: "billing.invoice",
   terms: { one: "invoice", many: "invoice.plural" },
   fields: {
-    ...omit(documentFields(), "account"),
+    // The shop's invoices are paid at the till or stand on the account: they have no due day.
+    ...omit(documentFields(), "account", "due_date"),
     contact: {
       kind: "ref",
       label: { term: "customer" },

@@ -1,6 +1,8 @@
 import { contactFields, contactFilters } from "@handijitcom/domain-party";
 import { defineRecord } from "@handijitcom/engine-kit";
-import type { RecordDefinition } from "@handijitcom/engine-kit";
+import type { FieldMap, RecordDefinition } from "@handijitcom/engine-kit";
+
+import { omit } from "../omit";
 
 /**
  * What a person is to the shop, with what `domain-party` keeps of it: the side the money goes
@@ -45,27 +47,34 @@ type ContactProfile = {
   readonly currencies: readonly CurrencyCode[];
 };
 
-/**
- * Kişi (`party.contact`): a person of `domain-party` by their own id, with the kinds and the
- * currencies of one program.
- */
-const contactRecord = ({
-  contactKinds,
-  currencies,
-}: ContactProfile): RecordDefinition =>
-  defineRecord({
-    id: "contact",
-    module: "party",
-    class: "main",
-    channel: "party.contact",
-    terms: { one: "contact", many: "contact.plural" },
-    fields: contactFields({
+/** The card's fields: how a person is reached and where they heard of the shop are not kept. */
+const fieldsOf = ({ contactKinds, currencies }: ContactProfile): FieldMap => ({
+  ...omit(
+    contactFields({
       kinds: CONTACT_KINDS.filter(({ value }) => contactKinds.includes(value)),
       currencies,
       byCurrency: currencies.length > 1,
       opening: "both",
       terms: "days",
     }),
+    "preferred_channel",
+    "source"
+  ),
+  notes: { kind: "text", label: "Not", multiline: true, maxLength: 1_000 },
+});
+
+/**
+ * Kişi (`party.contact`): a person of `domain-party` by their own id, with the kinds and the
+ * currencies of one program.
+ */
+const contactRecord = (profile: ContactProfile): RecordDefinition =>
+  defineRecord({
+    id: "contact",
+    module: "party",
+    class: "main",
+    channel: "party.contact",
+    terms: { one: "contact", many: "contact.plural" },
+    fields: fieldsOf(profile),
     title: "name",
     list: {
       columns: [

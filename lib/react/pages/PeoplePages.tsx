@@ -34,7 +34,7 @@ import { CollectFor } from "../collect";
 import { Badge, Fact, labelOf, listFooter, moneyOf, useRun } from "../kit";
 import type { Frame } from "../kit";
 import { MergeDialog } from "../merge-dialog";
-import { personPage, useKinds } from "../people";
+import { personPage, useKinds, useOpeningFields } from "../people";
 import { useSector } from "../program-context";
 import type { Route } from "../routes";
 import { GoldMovementDialog, SettleAccountDialog } from "../settle";
@@ -50,13 +50,15 @@ type Person = {
   readonly kind: ContactKindId;
   readonly phone: string | null;
   readonly email: string | null;
+  readonly district: string | null;
   readonly city: string | null;
   readonly address: string | null;
   readonly tax_number: string | null;
   readonly tax_office: string | null;
+  readonly e_invoice: boolean;
   readonly credit_limit: number | null;
   readonly due_days: number | null;
-  readonly note: string | null;
+  readonly notes: string | null;
   readonly balance: number;
   readonly balance_has_g?: number;
   readonly balance_usd?: number;
@@ -70,13 +72,8 @@ const NEW_FIELDS = [
   "phone",
   "tax_number",
   "tax_office",
+  "e_invoice",
   "credit_limit",
-] as const;
-const MONEY_FIELDS = [
-  "opening_balance",
-  "opening_payable",
-  "opening_balance_has_g",
-  "opening_payable_has_g",
 ] as const;
 const EDIT_FIELDS = [
   "name",
@@ -84,12 +81,12 @@ const EDIT_FIELDS = [
   "email",
   "tax_number",
   "tax_office",
-  "city",
+  "e_invoice",
   "address",
+  "district",
+  "city",
   "credit_limit",
   "due_days",
-  ...MONEY_FIELDS,
-  "note",
 ] as const;
 
 type PeopleTab = {
@@ -147,6 +144,7 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
   const navigation = useNavigation<Route>();
   const { customers, suppliers } = useKinds();
   const { hasGold } = useSector();
+  const opening = useOpeningFields("opening_balance");
   const [search, setSearch] = useState("");
   const [isAdding, setAdding] = useState(false);
   const list = useRows<Person>("party.contact", {
@@ -264,10 +262,7 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
           record="contact"
           title={add.label}
           size="standard"
-          fields={[
-            ...NEW_FIELDS,
-            ...(hasGold ? MONEY_FIELDS : ["opening_balance"]),
-          ]}
+          fields={[...NEW_FIELDS, ...opening]}
           initial={{ kind: (isSuppliers ? suppliers : customers)[0] }}
           onClose={() => setAdding(false)}
           onSaved={({ id, kind }) =>
@@ -575,6 +570,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const navigation = useNavigation<Route>();
   const { run } = useRun();
   const { hasClaims, hasGold } = useSector();
+  const opening = useOpeningFields("opening_balance");
   const [current, setCurrent] = useState(tab);
   const [dialog, setDialog] = useState<PersonDialog | null>(null);
   const [round, setRound] = useState(0);
@@ -694,9 +690,14 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       }
                     />
                     <Fact label="E-posta" value={person.email} />
+                    <Fact label="İlçe" value={person.district} />
                     <Fact label="İl" value={person.city} />
                     <Fact label="Vergi no" value={person.tax_number} />
                     <Fact label="Vergi dairesi" value={person.tax_office} />
+                    <Fact
+                      label="e-Fatura mükellefi"
+                      value={person.e_invoice ? "Evet" : "Hayır"}
+                    />
                     <Fact
                       label="Veresiye limiti"
                       value={
@@ -706,7 +707,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       }
                     />
                     <Fact label="Adres" value={person.address} span={12} />
-                    <Fact label="Not" value={person.note} span={12} />
+                    <Fact label="Not" value={person.notes} span={12} />
                   </FormGrid>
                 </ContentCard>
               </>
@@ -769,14 +770,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           record="contact"
           title="Bilgileri düzenle"
           size="standard"
-          fields={
-            hasGold
-              ? EDIT_FIELDS
-              : EDIT_FIELDS.filter(
-                  (field) =>
-                    field !== "opening_payable" && !field.endsWith("_has_g")
-                )
-          }
+          fields={[...EDIT_FIELDS, ...opening, "notes"]}
           row={person}
           onClose={close}
           onSaved={changed}

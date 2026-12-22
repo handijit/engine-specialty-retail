@@ -1,6 +1,7 @@
 import {
   ReasonDialog,
   MessageDialog,
+  ProgramRecordDialog,
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
@@ -12,6 +13,7 @@ import {
   useNavigation,
   useOpen,
   Wizard,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
   JOB_KINDS,
@@ -32,6 +34,8 @@ import {
   Input,
   MoneyInput,
   toast,
+  UISize,
+  UIVariant,
 } from "@handijitcom/ui";
 import { today } from "@handijitcom/date";
 import type { FC, ReactElement } from "react";
@@ -45,6 +49,7 @@ import {
   listFooter,
   quantity,
   QuantityField,
+  RecordBox,
   statusOf,
   useRun,
 } from "../kit";
@@ -569,7 +574,15 @@ const MeasureDialog = ({
   );
 };
 
-type JobDialog = "deliver" | "measure" | "cancel" | "take-back" | "message";
+/** What of an accepted piece may still be put right; a piece kept safe has no work to name. */
+const EDIT_FIELDS = {
+  repair: ["piece", "condition", "wanted", "due_on", "fee", "workshop"],
+  safekeeping: ["piece", "condition", "due_on"],
+} as const;
+const WORKSHOPS = { kind: ["workshop"] } as const;
+const EDIT_SPANS = { piece: 12, condition: 12, wanted: 12 } as const;
+type JobDialog =
+  "edit" | "deliver" | "measure" | "cancel" | "take-back" | "message";
 
 /** Bir tamir ya da emanet: the piece, its weights, its stage and its photos. */
 const JobPage: FC<{ readonly id: string }> = ({ id }) => {
@@ -716,7 +729,21 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
                     {`Son tartı kabuldekinden ${quantity(Math.abs(difference), "g")} ${difference < 0 ? "eksik" : "fazla"}.`}
                   </Alert>
                 ) : null}
-                <ContentCard>
+                <ContentCard
+                  title="Bilgiler"
+                  actions={
+                    isUnderway || status === "completed" ? (
+                      <WriteButton
+                        type="button"
+                        size={UISize.SMALL}
+                        variant={UIVariant.GHOST}
+                        onClick={() => setDialog("edit")}
+                      >
+                        Düzenle
+                      </WriteButton>
+                    ) : undefined
+                  }
+                >
                   <FormGrid>
                     <Fact
                       label={term("customer")}
@@ -851,6 +878,32 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
           },
         ]}
       />
+      {dialog === "edit" ? (
+        <ProgramRecordDialog
+          record="job"
+          title="Bilgileri düzenle"
+          size="standard"
+          fields={EDIT_FIELDS[job.kind]}
+          spans={EDIT_SPANS}
+          row={job}
+          renderField={{
+            workshop: ({ control, onChange, value }) => (
+              <RecordBox
+                control={control}
+                label="Atölye"
+                channel="party.contact"
+                filters={WORKSHOPS}
+                value={(value ?? null) as string | null}
+                onChange={onChange}
+                searchPlaceholder="Ad ya da telefon"
+                emptyMessage="Bu adla atölye yok."
+              />
+            ),
+          }}
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : null}
       {dialog === "deliver" ? (
         <DeliverDialog job={job} onClose={close} onDone={changed} />
       ) : null}

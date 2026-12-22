@@ -25,7 +25,6 @@ import {
 } from "@handijitcom/engine-specialty-retail";
 import {
   DataTable,
-  DateField,
   Field,
   FormGrid,
   FormGridItem,
@@ -852,51 +851,6 @@ const OrderProductDialog = ({
   );
 };
 
-/** Teslim tarihi: when the goods are to come. */
-const DeliveryDialog = ({
-  onClose,
-  onDone,
-  order,
-}: {
-  readonly order: Order;
-  readonly onClose: () => void;
-  readonly onDone: () => void;
-}): ReactElement => {
-  const { call } = useEngine();
-  const [day, setDay] = useState(order.delivery_date ?? "");
-  return (
-    <ActionDialog
-      title="Teslim tarihi"
-      submitLabel="Kaydet"
-      isDirty={day !== (order.delivery_date ?? "")}
-      fields={["delivery_date"]}
-      onClose={onClose}
-      onSubmit={async () => {
-        await call("replenish.order:save", {
-          id: order.id,
-          version: order.version,
-          delivery_date: day === "" ? null : day,
-        });
-        onDone();
-      }}
-    >
-      {(problem) => (
-        <FormGridItem span={12}>
-          <Field label="Teslim tarihi" error={problem("delivery_date")}>
-            {(props) => (
-              <DateField
-                {...props}
-                value={day}
-                onChange={(event) => setDay(event.target.value)}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-      )}
-    </ActionDialog>
-  );
-};
-
 /** A supplier order: corrected while a draft, given, printed or saved, then received. */
 const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
   const navigation = useNavigation<Route>();
@@ -1067,6 +1021,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
                           : formatDate(order.delivery_date)
                       }
                     />
+                    <Fact label="Not" value={order.note} span={12} />
                   </FormGrid>
                 </ContentCard>
                 <TableCard
@@ -1203,7 +1158,15 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
         />
       ) : null}
       {dialog === "day" ? (
-        <DeliveryDialog order={order} onClose={close} onDone={changed} />
+        <ProgramRecordDialog
+          record="purchase_order"
+          title="Bilgileri düzenle"
+          fields={["delivery_date", "note"]}
+          spans={{ delivery_date: 12, note: 12 }}
+          row={order}
+          onClose={close}
+          onSaved={changed}
+        />
       ) : null}
       {dialog === "cancel" ? (
         <ReasonDialog

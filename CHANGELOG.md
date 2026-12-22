@@ -24,7 +24,12 @@ All notable changes to this package are documented here. The format follows
 - A bulk price change is written a slice at a time: it shows how far it is, leaves the other screens
   free, is finished after the program was cut off and is taken back the same way.
 - Every backup carries the attachments of the records; closing the program takes one.
-- Requires @handijitcom/engine-kit ^2.14.0, @handijitcom/app-kit ^8.5.0, @handijitcom/ui ^4.19.2,
-  @handijitcom/data ^2.14.0, @handijitcom/tr-codes ^1.4.0, @handijitcom/domain-product ^3.5.0,
+- The day's reminders are written when the program opens and with the sample; Bugün lists them after.
+- Every field a record keeps is asked by a window: the e-Fatura mark, the district, the note and the
+  openings in every currency of a person; the künye and origin of a batch; how many of a waiting
+  label; an accepted piece, a draft invoice and a draft order are put right on their pages.
+- Shelf and discount labels carry the batch's künye, and say the whole price at every size.
+- Requires @handijitcom/engine-kit ^2.15.2, @handijitcom/app-kit ^8.6.1, @handijitcom/ui ^4.21.0,
+  @handijitcom/data ^2.15.0, @handijitcom/tr-codes ^1.4.0, @handijitcom/domain-product ^3.5.1,
   @handijitcom/domain-treasury ^3.9.0, @handijitcom/domain-party ^1.12.0, @handijitcom/report ^1.6.4
   and @handijitcom/devices ^1.1.0.

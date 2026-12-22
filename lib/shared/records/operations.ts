@@ -227,7 +227,13 @@ const LABEL = defineRecord({
       readOnly: true,
     },
     changed_on: { kind: "date", label: "Tarih", readOnly: true },
-    copies: { kind: "integer", label: "Kopya", min: 1, max: 999 },
+    copies: {
+      kind: "integer",
+      label: "Adet",
+      required: true,
+      min: 1,
+      max: 999,
+    },
     is_printed: { kind: "boolean", label: "Basıldı", readOnly: true },
   },
   title: "product_name",
@@ -391,7 +397,7 @@ const SHORTAGE = defineRecord({
 
 const documentFields = {
   number: { kind: "text", label: "Belge no", readOnly: true, search: true },
-  date: { kind: "date", label: "Tarih", required: true },
+  date: { kind: "date", label: "Tarih", readOnly: true },
   party_name: { kind: "text", label: "Tedarikçi", readOnly: true },
   payable: {
     kind: "number",

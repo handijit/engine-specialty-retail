@@ -12,6 +12,31 @@ type State = {
   debts: { movement: string; label: string; open: number; dueOn: string }[];
 }[];
 
+describe("a person's card", () => {
+  it("keeps what stood in every currency before the program, and a note", () => {
+    const shop = openJeweller();
+    const openings = {
+      opening_balance: tl(100),
+      opening_balance_has_g: 5_000,
+      opening_balance_usd: 20_000,
+      opening_payable_eur: 0,
+    };
+    const card = shop.save("party.contact", {
+      name: "Ayşe",
+      kind: "customer",
+      notes: "Akşam aranır",
+      ...openings,
+    });
+    expect(shop.call<Row>("party.contact:get", card.id)).toMatchObject({
+      notes: "Akşam aranır",
+      opening_balance: tl(100),
+      opening_balance_has_g: 5_000,
+      opening_balance_usd: 20_000,
+      balance_usd: 20_000,
+    });
+  });
+});
+
 describe("a person's account", () => {
   it("names its debts, takes a payment day and lists the late ones", () => {
     let now = "2026-12-22T09:00:00.000Z";

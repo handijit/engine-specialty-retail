@@ -17,6 +17,7 @@ import type {
 import { useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
+import { DayStart } from "./day-start";
 import { DevicesProvider } from "./devices";
 import { helpOf } from "./help";
 import { MENU, SETTINGS_ITEM } from "./menu";
@@ -327,7 +328,9 @@ const RetailProgram: FC<RetailProgramProps> = ({
             <DevicesProvider bridge={bridge}>
               <ScannerProvider>
                 <GlobalScan />
-                <BulkPriceRunProvider>{screenOf(route)}</BulkPriceRunProvider>
+                <BulkPriceRunProvider>
+                  <DayStart>{screenOf(route)}</DayStart>
+                </BulkPriceRunProvider>
               </ScannerProvider>
             </DevicesProvider>
           </ProgramContext.Provider>

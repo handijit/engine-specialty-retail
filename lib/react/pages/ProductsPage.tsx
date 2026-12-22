@@ -57,6 +57,7 @@ type Label = {
   readonly product_name: string;
   readonly product_code: string;
   readonly kind: string;
+  readonly version: number;
   readonly reason: string;
   readonly old_price: number | null;
   readonly new_price: number | null;
@@ -216,6 +217,7 @@ const LabelList = ({ frame, onChanged }: TabProps): ReactElement => {
   const print = usePrintLabels();
   const { isBusy, run } = useRun();
   const list = useRows<Label>("labels.queue", { search, filters: WAITING });
+  const [counted, setCounted] = useState<Label | null>(null);
   const selection = useSelection(
     list.rows,
     ({ id }) => id,
@@ -331,8 +333,37 @@ const LabelList = ({ frame, onChanged }: TabProps): ReactElement => {
             isNumeric: true,
             render: ({ copies }) => String(copies),
           },
+          {
+            key: "edit",
+            srLabel: "Adedi değiştir",
+            align: "end",
+            render: (label) => (
+              <WriteButton
+                type="button"
+                size={UISize.SMALL}
+                variant={UIVariant.GHOST}
+                aria-label={`Etiket adedini değiştir: ${label.product_name}`}
+                onClick={() => setCounted(label)}
+              >
+                Değiştir
+              </WriteButton>
+            ),
+          },
         ]}
       />
+      {counted === null ? null : (
+        <ProgramRecordDialog
+          record="label"
+          title={`Etiket adedi · ${counted.product_name}`}
+          fields={["copies"]}
+          row={counted}
+          onClose={() => setCounted(null)}
+          onSaved={() => {
+            setCounted(null);
+            list.reload();
+          }}
+        />
+      )}
     </ListPage>
   );
 };

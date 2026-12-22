@@ -4,6 +4,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { WriteButton } from "@handijitcom/app-kit/react";
+import { contactMoneyField } from "@handijitcom/domain-party";
 import {
   CONTACT_KINDS,
   SUPPLIER_KINDS,
@@ -15,7 +16,7 @@ import { useMemo, useState } from "react";
 
 import { RecordPicker } from "./kit";
 import type { Page } from "./kit";
-import { useProgram } from "./program-context";
+import { useProgram, useSector } from "./program-context";
 import type { Route } from "./routes";
 
 /** What a new person of each side starts as, and which the lists and the pickers show. */
@@ -34,6 +35,28 @@ const useKinds = (): {
       suppliers: contactKinds.filter(isSupplier),
     };
   }, [contactKinds]);
+};
+
+/**
+ * What stood on an account before the program, in every currency it keeps: what a customer owed,
+ * what the shop owed a supplier; where gold goes both ways, each the other's side too.
+ */
+const useOpeningFields = (
+  side: "opening_balance" | "opening_payable"
+): readonly string[] => {
+  const { currencies } = useProgram();
+  const { hasGold } = useSector();
+  const sides = [
+    side,
+    ...(hasGold
+      ? ([
+          side === "opening_balance" ? "opening_payable" : "opening_balance",
+        ] as const)
+      : []),
+  ];
+  return sides.flatMap((each) =>
+    currencies.map((currency) => contactMoneyField(each, currency, "TRY"))
+  );
 };
 
 /** Where a person's page is: who the shop buys from has a page of their own. */
@@ -141,4 +164,4 @@ const StaffField = ({
   );
 };
 
-export { personPage, PersonField, StaffField, useKinds };
+export { personPage, PersonField, StaffField, useKinds, useOpeningFields };

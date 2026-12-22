@@ -1,4 +1,8 @@
 // The host's sample is what the quality gates look at: it must load, and leave nothing behind.
+import {
+  defineRetailProgram,
+  MODULE_LIST,
+} from "@handijitcom/engine-specialty-retail";
 import { describe, expect, it } from "vitest";
 
 import { SAMPLE } from "../../host/sample";
@@ -35,6 +39,10 @@ describe("the sample shop", () => {
       counts: [{ status: "open" }],
       returnLists: [{ status: "draft" }],
     });
+    // Bugün has its reminder at the first look.
+    expect(shop.call("messaging.reminders.list", {})).toMatchObject([
+      { kind: "document-expiry", name: "Elif Kara" },
+    ]);
     const [tea] = shop.rows("catalog.product", { search: "Çay" });
     expect(
       shop
@@ -75,5 +83,61 @@ describe("the sample shop", () => {
     // The file is as new: the same sample goes in again.
     shop.call("sample.load");
     expect(shop.rows("catalog.product")).toHaveLength(23);
+  });
+
+  it("has its reminders at once, and leaves none behind, not even a later night's", () => {
+    let at = Date.parse("2026-12-22T09:00:00.000Z");
+    const shop = openShop({
+      now: () => at,
+      sector: {
+        sample: (call) => {
+          const { id } = call<{ row: { id: string } }>("party.contact:save", {
+            name: "Elif Kara",
+            kind: "customer",
+          }).row;
+          for (const [report_no, ends_on, substances] of [
+            ["R1", "2026-12-25", "Metformin"],
+            ["R2", "2027-03-01", "Ramipril"],
+          ])
+            call("claims.report:save", {
+              patient: id,
+              report_no,
+              ends_on,
+              substances,
+            });
+        },
+      },
+    });
+    const days = () =>
+      shop
+        .call<{ day: string }[]>("messaging.reminders.list", {})
+        .map(({ day }) => day);
+    shop.call("sample.load");
+    expect(days()).toEqual(["2026-12-25"]);
+    at = Date.parse("2027-02-27T09:00:00.000Z");
+    shop.call("messaging.reminders.scan");
+    expect(days()).toContain("2027-03-01");
+    shop.call("sample.clear");
+    expect(days()).toEqual([]);
+  });
+
+  it("loads and goes where the program writes to nobody", () => {
+    const shop = openShop({
+      program: defineRetailProgram({
+        id: "sessiz",
+        name: "Sessiz",
+        glyph: "program-frame",
+        modules: MODULE_LIST.filter((module) => module !== "messaging"),
+      }),
+      sector: {
+        sample: (call) => {
+          call("party.contact:save", { name: "Elif Kara", kind: "customer" });
+        },
+      },
+    });
+    shop.call("sample.load");
+    expect(shop.rows("party.contact")).toHaveLength(1);
+    shop.call("sample.clear");
+    expect(shop.rows("party.contact")).toEqual([]);
   });
 });

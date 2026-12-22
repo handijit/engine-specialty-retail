@@ -33,7 +33,9 @@ type Institution = {
   readonly name: string;
   readonly phone: string | null;
   readonly email: string | null;
+  readonly district: string | null;
   readonly city: string | null;
+  readonly e_invoice: boolean;
   readonly address: string | null;
   readonly tax_number: string | null;
   readonly tax_office: string | null;
@@ -45,8 +47,10 @@ const FIELDS = [
   "email",
   "tax_number",
   "tax_office",
-  "city",
+  "e_invoice",
   "address",
+  "district",
+  "city",
   "opening_balance",
 ] as const;
 const ONLY = { kind: ["institution"] } as const;
@@ -222,6 +226,11 @@ const InstitutionPage: FC<{ readonly id: string }> = ({ id }) => {
                       label="Vergi dairesi"
                       value={institution.tax_office}
                     />
+                    <Fact
+                      label="e-Fatura mükellefi"
+                      value={institution.e_invoice ? "Evet" : "Hayır"}
+                    />
+                    <Fact label="İlçe" value={institution.district} />
                     <Fact label="İl" value={institution.city} />
                     <Fact label="Adres" value={institution.address} />
                   </FormGrid>

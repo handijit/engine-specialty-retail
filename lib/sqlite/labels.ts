@@ -12,6 +12,7 @@ import { labelTemplate } from "./label-templates";
 import type { LabelKind } from "./label-templates";
 import type { Prices } from "./prices";
 import type { UsageLine, Usages } from "./usages";
+import { lotQuantity } from "./world";
 import type {
   PriceChanged,
   RetailWorld,
@@ -213,6 +214,24 @@ const createLabels = (
   const priceText = (price: number | null): string =>
     price === null ? "" : money(price);
 
+  type Provenance = { readonly ref_no: string; readonly origin: string };
+  const TAG = `SELECT r.ref_no, r.origin FROM retail_lot_provenance r JOIN stock_lot l ON l.id = r.lot_id
+    WHERE r.deleted_at IS NULL AND l.deleted_at IS NULL`;
+  /** The künye of a batch, or of the product's latest batch still in stock. */
+  const provenanceOf = (
+    head: VariantHead,
+    lot: string | null
+  ): Provenance | undefined =>
+    lot === null
+      ? read.one<Provenance>(
+          `${TAG} AND l.product_id = ? AND ${lotQuantity("l.id")} > 0
+            ORDER BY r.received_on DESC, r.created_at DESC, r.id DESC LIMIT 1`,
+          head.productId
+        )
+      : read.one<Provenance>(`${TAG} AND l.id = ?`, lot);
+  const tagText = (tag: Provenance | undefined): string =>
+    tag === undefined ? "" : `Künye no: ${tag.ref_no}`;
+
   const shelfData = (row: LabelRow, head: VariantHead): LabelData => {
     const card = read.one<{ grams: number | null; origin: string | null }>(
       `SELECT p.weight_g AS grams, json_extract(p.custom_json, '$.origin') AS origin
@@ -220,6 +239,8 @@ const createLabels = (
       head.productId
     );
     const { price } = prices.listPrice(head);
+    const tag = provenanceOf(head, null);
+    const origin = tag?.origin || card?.origin;
     const grams = card?.grams ?? 0;
     return {
       name: head.name,
@@ -229,7 +250,8 @@ const createLabels = (
         price === null || grams <= 0 || grams === 1_000
           ? ""
           : `1 kg: ${money(mulDiv(price, 1_000, grams))}`,
-      origin: card?.origin ? `Üretim yeri: ${card.origin}` : "",
+      origin: origin ? `Üretim yeri: ${origin}` : "",
+      tag: tagText(tag),
       since: dayOf(row.changed_on),
       barcode: head.barcode ?? head.code,
     };
@@ -248,6 +270,7 @@ const createLabels = (
       price: priceText(cut.price ?? row.new_price),
       before: `Önceki: ${priceText(row.old_price)}`,
       expires: `Son tarih: ${dayOf(cut.expires)}`,
+      tag: tagText(provenanceOf(head, row.lot_id)),
       since: dayOf(row.changed_on),
       barcode: cut.code,
     };
@@ -270,23 +293,21 @@ const createLabels = (
     (["shelf", "discount", "unit"] as const).flatMap((kind) => {
       const own = rows.filter((row) => row.kind === kind);
       if (own.length === 0) return [];
+      const labels = own.map((row) => ({
+        data: DATA[kind](row, world.headOf(row.variant_id)),
+        copies: row.copies,
+      }));
       const template = labelTemplate(
         kind,
-        settings.read(SIZE_SETTING[kind]) as string
+        settings.read(SIZE_SETTING[kind]) as string,
+        labels.map(({ data: said }) => String(said.price ?? ""))
       );
       return [
         {
           title: TITLES[kind],
           widthMm: template.widthMm,
           heightMm: template.heightMm,
-          html: renderLabelsHtml(
-            template,
-            own.map((row) => ({
-              data: DATA[kind](row, world.headOf(row.variant_id)),
-              copies: row.copies,
-            })),
-            { css: stylesheet }
-          ),
+          html: renderLabelsHtml(template, labels, { css: stylesheet }),
         },
       ];
     });

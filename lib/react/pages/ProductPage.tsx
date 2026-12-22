@@ -39,6 +39,7 @@ import type { Page } from "../kit";
 import { useProductFields } from "../product-fields";
 import { useProgram } from "../program-context";
 import type { Route } from "../routes";
+import { useRows } from "../use-rows";
 import {
   BarcodeDialog,
   EnterStockDialog,
@@ -87,6 +88,16 @@ type Stock = {
     readonly onHand: number;
   }[];
   readonly lots: readonly (StockLot & { readonly expiresOn: string | null })[];
+};
+/** A batch in stock with its künye (`stock.lot`). */
+type Lot = {
+  readonly id: string;
+  readonly version: number;
+  readonly lot_no: string;
+  readonly expires_on: string | null;
+  readonly quantity: number;
+  readonly ref_no: string | null;
+  readonly origin: string | null;
 };
 type Movement = {
   readonly id: string;
@@ -297,6 +308,8 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const print = usePrintLabels();
   const [current, setCurrent] = useState(tab);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [tagged, setTagged] = useState<Lot | null>(null);
+  const lots = useRows<Lot>("stock.lot", { filters: { product: [id] } });
   const load = useLoad(async () => {
     const [product, stock, movements, barcodes, equivalents, warehouses] =
       await Promise.all([
@@ -326,6 +339,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const changed = (): void => {
     close();
     load.reload();
+    lots.reload();
   };
   const list: Route = menu.includes("products")
     ? { view: "products" }
@@ -752,9 +766,9 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                 </TableCard>
                 {product.tracking === "lot" || product.tracking === "box" ? (
                   <TableCard title="Lotlar">
-                    <DataTable<Stock["lots"][number]>
+                    <DataTable<Lot>
                       label="Lotlar"
-                      rows={[...stock.lots]}
+                      rows={[...lots.rows]}
                       getRowKey={(lot) => lot.id}
                       emptyMessage="Stokta lot yok."
                       columns={[
@@ -762,22 +776,56 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                           key: "lot",
                           label: "Lot no",
                           isAlwaysVisible: true,
-                          render: ({ lotNo }) => lotNo,
+                          render: ({ lot_no }) => lot_no,
                         },
                         {
                           key: "expires",
                           label: "Son tarih",
                           isAlwaysVisible: true,
-                          render: ({ expiresOn }) =>
-                            expiresOn === null ? "–" : formatDate(expiresOn),
+                          render: ({ expires_on }) =>
+                            expires_on === null ? "–" : formatDate(expires_on),
                         },
+                        ...(isLoose
+                          ? [
+                              {
+                                key: "ref",
+                                label: "Künye no",
+                                render: ({ ref_no }: Lot) => ref_no ?? "–",
+                              },
+                              {
+                                key: "origin",
+                                label: "Menşe",
+                                render: ({ origin }: Lot) => origin ?? "–",
+                              },
+                            ]
+                          : []),
                         {
                           key: "quantity",
                           label: "Miktar",
                           isNumeric: true,
                           isAlwaysVisible: true,
-                          render: (lot) => quantity(lot.onHand, unit),
+                          render: (lot) => quantity(lot.quantity, unit),
                         },
+                        ...(isLoose
+                          ? [
+                              {
+                                key: "edit",
+                                srLabel: "Künyeyi yaz",
+                                align: "end" as const,
+                                render: (lot: Lot) => (
+                                  <WriteButton
+                                    type="button"
+                                    size={UISize.SMALL}
+                                    variant={UIVariant.GHOST}
+                                    aria-label={`Künyeyi yaz: ${lot.lot_no}`}
+                                    onClick={() => setTagged(lot)}
+                                  >
+                                    Künye
+                                  </WriteButton>
+                                ),
+                              },
+                            ]
+                          : []),
                       ]}
                     />
                   </TableCard>
@@ -818,6 +866,19 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           onSaved={changed}
         />
       ) : null}
+      {tagged === null ? null : (
+        <ProgramRecordDialog
+          record="lot"
+          title={`Künye · ${tagged.lot_no}`}
+          fields={["ref_no", "origin"]}
+          row={tagged}
+          onClose={() => setTagged(null)}
+          onSaved={() => {
+            setTagged(null);
+            lots.reload();
+          }}
+        />
+      )}
       {dialog === "enter" ? (
         <EnterStockDialog product={product} onClose={close} onDone={changed} />
       ) : null}

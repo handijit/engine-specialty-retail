@@ -1,3 +1,4 @@
+import { measureText } from "@handijitcom/print";
 import type { LabelItem, LabelTemplate } from "@handijitcom/print";
 
 /** A kind of label the engine draws. */
@@ -43,21 +44,32 @@ const text = ({
 
 /** The side margin of every label, in millimetres. */
 const EDGE = 2;
+const POINT_MM = 25.4 / 72;
 
 /**
  * A price label for the shelf or for a reduced batch: the name, the price with its day, the price
- * of a kilo or a litre, the origin, and the barcode. The boxes are shares of the label's size,
- * the letters follow its height.
+ * of a kilo or a litre, the origin, the künye of market produce, and the barcode. The boxes are shares of the label's size,
+ * the letters follow its height. The price is as large as the widest of `prices` allows: it is
+ * never cut.
  */
 const priceLabel = (
   size: string,
-  kind: "shelf" | "discount"
+  kind: "shelf" | "discount",
+  prices: readonly string[]
 ): LabelTemplate => {
   const [widthMm, heightMm] = sizeOf(size);
   const inner = widthMm - 2 * EDGE;
   const y = (share: number): number => heightMm * share;
   const letters = (points: number): number =>
     Math.round((points * heightMm) / 4) / 10;
+  const priceWidth = inner * 0.58;
+  /** The widest price in letters of one point, in millimetres. */
+  const widest = Math.max(
+    ...prices.map((price) =>
+      measureText(price, POINT_MM, { bold: true, font: "inter" })
+    )
+  );
+  const fitting = Math.floor((priceWidth / widest) * 10) / 10;
   return {
     widthMm,
     heightMm,
@@ -79,14 +91,20 @@ const priceLabel = (
       text({
         id: "detail",
         text: kind === "shelf" ? "{origin}" : "{expires}",
-        at: [EDGE, y(0.49), inner, y(0.1)],
+        at: [EDGE, y(0.48), inner, y(0.09)],
+        fontSize: letters(7),
+      }),
+      text({
+        id: "tag",
+        text: "{tag}",
+        at: [EDGE, y(0.57), inner, y(0.09)],
         fontSize: letters(7),
       }),
       text({
         id: "price",
         text: "{price}",
-        at: [EDGE + inner * 0.42, y(0.28), inner * 0.58, y(0.2)],
-        fontSize: letters(20),
+        at: [EDGE + inner * 0.42, y(0.28), priceWidth, y(0.2)],
+        fontSize: Math.min(letters(20), fitting),
         bold: true,
         align: "right",
       }),
@@ -97,21 +115,21 @@ const priceLabel = (
         value: "{barcode}",
         showText: true,
         x: EDGE,
-        y: y(0.62),
+        y: y(0.67),
         width: inner * 0.62,
-        height: y(0.34),
+        height: y(0.29),
       },
       text({
         id: "vat",
         text: "KDV dahil",
-        at: [EDGE + inner * 0.64, y(0.64), inner * 0.36, y(0.1)],
+        at: [EDGE + inner * 0.64, y(0.69), inner * 0.36, y(0.1)],
         fontSize: letters(6),
         align: "right",
       }),
       text({
         id: "since",
         text: "{since}",
-        at: [EDGE + inner * 0.64, y(0.76), inner * 0.36, y(0.1)],
+        at: [EDGE + inner * 0.64, y(0.81), inner * 0.36, y(0.1)],
         fontSize: letters(6),
         align: "right",
       }),
@@ -192,9 +210,14 @@ const usageLabel = (size: string): LabelTemplate => {
   };
 };
 
-const labelTemplate = (kind: LabelKind, size: string): LabelTemplate => {
+/** The label of a kind at a size; `prices` are the ones the sheet's labels say. */
+const labelTemplate = (
+  kind: LabelKind,
+  size: string,
+  prices: readonly string[] = []
+): LabelTemplate => {
   if (kind === "unit") return unitLabel(size);
-  return kind === "usage" ? usageLabel(size) : priceLabel(size, kind);
+  return kind === "usage" ? usageLabel(size) : priceLabel(size, kind, prices);
 };
 
 export type { LabelKind };

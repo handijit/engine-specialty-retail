@@ -18,6 +18,7 @@ import {
   FormGridItem,
   ScaledInput,
 } from "@handijitcom/ui";
+import type { FieldChildProps } from "@handijitcom/ui";
 import { currencyLabelOf } from "@handijitcom/tr-codes";
 import { SUPPLIER_KINDS } from "@handijitcom/engine-specialty-retail";
 import type { ListPage } from "@handijitcom/app-kit/react";
@@ -207,20 +208,20 @@ type RecordPickerProps = {
   readonly placeholder?: string;
 };
 
-/** Picks a record by typing: the engine searches, twenty rows at a time. */
-const RecordPicker = ({
+/** The box of `RecordPicker` alone, for a form that draws the field around it. */
+const RecordBox = ({
   channel,
+  control,
   emptyMessage,
-  error,
   filters,
-  hint,
-  isRequired = false,
   label,
   onChange,
   placeholder = "Seçin",
   searchPlaceholder,
   value,
-}: RecordPickerProps): ReactElement => {
+}: Omit<RecordPickerProps, "error" | "hint" | "isRequired"> & {
+  readonly control: FieldChildProps;
+}): ReactElement => {
   const { call } = useEngine();
   // The box waits for the typing to pause by itself, and Enter waits for this very text's answer.
   const [search, setSearch] = useState("");
@@ -250,31 +251,39 @@ const RecordPicker = ({
     ...rows,
   ];
   return (
-    <Field
+    <Combobox
+      {...control}
       label={label}
-      isRequired={isRequired}
-      {...(error === undefined ? {} : { error })}
-      {...(hint === undefined ? {} : { hint })}
-    >
-      {(props) => (
-        <Combobox
-          {...props}
-          label={label}
-          labels={{ placeholder, searchPlaceholder, emptyMessage }}
-          options={options.map(({ id, name }) => ({ value: id, label: name }))}
-          value={value}
-          onSearch={(text) => setSearch(text.trim())}
-          isLoading={list.isLoading}
-          onChange={(id) => {
-            const row = options.find((each) => each.id === id) ?? null;
-            setChosen(row);
-            onChange(id, row as never);
-          }}
-        />
-      )}
-    </Field>
+      labels={{ placeholder, searchPlaceholder, emptyMessage }}
+      options={options.map(({ id, name }) => ({ value: id, label: name }))}
+      value={value}
+      onSearch={(text) => setSearch(text.trim())}
+      isLoading={list.isLoading}
+      onChange={(id) => {
+        const row = options.find((each) => each.id === id) ?? null;
+        setChosen(row);
+        onChange(id, row as never);
+      }}
+    />
   );
 };
+
+/** Picks a record by typing: the engine searches, twenty rows at a time. */
+const RecordPicker = ({
+  error,
+  hint,
+  isRequired = false,
+  ...box
+}: RecordPickerProps): ReactElement => (
+  <Field
+    label={box.label}
+    isRequired={isRequired}
+    {...(error === undefined ? {} : { error })}
+    {...(hint === undefined ? {} : { hint })}
+  >
+    {(control) => <RecordBox {...box} control={control} />}
+  </Field>
+);
 
 type OwnedPicker = Omit<
   RecordPickerProps,
@@ -421,6 +430,7 @@ export {
   ProductPicker,
   quantity,
   QuantityField,
+  RecordBox,
   RecordPicker,
   refusalDetails,
   statusOf,
