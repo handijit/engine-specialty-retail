@@ -18,6 +18,7 @@ import {
   FormGridItem,
   ScaledInput,
 } from "@handijitcom/ui";
+import { currencyLabelOf } from "@handijitcom/tr-codes";
 import { SUPPLIER_KINDS } from "@handijitcom/engine-specialty-retail";
 import type { ListPage } from "@handijitcom/app-kit/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
@@ -47,7 +48,7 @@ const price = (value: number | null | undefined): string =>
 /** An amount in its account's currency; gold is kept in milligrams of fine gold. */
 const moneyOf = (amount: number, currency: string): string =>
   currency === "HAS-G"
-    ? `${formatScaled(amount, 3, { minDecimals: 3 })} g has`
+    ? `${formatScaled(amount, 3, { minDecimals: 3 })} ${currencyLabelOf(currency)}`
     : formatMoney(amount, currency === "TRY" ? undefined : currency);
 
 /** A `Qty4` with its unit: "12,5 kg". */

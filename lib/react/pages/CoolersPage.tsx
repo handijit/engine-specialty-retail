@@ -202,7 +202,7 @@ const CoolerDialog = ({
   return (
     <ActionDialog
       testId="cooler-dialog"
-      title={cooler === undefined ? "Buzdolabı ekle" : "Buzdolabını düzenle"}
+      title={cooler === undefined ? "Yeni buzdolabı" : "Buzdolabını düzenle"}
       submitLabel="Kaydet"
       fields={["name", "min", "max"]}
       check={(): Readonly<Record<string, string>> => ({
@@ -292,7 +292,7 @@ const CoolerList = ({
           variant={UIVariant.SECONDARY}
           onClick={() => setEdited("new")}
         >
-          Buzdolabı ekle
+          Yeni buzdolabı
         </WriteButton>
       }
     >

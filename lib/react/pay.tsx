@@ -10,6 +10,7 @@ import { newId } from "@handijitcom/data";
 import { today } from "@handijitcom/date";
 import { settlePayments } from "@handijitcom/domain-pos";
 import type { PaymentMethod } from "@handijitcom/domain-pos";
+import { currencyLabelOf, minorUnitOf } from "@handijitcom/tr-codes";
 import {
   Alert,
   DateField,
@@ -90,19 +91,14 @@ const NO_GOODS: Goods = {
   source: "manual",
 };
 const RATE = 1_000_000;
-/** Gold is counted in milligrams, money in hundredths. */
-const digitsOf = (currency: string): number => (currency === "HAS-G" ? 3 : 2);
 const inLira = (foreign: number, { currency, rate }: PayType): number =>
   Math.round(
-    (foreign * (rate as number)) / RATE / 10 ** (digitsOf(currency) - 2)
+    (foreign * (rate as number)) / RATE / 10 ** (minorUnitOf(currency) - 2)
   );
 const inForeign = (lira: number, { currency, rate }: PayType): number =>
-  Math.floor((lira * RATE * 10 ** (digitsOf(currency) - 2)) / (rate as number));
-const SUFFIX: Readonly<Record<string, string>> = {
-  "HAS-G": "g has",
-  USD: "USD",
-  EUR: "EUR",
-};
+  Math.floor(
+    (lira * RATE * 10 ** (minorUnitOf(currency) - 2)) / (rate as number)
+  );
 
 /** Scrap or coins given for a payment: which, how much, and what they are worth today. */
 const GoodsFields = ({
@@ -583,14 +579,14 @@ const PayDialog = ({
                 return isForeign(type) && type.rate !== null ? (
                   <Field
                     label={operation === "sale" ? "Alınan" : "Verilen"}
-                    hint={`1 ${SUFFIX[type.currency] ?? ""} = ${formatMoney(Math.round(type.rate / 10_000))}`}
+                    hint={`1 ${currencyLabelOf(type.currency)} = ${formatMoney(Math.round(type.rate / 10_000))}`}
                   >
                     {(props) => (
                       <ScaledInput
                         {...props}
-                        scaleDigits={digitsOf(type.currency)}
+                        scaleDigits={minorUnitOf(type.currency)}
                         min={0}
-                        suffix={SUFFIX[type.currency] ?? ""}
+                        suffix={currencyLabelOf(type.currency)}
                         value={givenOf(line)}
                         onChange={(foreign) => {
                           tell(line.id, { foreign });

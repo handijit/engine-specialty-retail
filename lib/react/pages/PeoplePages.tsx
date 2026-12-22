@@ -614,7 +614,7 @@ const ReportsTab = ({ person }: { readonly person: string }): ReactElement => {
           variant={UIVariant.SECONDARY}
           onClick={() => setEdited("new")}
         >
-          Rapor ekle
+          Yeni rapor
         </WriteButton>
       }
     >
@@ -650,7 +650,7 @@ const ReportsTab = ({ person }: { readonly person: string }): ReactElement => {
       {edited === null ? null : (
         <ProgramRecordDialog
           record="patient_report"
-          title={edited === "new" ? "Rapor ekle" : "Raporu düzenle"}
+          title={edited === "new" ? "Yeni rapor" : "Raporu düzenle"}
           fields={REPORT_FIELDS}
           row={edited === "new" ? null : edited}
           initial={{ patient: person }}

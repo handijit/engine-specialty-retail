@@ -271,7 +271,7 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
     body: (
       <p>
         Kayıtlı olmayan bir barkodu okutunca program ürünü eklemeyi önerir. Koli
-        barkodunu ürünün sayfasında Barkod ekle ile yazın: koli okutulunca
+        barkodunu ürünün sayfasında Yeni barkod ile yazın: koli okutulunca
         içindeki kadar sayılır.
       </p>
     ),

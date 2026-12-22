@@ -560,7 +560,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                     variant={UIVariant.SECONDARY}
                     onClick={() => setDialog("term")}
                   >
-                    Alış koşulu ekle
+                    Yeni alış koşulu
                   </WriteButton>
                 }
               >

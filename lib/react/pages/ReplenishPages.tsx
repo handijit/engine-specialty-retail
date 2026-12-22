@@ -500,7 +500,7 @@ const Shortages = ({ frame, onChanged }: TabProps): ReactElement => {
     onChanged();
   };
   const add = {
-    label: "Eksik notu ekle",
+    label: "Yeni eksik notu",
     isWrite: true,
     onClick: () => setEdited("new"),
   };
@@ -589,7 +589,7 @@ const Shortages = ({ frame, onChanged }: TabProps): ReactElement => {
       {edited === null ? null : (
         <ProgramRecordDialog
           record="shortage"
-          title={edited === "new" ? "Eksik notu ekle" : "Eksik notu"}
+          title={edited === "new" ? "Yeni eksik notu" : "Eksik notu"}
           fields={SHORTAGE_FIELDS}
           row={edited === "new" ? null : edited}
           onClose={() => setEdited(null)}
@@ -707,7 +707,7 @@ const Terms = ({ frame, onChanged }: TabProps): ReactElement => {
     onChanged();
   };
   const add = {
-    label: "Alış koşulu ekle",
+    label: "Yeni alış koşulu",
     isWrite: true,
     onClick: () => setAdding(true),
   };

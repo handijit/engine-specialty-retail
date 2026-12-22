@@ -562,7 +562,7 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
       <ListPage
         {...frame}
         primaryAction={{
-          label: "Emanet ya da borç ekle",
+          label: "Yeni emanet ya da borç",
           isWrite: true,
           onClick: () => setAdding(true),
         }}
@@ -644,7 +644,7 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
       {isAdding ? (
         <ProgramRecordDialog
           record="item_debt"
-          title="Emanet ya da borç ekle"
+          title="Yeni emanet ya da borç"
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);

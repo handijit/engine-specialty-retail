@@ -147,28 +147,9 @@ const registerOutputs = (
     left: number
   ): AccountLine => {
     const { balance } = accounts.state(account);
-    const paid = whole - left;
-    const row = (
-      documentId: string,
-      debit: number,
-      credit: number,
-      after: number
-    ) => ({
-      documentId,
-      debit,
-      credit,
-      balance: after,
-    });
     return accountLine(
-      {
-        currency: "TRY",
-        closing: balance,
-        rows: [
-          row("own", whole, 0, balance + paid),
-          row("paid", 0, paid, balance),
-        ] as never,
-      },
-      { document: whole as Kurus, own: ["own"] }
+      { currency: "TRY", closing: balance },
+      { document: whole as Kurus, paidNow: (whole - left) as Kurus }
     );
   };
   const openOf = (id: string, type = SALE_SOURCE): number =>

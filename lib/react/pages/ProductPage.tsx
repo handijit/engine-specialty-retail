@@ -428,7 +428,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         secondaryActions={[
           {
             id: "barcode",
-            label: "Barkod ekle",
+            label: "Yeni barkod",
             isWrite: true,
             onSelect: () => setDialog("barcode"),
           },
@@ -516,7 +516,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       variant={UIVariant.GHOST}
                       onClick={() => setDialog("barcode")}
                     >
-                      Barkod ekle
+                      Yeni barkod
                     </WriteButton>
                   }
                 >

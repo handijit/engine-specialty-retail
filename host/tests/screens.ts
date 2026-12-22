@@ -115,9 +115,9 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       ],
     },
     ...panels("Ürünler", [
-      ["Ürün grupları", "Ürün grubu ekle"],
-      ["Hızlı tuşlar", "Hızlı tuş ekle"],
-      ["Depolar", "Depo ekle"],
+      ["Ürün grupları", "Yeni ürün grubu"],
+      ["Hızlı tuşlar", "Yeni hızlı tuş"],
+      ["Depolar", "Yeni depo"],
       ["Kurallar"],
     ]),
     {
@@ -133,14 +133,14 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Emanetler",
       open: steps(at("Ürünler"), tab(/^Emanet/)),
-      dialogs: [dialog("Emanet ya da borç ekle")],
+      dialogs: [dialog("Yeni emanet ya da borç")],
     },
     {
       name: "Ürün",
       open: steps(at("Ürünler"), row(/Çay 1 kg/)),
       tabs: ["Özet", "Stok ve lotlar", "Fiyat geçmişi", "Hareketler"],
       dialogs: [
-        dialog("Barkod ekle"),
+        dialog("Yeni barkod"),
         more("Stok gir"),
         dialog("Fire yaz"),
         more("Satışa kapat"),
@@ -230,12 +230,12 @@ export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Eksikler",
       open: steps(at("Sipariş önerisi"), tab(/^Eksikler/)),
-      dialogs: [dialog("Eksik notu ekle")],
+      dialogs: [dialog("Yeni eksik notu")],
     },
     {
       name: "Alış koşulları",
       open: steps(at("Sipariş önerisi"), tab(/^Alış koşulları/)),
-      dialogs: [dialog("Alış koşulu ekle")],
+      dialogs: [dialog("Yeni alış koşulu")],
     },
     {
       name: "Sipariş",

@@ -279,7 +279,7 @@ const CARTONS = [
   { value: "palet", label: "Palet" },
 ] as const;
 
-/** Barkod ekle: one more code of a product, or its carton's with the pieces in it. */
+/** Yeni barkod: one more code of a product, or its carton's with the pieces in it. */
 const BarcodeDialog = ({
   onClose,
   onDone,
@@ -291,7 +291,7 @@ const BarcodeDialog = ({
   const [factor, setFactor] = useState<number | null>(null);
   return (
     <ActionDialog
-      title={`Barkod ekle · ${product.name}`}
+      title={`Yeni barkod · ${product.name}`}
       submitLabel="Barkodu ekle"
       isDirty={code !== ""}
       fields={["code", "factor", "barcodes", "barcode"]}

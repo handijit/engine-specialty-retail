@@ -39,7 +39,7 @@ const GroupList = (): ReactElement => (
   }>
     record="product_group"
     label="Ürün grupları"
-    addLabel="Ürün grubu ekle"
+    addLabel="Yeni ürün grubu"
     emptyMessage="Henüz ürün grubu yok."
     fields={["name", "parent", "vat_rate"]}
     columns={[
@@ -75,7 +75,7 @@ const ScaleLabelList = (): ReactElement => (
   }>
     record="barcode_rule"
     label="Tartı etiketleri"
-    addLabel="Tartı etiketi ekle"
+    addLabel="Yeni tartı etiketi"
     emptyMessage="Henüz tartı etiketi yok. Terazi kendi etiketini basıyorsa ekleyin."
     columns={[
       {
@@ -204,7 +204,7 @@ const PriceRuleList = (): ReactElement => (
   }>
     record="price_rule"
     label="Fiyat kuralları"
-    addLabel="Fiyat kuralı ekle"
+    addLabel="Yeni fiyat kuralı"
     emptyMessage="Kural yoksa her ürün kendi satış fiyatından satılır."
     fields={[
       "code",
@@ -254,7 +254,7 @@ const MarginList = (): ReactElement => (
   }>
     record="margin_target"
     label="Hedef kârlar"
-    addLabel="Hedef kâr ekle"
+    addLabel="Yeni hedef kâr"
     emptyMessage="Henüz hedef kâr yok. Hedefi olan grubun fiyatı alışına göre önerilir."
     columns={[
       {
@@ -289,7 +289,7 @@ const QuickKeyList = (): ReactElement => (
   }>
     record="quick_key"
     label="Hızlı tuşlar"
-    addLabel="Hızlı tuş ekle"
+    addLabel="Yeni hızlı tuş"
     emptyMessage="Henüz hızlı tuş yok. Barkodsuz ürünleri satış ekranında tuşa koyun."
     columns={[
       {
@@ -326,7 +326,7 @@ const SeriesList = (): ReactElement => (
   }>
     record="series"
     label="Belge serileri"
-    addLabel="Belge serisi ekle"
+    addLabel="Yeni belge serisi"
     emptyMessage="Henüz belge serisi yok."
     columns={[
       {
@@ -367,7 +367,7 @@ const WarehouseList = (): ReactElement => (
   }>
     record="warehouse"
     label="Depolar"
-    addLabel="Depo ekle"
+    addLabel="Yeni depo"
     emptyMessage="Henüz depo yok."
     columns={[
       {
@@ -401,7 +401,7 @@ const RestrictionList = (): ReactElement => (
   }>
     record="restriction"
     label="Satış kısıtları"
-    addLabel="Satış kısıtı ekle"
+    addLabel="Yeni satış kısıtı"
     emptyMessage="Kısıt yoksa her ürün her saatte satılır."
     columns={[
       {
@@ -440,7 +440,7 @@ const LabourList = (): ReactElement => (
   }>
     record="labour"
     label="İşçilik tablosu"
-    addLabel="İşçilik ekle"
+    addLabel="Yeni işçilik"
     emptyMessage="Henüz işçilik yok. Takının fiyatı has fiyatı ve bu tablodan hesaplanır."
     fields={["group", "carat", "sell", "least"]}
     columns={[
@@ -483,7 +483,7 @@ const IdRuleList = (): ReactElement => (
   }>
     record="id_rule"
     label="Kimlik kuralları"
-    addLabel="Kimlik kuralı ekle"
+    addLabel="Yeni kimlik kuralı"
     emptyMessage="Kural yoksa hiçbir işlemde kimlik sorulmaz."
     columns={[
       {

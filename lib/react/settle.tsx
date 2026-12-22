@@ -1,6 +1,7 @@
 import { useEngine } from "@handijitcom/app-kit/program-react";
 import { today } from "@handijitcom/date";
 import { paymentType } from "@handijitcom/engine-specialty-retail";
+import { currencyLabelOf, minorUnitOf } from "@handijitcom/tr-codes";
 import {
   DateField,
   Field,
@@ -23,9 +24,6 @@ type Person = { readonly id: string; readonly name: string };
 type Balances = Readonly<Partial<Record<string, number>>>;
 
 const SCRAP = "scrap";
-const digitsOf = (currency: string): number => (currency === "HAS-G" ? 3 : 2);
-const suffixOf = (currency: string): string =>
-  currency === "TRY" ? "TL" : currency === "HAS-G" ? "g has" : currency;
 const currencyOf = (method: string): string =>
   method === SCRAP ? "HAS-G" : (paymentType(method)?.currency ?? "TRY");
 
@@ -174,8 +172,8 @@ const SettleAccountDialog = ({
                     <MoneyInput
                       {...props}
                       key={currency}
-                      minorDigits={digitsOf(currency)}
-                      currency={suffixOf(currency)}
+                      minorDigits={minorUnitOf(currency)}
+                      currency={currencyLabelOf(currency)}
                       value={amount}
                       onChange={setAmount}
                     />
@@ -300,8 +298,8 @@ const GoldMovementDialog = ({
                 <MoneyInput
                   {...props}
                   key={currency}
-                  minorDigits={digitsOf(currency)}
-                  currency={suffixOf(currency)}
+                  minorDigits={minorUnitOf(currency)}
+                  currency={currencyLabelOf(currency)}
                   value={amount}
                   onChange={setAmount}
                 />

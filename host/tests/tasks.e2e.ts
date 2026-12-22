@@ -73,7 +73,7 @@ test("a shop's day", async () => {
     await page.getByLabel(/^Açılış stoğu/).fill("5");
     await button(page, "Kaydet").click();
     await said(page, "Stokta 5 adet");
-    await button(page, "Barkod ekle").click();
+    await button(page, "Yeni barkod").click();
     await dialog(page)
       .getByLabel(/^Barkod/)
       .first()
