@@ -4,7 +4,7 @@ import { readdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 import { menu, settings } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 test("the shared parts work in the built host", async () => {
   const { app, page } = await launchHost();
@@ -66,4 +66,16 @@ test("closing the program takes a whole backup", async () => {
     sound?.some(({ fileName }) => (added[0] as string).endsWith(fileName))
   ).toBe(true);
   await again.app.close();
+});
+
+test("a read-only register says why it is shut and keeps its day end in sight, greyed", async () => {
+  const { app, page } = await launchReadOnlyHost("Demir Ticaret");
+  await menu(page, "Kasa");
+  await expect(
+    page.getByText(/Program salt okunur; yeni satış yapılamaz/)
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button").filter({ hasText: "Gün sonu" }).first()
+  ).toBeDisabled();
+  await app.close();
 });

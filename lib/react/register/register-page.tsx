@@ -593,18 +593,26 @@ const OpenRegister = ({
               {`Bekleyenler (${String(held.data)})`}
             </Button>
           )}
-          <WriteButton
-            type="button"
-            size={UISize.MEDIUM}
-            variant={UIVariant.SECONDARY}
-            onClick={() => navigation.navigate({ view: "day-end" })}
-          >
-            Gün sonu
-          </WriteButton>
+          <DayEndButton />
         </>
       }
       panel={panel}
     />
+  );
+};
+
+/** The way to the day's end; greyed with its reason while the program is read-only. */
+const DayEndButton = (): ReactElement => {
+  const navigation = useNavigation<Route>();
+  return (
+    <WriteButton
+      type="button"
+      size={UISize.MEDIUM}
+      variant={UIVariant.SECONDARY}
+      onClick={() => navigation.navigate({ view: "day-end" })}
+    >
+      Gün sonu
+    </WriteButton>
   );
 };
 
@@ -621,6 +629,7 @@ const RegisterPage = ({
   ) : (
     <ListPage
       {...frame}
+      actions={<DayEndButton />}
       panel={
         <Alert tone="warning">
           Program salt okunur; yeni satış yapılamaz. Yapılan satışlar Satışlar

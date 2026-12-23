@@ -24,9 +24,11 @@ startProgram({
     dataProcess: join(here, "data.js"),
   },
   ...retailProgramOptions(PROGRAM),
+  // The host is always a local build: `--handijit-license=revoked` opens it read-only.
   license: programLicense(target, {
     product: PROGRAM.id,
     version: app.getVersion(),
+    localState: app.commandLine.getSwitchValue("handijit-license"),
   }),
   testHooks: target.testHooks,
   // The page asks for the updater's state as in every program; a local build never downloads.
