@@ -92,9 +92,16 @@ type RunOptions = {
   readonly onUndone?: () => void;
 };
 
+/** The step "Geri al" would take back now; null when there is none. */
+const lastStep = async (
+  call: ReturnType<typeof useEngine>["call"]
+): Promise<number | null> =>
+  (await call<{ step: number } | null>("core.undo.peek"))?.step ?? null;
+
 /**
  * Runs a write from a button: one at a time, its refusal said in a message, its result returned
- * (undefined when it was refused), "Geri al" beside the done message when it can be undone.
+ * (undefined when it was refused). "Geri al" beside the done message takes back that write and no
+ * other; a write that changed nothing offers none.
  */
 const useRun = (): {
   readonly isBusy: boolean;
@@ -109,9 +116,9 @@ const useRun = (): {
   const running = useRef(false);
   // The message stays while the user goes on: whatever screen is open then shows what is there.
   const takenBack = useTakenBack();
-  const undo = async (onUndone: () => void): Promise<void> => {
+  const undo = async (step: number, onUndone: () => void): Promise<void> => {
     try {
-      const { label } = await call<{ label: string }>("core.undo");
+      const { label } = await call<{ label: string }>("core.undo", { step });
       toast.success(`Geri alındı: ${label}.`);
       onUndone();
       takenBack();
@@ -130,16 +137,18 @@ const useRun = (): {
       running.current = true;
       setBusy(true);
       try {
+        const before = onUndone === undefined ? null : await lastStep(call);
         const answer = await call<T>(channel, input);
+        const step = onUndone === undefined ? null : await lastStep(call);
         if (done !== undefined)
           toast.success(
             done,
-            onUndone === undefined
+            onUndone === undefined || step === null || step === before
               ? {}
               : {
                   action: {
                     label: "Geri al",
-                    onClick: () => void undo(onUndone),
+                    onClick: () => void undo(step, onUndone),
                   },
                 }
           );
@@ -426,6 +435,7 @@ export {
   Badge,
   Fact,
   labelOf,
+  lastStep,
   listFooter,
   moneyOf,
   ONE,

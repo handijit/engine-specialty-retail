@@ -6,6 +6,8 @@ import { toast } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 import { createContext, useContext } from "react";
 
+import { lastStep } from "./kit";
+
 type Sheet = {
   readonly title: string;
   readonly html: string;
@@ -82,8 +84,9 @@ const usePrintLabels = (): ((
         printed: number;
         sheets: readonly Sheet[];
       }>("labels.print", { ids });
+      const step = await lastStep(call);
       const takeBack = async (): Promise<void> => {
-        await call("core.undo");
+        if (step !== null) await call("core.undo", { step });
         onChanged();
       };
       let isPrinted: boolean;
@@ -101,7 +104,10 @@ const usePrintLabels = (): ((
         {
           action: {
             label: "Yeniden sıraya al",
-            onClick: () => void takeBack(),
+            onClick: () =>
+              void takeBack().catch((error: unknown) =>
+                toast.error(sayError(error))
+              ),
           },
         }
       );

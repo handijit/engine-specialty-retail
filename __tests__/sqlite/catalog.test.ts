@@ -348,8 +348,13 @@ describe("the catalogue's operations", () => {
     const made = shop.call("catalog.product.quickCreate", input);
     expect(made).toMatchObject({ name: "Gofret", barcode: "8690000000005" });
     expect(shop.rows("catalog.group", { search: "diğer" })).toHaveLength(1);
-    expect(shop.call("core.undo.peek")).toEqual({ label: "Yeni ürün" });
-    expect(shop.call("core.undo")).toEqual({ label: "Yeni ürün" });
+    const { label, step } = shop.call<{ label: string; step: number }>(
+      "core.undo.peek"
+    );
+    expect(label).toBe("Yeni ürün");
+    // A message offers its own write: after another one it takes nothing back.
+    expect(shop.refusal("core.undo", { step: step - 1 })).toBe("WRONG_STATUS");
+    expect(shop.call("core.undo", { step })).toEqual({ label });
     expect(shop.rows("catalog.product")).toEqual([]);
     expect(shop.refusal("core.undo")).toBe("NOT_FOUND");
     const kept = shop.save("catalog.group", { name: "Diğer" });

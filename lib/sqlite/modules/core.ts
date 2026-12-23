@@ -99,13 +99,19 @@ const coreModule = ({
       input: IN.noInput,
       run: () => {
         const step = undo.peek();
-        return step === null ? null : { label: step.label };
+        return step === null ? null : { step: step.to, label: step.label };
       },
     }),
+    // `step` is the one a message offered: what was written after it is not taken back for it.
     "core.undo": operation({
-      input: IN.noInput,
+      input: z.object({ step: z.number().int().optional() }).default({}),
       write: true,
-      run: () => {
+      run: ({ step: asked }) => {
+        if (asked !== undefined && undo.peek()?.to !== asked)
+          refuse(
+            "WRONG_STATUS",
+            "Ardından başka bir değişiklik yapıldı; bu işlem artık geri alınmaz."
+          );
         const step = undo.undo();
         if (step === null)
           return refuse("NOT_FOUND", "Geri alınacak bir işlem yok.");
