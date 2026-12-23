@@ -21,7 +21,7 @@ import type { FC } from "react";
 import { useState } from "react";
 
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
-import { Fact, listFooter, useRun } from "../kit";
+import { Fact, listFooter, tableFooter, useRun } from "../kit";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
 import type { Period } from "./PeriodPages";
@@ -215,7 +215,7 @@ const InstitutionPage: FC<{ readonly id: string }> = ({ id }) => {
             content: (
               <>
                 <BalanceCard accounts={accounts} />
-                <TableCard title="Dönemler">
+                <TableCard title="Dönemler" {...tableFooter(periods)}>
                   <PeriodTable rows={periods.rows} institution={id} />
                 </TableCard>
                 <ContentCard title="Bilgiler">

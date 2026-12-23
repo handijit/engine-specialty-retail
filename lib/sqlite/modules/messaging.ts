@@ -6,7 +6,7 @@ import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { IN } from "../kit";
+import { allPages, IN } from "../kit";
 import { CONTACT } from "../sources";
 import type { RetailWorld } from "../world";
 
@@ -99,9 +99,15 @@ const messagingModule = (world: RetailWorld): OperationTable => {
         const codes = new Map(
           followups.rules.list().map(({ code, id }) => [id, code])
         );
-        return followups
-          .list({ statuses: ["open", "retry"], limit: 500 })
-          .items.filter(
+        return allPages((offset) => {
+          const { items, total } = followups.list({
+            statuses: ["open", "retry"],
+            limit: 500,
+            offset,
+          });
+          return { rows: items, total };
+        })
+          .filter(
             ({ ruleId }) =>
               kind === undefined || codes.get(ruleId as never) === kind
           )

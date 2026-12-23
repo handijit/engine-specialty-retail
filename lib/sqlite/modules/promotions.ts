@@ -24,7 +24,7 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { freeCode, IN, refuse } from "../kit";
+import { allPages, freeCode, IN, refuse } from "../kit";
 import type { RestrictionRow, Restrictions } from "../restrictions";
 import type { RetailWorld } from "../world";
 
@@ -131,9 +131,10 @@ const promotionsModule = (
   const campaigns: RecordService = {
     list: ({ filters, limit, offset, search }) => {
       const wanted = (filters.status ?? []) as readonly string[];
-      const rows = promotions.rules
-        .list({ search, limit: 500 })
-        .rows.map(campaignRow)
+      const rows = allPages((from) =>
+        promotions.rules.list({ search, limit: 500, offset: from })
+      )
+        .map(campaignRow)
         .filter(({ status }) => wanted.length === 0 || wanted.includes(status))
         .sort((a, b) => a.name.localeCompare(b.name, "tr"));
       return { rows: rows.slice(offset, offset + limit), total: rows.length };

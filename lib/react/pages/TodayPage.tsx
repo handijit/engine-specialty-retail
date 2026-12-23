@@ -27,7 +27,7 @@ import type { ComponentProps, FC, ReactElement } from "react";
 import { useState } from "react";
 import { CashCoin, FileMedical, UpcScan } from "react-bootstrap-icons";
 
-import { moneyOf, statusOf } from "../kit";
+import { cutFooter, moneyOf, statusOf } from "../kit";
 import { useProgram, useSector } from "../program-context";
 import type { Route } from "../routes";
 
@@ -122,7 +122,14 @@ const Reminders = (): ReactElement | null => {
   if (rows.length === 0) return null;
   const kind = written?.kind === "refill" ? "refill" : "documentExpiry";
   return (
-    <TableCard title="Hatırlatılacaklar">
+    <TableCard
+      title="Hatırlatılacaklar"
+      {...cutFooter(
+        Math.min(rows.length, 10),
+        rows.length,
+        "Mesajı yazılınca sıradaki gelir"
+      )}
+    >
       <DataTable<Reminder>
         label="Hatırlatılacaklar"
         rows={rows.slice(0, 10)}

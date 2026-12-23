@@ -40,6 +40,7 @@ import {
   QuantityField,
   statusOf,
   useRun,
+  cutFooter,
 } from "../kit";
 import type { Route } from "../routes";
 import { ScanBox, useAsked } from "../scan";
@@ -76,6 +77,9 @@ type Difference = {
   readonly lines: readonly Line[];
   readonly missing: readonly Line[];
   readonly missingCount: number;
+  /** How many products were counted, and how many of them came out different. */
+  readonly lineCount: number;
+  readonly differing: number;
   readonly totals: { readonly surplus: number; readonly shortage: number };
   readonly limit: number;
   readonly needsReason: boolean;
@@ -362,7 +366,6 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const isOpen = session.status === "open";
   const isDone =
     session.status === "approved" || session.status === "cancelled";
-  const differing = difference.lines.filter((line) => line.difference !== 0);
   const read = async (code: string): Promise<string> => {
     const { name, total, unit } = await call<Said>("count.entry.add", {
       session: id,
@@ -591,7 +594,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           {
             id: "difference",
             label: "Farklar",
-            count: differing.length,
+            count: difference.differing,
             frame: "cards",
             content: (
               <>
@@ -612,7 +615,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                     />
                     <Fact
                       label="Farklı çıkan ürün"
-                      value={formatNumber(differing.length)}
+                      value={formatNumber(difference.differing)}
                     />
                     {session.reason === null ? null : (
                       <Fact
@@ -623,7 +626,10 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                     )}
                   </FormGrid>
                 </ContentCard>
-                <TableCard title="Sayılan ürünler">
+                <TableCard
+                  title="Sayılan ürünler"
+                  {...cutFooter(difference.lines.length, difference.lineCount)}
+                >
                   <LineTable
                     label="Sayılan ürünler"
                     rows={difference.lines}
@@ -642,7 +648,13 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   count: difference.missingCount,
                   frame: "cards" as const,
                   content: (
-                    <TableCard title="Sayılmayan ürünler">
+                    <TableCard
+                      title="Sayılmayan ürünler"
+                      {...cutFooter(
+                        difference.missing.length,
+                        difference.missingCount
+                      )}
+                    >
                       <LineTable
                         label="Sayılmayan ürünler"
                         rows={difference.missing}

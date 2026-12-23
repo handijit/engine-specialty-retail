@@ -71,5 +71,67 @@ const useRows = <Row>(
   };
 };
 
+/**
+ * The rows an operation answers a page at a time (`offset`, `limit`): the first page, and one more
+ * on demand until all are there. `load` reads them again.
+ */
+const usePages = <Row>(
+  channel: string,
+  input: Readonly<Record<string, unknown>> = {},
+  round: unknown = 0
+): Rows<Row> => {
+  const { call } = useEngine();
+  const key = JSON.stringify([channel, input]);
+  const [asked, setAsked] = useState({ key, pages: 1 });
+  const pages = asked.key === key ? asked.pages : 1;
+  const load = useLoad(async () => {
+    const read = await Promise.all(
+      Array.from({ length: pages }, (_, index) =>
+        call<Listed<Row>>(channel, {
+          ...input,
+          offset: index * PAGE,
+          limit: PAGE,
+        })
+      )
+    );
+    return {
+      rows: read.flatMap(({ rows }) => rows),
+      total: read[0]?.total ?? 0,
+    };
+  }, [key, pages, round]);
+  const { rows = [], total = 0 } = load.data ?? {};
+  return {
+    rows,
+    total,
+    isLoading: load.isLoading && load.data === null,
+    error: load.error,
+    reload: load.reload,
+    more:
+      rows.length < total
+        ? () => setAsked({ key, pages: pages + 1 })
+        : undefined,
+  };
+};
+
+/** Every row of a record's list, read to its end: what is worked with, not only shown. */
+const everyRow = async <Row>(
+  call: ReturnType<typeof useEngine>["call"],
+  channel: string,
+  filters: Readonly<Record<string, unknown>>
+): Promise<readonly Row[]> => {
+  const rows: Row[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: Listed<Row> = await call<Listed<Row>>(`${channel}:list`, {
+      filters,
+      limit: MOST,
+      ...(cursor === null ? {} : { cursor }),
+    });
+    rows.push(...page.rows);
+    cursor = page.nextCursor ?? null;
+  } while (cursor !== null);
+  return rows;
+};
+
 export type { Rows };
-export { useRows };
+export { everyRow, usePages, useRows };

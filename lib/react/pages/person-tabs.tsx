@@ -10,7 +10,7 @@ import { ITEM_DEBT_KINDS } from "@handijitcom/engine-specialty-retail";
 import { DataTable, formatDate } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
-import { labelOf, quantity } from "../kit";
+import { labelOf, quantity, tableFooter } from "../kit";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
 
@@ -21,7 +21,7 @@ const InvoicesTab = ({ person }: { readonly person: string }): ReactElement => {
     filters: { contact: [person] },
   });
   return (
-    <TableCard title="Faturalar">
+    <TableCard title="Faturalar" {...tableFooter(list)}>
       <DataTable<SalesInvoiceRow>
         label="Faturalar"
         rows={[...list.rows]}
@@ -55,7 +55,7 @@ const HeldTab = ({ person }: { readonly person: string }): ReactElement => {
     filters: { contact: [person] },
   });
   return (
-    <TableCard title="Emanet ve borç">
+    <TableCard title="Emanet ve borç" {...tableFooter(list)}>
       <DataTable<HeldItem>
         label="Emanet ve borç"
         rows={[...list.rows]}

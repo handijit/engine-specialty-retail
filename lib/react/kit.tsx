@@ -22,7 +22,7 @@ import {
 import type { FieldChildProps } from "@handijitcom/ui";
 import { currencyLabelOf } from "@handijitcom/tr-codes";
 import { SUPPLIER_KINDS } from "@handijitcom/engine-specialty-retail";
-import type { ListPage } from "@handijitcom/app-kit/react";
+import type { ListPage, TableCard } from "@handijitcom/app-kit/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 
@@ -164,6 +164,27 @@ const useRun = (): {
   };
 };
 
+/** "1.240 kayıttan ilk 100 tanesi": a list that is cut says so. */
+const countText = (shown: number, total: number): string =>
+  shown === total
+    ? `${formatNumber(total)} kayıt`
+    : `${formatNumber(total)} kayıttan ilk ${formatNumber(shown)} tanesi`;
+
+const MoreButton = ({
+  onClick,
+}: {
+  readonly onClick: () => void;
+}): ReactElement => (
+  <Button
+    type="button"
+    variant={UIVariant.GHOST}
+    size={UISize.SMALL}
+    onClick={onClick}
+  >
+    Daha fazla göster
+  </Button>
+);
+
 /** The line under a list that shows only its first rows, with the way to the next ones. */
 const listFooter = ({
   more,
@@ -171,28 +192,41 @@ const listFooter = ({
   total,
 }: Rows<unknown>): Pick<ComponentProps<typeof ListPage>, "footer"> => ({
   footer: {
-    count:
-      rows.length === total
-        ? `${formatNumber(total)} kayıt`
-        : `${formatNumber(total)} kayıttan ilk ${formatNumber(rows.length)} tanesi`,
+    count: countText(rows.length, total),
     ...(more === undefined
       ? rows.length < total
         ? { hint: "Aradığınızı bulmak için yukarıdan arayın." }
         : {}
-      : {
-          hint: (
-            <Button
-              type="button"
-              variant={UIVariant.GHOST}
-              size={UISize.SMALL}
-              onClick={more}
-            >
-              Daha fazla göster
-            </Button>
-          ),
-        }),
+      : { hint: <MoreButton onClick={more} /> }),
   },
 });
+
+/** The same under a table on a record's page; nothing while every row is there. */
+const tableFooter = ({
+  more,
+  rows,
+  total,
+}: Rows<unknown>): Pick<ComponentProps<typeof TableCard>, "footer"> =>
+  rows.length === total
+    ? {}
+    : {
+        footer: (
+          <>
+            {countText(rows.length, total)}
+            {more === undefined ? null : <MoreButton onClick={more} />}
+          </>
+        ),
+      };
+
+/** What stands under a table that shows the most important rows of a longer answer. */
+const cutFooter = (
+  shown: number,
+  total: number,
+  hint = ""
+): Pick<ComponentProps<typeof TableCard>, "footer"> =>
+  shown === total
+    ? {}
+    : { footer: [countText(shown, total), hint].filter(Boolean).join(". ") };
 
 /** What a tab's own list takes of the page it stands on: the title, the tabs and the ⋯ menu. */
 type Frame = Pick<
@@ -437,6 +471,9 @@ export {
   labelOf,
   lastStep,
   listFooter,
+  tableFooter,
+  countText,
+  cutFooter,
   moneyOf,
   ONE,
   price,

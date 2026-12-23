@@ -37,8 +37,9 @@ import { useState } from "react";
 
 import { ActionDialog } from "../action-dialog";
 import { useProgram } from "../program-context";
-import { Fact, labelOf, moneyOf } from "../kit";
+import { Fact, labelOf, moneyOf, tableFooter } from "../kit";
 import type { Frame, Page } from "../kit";
+import { usePages } from "../use-rows";
 import type { Route } from "../routes";
 import { ChosenBar, useSelection } from "../selection";
 
@@ -470,16 +471,15 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
   const navigation = useNavigation<Route>();
   const [dialog, setDialog] = useState<Moving | "edit" | null>(null);
   const [undone, setUndone] = useState<Movement | null>(null);
-  const [limit, setLimit] = useState(100);
+  const movements = usePages<Movement>("treasury.movements", { account: id });
   const load = useLoad(
     () =>
       Promise.all([
         call<Account>("treasury.account:get", id),
-        call<Page<Movement>>("treasury.movements", { account: id, limit }),
         call<Page<Account>>("treasury.account:list", { limit: 200 }),
         call<readonly Claims[]>("treasury.intermediary.statement"),
       ]),
-    [id, limit]
+    [id]
   );
   const back = {
     label: "Kasalar",
@@ -497,7 +497,11 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
         tabs={[]}
       />
     );
-  const [account, movements, accounts, claims] = load.data;
+  const [account, accounts, claims] = load.data;
+  const changed = (): void => {
+    load.reload();
+    movements.reload();
+  };
   const pending = claims.find((each) => each.account === id);
   const close = (): void => setDialog(null);
   const { currency } = account;
@@ -569,13 +573,13 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
                   <PendingTable
                     account={id}
                     rows={pending.rows}
-                    onChanged={load.reload}
+                    onChanged={changed}
                   />
                 )}
-                <TableCard title="Hareketler">
+                <TableCard title="Hareketler" {...tableFooter(movements)}>
                   <DataTable<Movement>
                     label="Hareketler"
-                    rows={[...movements.rows]}
+                    rows={movements.rows}
                     getRowKey={(row) => row.id}
                     emptyMessage="Henüz hareket yok."
                     columns={[
@@ -624,17 +628,6 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
                       },
                     ]}
                   />
-                  {movements.rows.length < movements.total && limit < 500 ? (
-                    <WriteButton
-                      type="button"
-                      isWrite={false}
-                      size={UISize.SMALL}
-                      variant={UIVariant.GHOST}
-                      onClick={() => setLimit(500)}
-                    >
-                      Daha fazla göster
-                    </WriteButton>
-                  ) : null}
                 </TableCard>
               </>
             ),
@@ -650,7 +643,7 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
           onClose={close}
           onSaved={() => {
             close();
-            load.reload();
+            changed();
           }}
         />
       ) : dialog === null ? null : (
@@ -659,7 +652,7 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
           from={id}
           accounts={accounts.rows}
           onClose={close}
-          onDone={load.reload}
+          onDone={changed}
         />
       )}
       {undone === null || undone.undo === null ? null : (
@@ -668,7 +661,7 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
           onClose={() => setUndone(null)}
           onDone={() => {
             setUndone(null);
-            load.reload();
+            changed();
           }}
           port={{
             takeBack: (movement, { reason }) =>

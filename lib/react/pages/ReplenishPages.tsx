@@ -56,6 +56,7 @@ import {
   statusOf,
   SupplierPicker,
   useRun,
+  countText,
 } from "../kit";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
@@ -211,6 +212,14 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
               ? "Kritik seviyesinin altına inen ürünler ve not edilen eksikler burada görünür."
               : "Satış hızına göre elinizdeki ürünler yetiyor.",
         }}
+        {...((load.data?.total ?? 0) > all.length
+          ? {
+              footer: {
+                count: countText(all.length, load.data?.total ?? 0),
+                hint: "Sipariş bunlarla oluşur; kalanlar sonraki öneride gelir.",
+              },
+            }
+          : {})}
       >
         {suppliers.map(([id, name]) => {
           const own = rows.filter(

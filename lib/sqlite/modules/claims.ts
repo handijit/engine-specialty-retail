@@ -412,7 +412,11 @@ const claimsModule = (
       NULLIF(t.note, '') AS note, CAST(julianday(t.ends_on) - julianday('${clock.today()}') AS INTEGER) AS days_left`,
       search: "(t.search || ' ' || p.search)",
       name: "t.report_no",
-      sorts: { ends_on: "t.ends_on" },
+      // The reports in force first, the one that ends soonest on top; then the ended ones, the last first.
+      sorts: {
+        ends_on:
+          "CASE WHEN days_left >= 0 THEN days_left ELSE 1000000 - days_left END",
+      },
       filters: {
         patient: (value) => inClause("t.patient_contact_id", value),
         ends: (value) => rangeClause("t.ends_on", value),

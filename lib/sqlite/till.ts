@@ -1,5 +1,6 @@
 import { paymentType } from "@handijitcom/engine-specialty-retail";
 import type { Account } from "@handijitcom/domain-treasury";
+import type { DayTill } from "@handijitcom/domain-treasury/sqlite";
 
 import type { RetailWorld } from "./world";
 
@@ -32,8 +33,8 @@ const TILL_NAMES: Readonly<Record<string, string>> = {
 type Till = {
   /** The account of a way to pay; opened when the shop first needs it, a till with its day. */
   readonly accountOf: (method: string, currency?: string) => Account;
-  /** The tills that are counted at the day's end: lira's, and each other one in use. */
-  readonly tills: () => readonly Account[];
+  /** The tills that are counted at the day's end, each with its day open: lira's, and each other one in use. */
+  readonly tills: () => readonly DayTill[];
   /** The accounts of what a card company is still to pay out. */
   readonly claims: () => readonly Account[];
   /** The running day of the lira till, which the first sale opened; null when it was closed. */
@@ -45,9 +46,7 @@ const createTill = ({ treasury }: Pick<RetailWorld, "treasury">): Till => {
     const name = TILL_NAMES[currency];
     if (
       name !== undefined &&
-      !treasury
-        .listAccounts({ kind: "cash" })
-        .some((account) => account.currency === currency)
+      treasury.defaultAccount({ method: "cash", currency }) === null
     )
       treasury.createAccount({ kind: "cash", name, currency });
     return treasury.accountFor({ method: "cash", currency });
@@ -75,26 +74,14 @@ const createTill = ({ treasury }: Pick<RetailWorld, "treasury">): Till => {
         return treasury.accountFor({ method: "wire_transfer" });
       return cash(type?.currency ?? currency);
     },
-    tills: () => {
-      const lira = cash("TRY");
-      return [
-        lira,
-        ...treasury
-          .listAccounts({ kind: "cash" })
-          .filter(({ id, ownerType }) => id !== lira.id && ownerType === null),
-      ];
-    },
+    tills: () => treasury.dayTills(),
     // What an institution owes leaves with its month's invoice, not with a payout.
     claims: () =>
       treasury
         .listAccounts({ kind: "pos" })
         .filter(({ ownerId }) => ownerId !== CLAIMS.institution?.id),
     session: () => {
-      const lira = treasury
-        .listAccounts({ kind: "cash" })
-        .find(
-          ({ currency, ownerType }) => currency === "TRY" && ownerType === null
-        ) as Account;
+      const lira = treasury.defaultAccount({ method: "cash" }) as Account;
       return treasury.currentSession(lira.id)?.id ?? null;
     },
   };

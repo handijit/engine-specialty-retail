@@ -531,6 +531,9 @@ const countModule = (
           const limit = settings.read(SETTING.countLimit) as number;
           return {
             lines: lines.slice(0, 2_000),
+            lineCount: lines.length,
+            differing: lines.filter(({ difference }) => difference !== 0)
+              .length,
             missing: missing.slice(0, 2_000),
             missingCount: missing.length,
             totals,

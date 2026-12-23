@@ -81,6 +81,27 @@ const noInput = z.object({}).optional();
 
 const IN = { id, day, version, quantity, price, note, noInput } as const;
 
+/** The page of a list an operation answers. */
+const page = {
+  offset: z.number().int().min(0).default(0),
+  limit: z.number().int().min(1).max(500).default(100),
+};
+
+/** Every row of a list that is read a page at a time: what is counted or added up is never cut. */
+const allPages = <Row>(
+  read: (offset: number) => {
+    readonly rows: readonly Row[];
+    readonly total: number;
+  }
+): Row[] => {
+  const rows: Row[] = [];
+  for (;;) {
+    const next = read(rows.length);
+    rows.push(...next.rows);
+    if (next.rows.length === 0 || rows.length >= next.total) return rows;
+  }
+};
+
 /** `?` for each value, for an `IN (…)`. */
 const marks = (values: readonly unknown[]): string =>
   values.map(() => "?").join(", ");
@@ -93,4 +114,4 @@ const inGroups = (ids: readonly string[]): string =>
   ) SELECT id FROM down)`;
 
 export type { Reader, RetailRefusal };
-export { createReader, freeCode, IN, inGroups, marks, refuse };
+export { allPages, createReader, freeCode, IN, inGroups, marks, page, refuse };

@@ -9,12 +9,16 @@ import type {
   ContactId,
   MovementId,
 } from "@handijitcom/domain-party";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  readPage,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { PeopleAccounts } from "../account";
-import { IN, refuse } from "../kit";
+import { IN, page, refuse } from "../kit";
 import { SCRAP_SOURCE } from "../sources";
 import { hit } from "../world";
 import type { RetailWorld } from "../world";
@@ -28,10 +32,6 @@ const HAND_MOVEMENTS = {
   wastage: { kind: "wastage", side: "credit", label: "Fire" },
 } as const;
 
-const page = {
-  offset: z.number().int().min(0).default(0),
-  limit: z.number().int().min(1).max(500).default(100),
-};
 const currency = z.string().min(3).max(8);
 
 /** `party`: the people, their accounts, and two cards made one. */
@@ -42,6 +42,7 @@ const partyModule = (
   const {
     clock,
     contacts,
+    data,
     operations,
     party: { accounts: accountStore, contacts: cards, ledger },
     program,
@@ -297,14 +298,20 @@ const partyModule = (
         },
       }),
       "party.sales": operation({
-        input: z.object({ contact: IN.id }),
-        run: ({ contact }) =>
-          read.all(
-            `SELECT id, kind, receipt_no AS number, business_day AS date, total, status FROM pos_cart
-              WHERE customer_id = ? AND status IN ('completed', 'voided')
-              ORDER BY completed_at DESC, id LIMIT 500`,
-            contact
-          ),
+        input: z.object({ contact: IN.id, ...page }),
+        run: ({ contact, limit, offset }) =>
+          readPage(data.db, {
+            select:
+              "id, kind, receipt_no AS number, business_day AS date, total, status",
+            from: "pos_cart",
+            where: {
+              sql: "customer_id = ? AND status IN ('completed', 'voided')",
+              params: [contact],
+            },
+            orderBy: "completed_at DESC, id",
+            offset,
+            limit,
+          }),
       }),
     }),
   };

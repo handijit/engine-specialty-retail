@@ -55,6 +55,9 @@ import type { Route } from "../routes";
 import { ScanBox } from "../scan";
 import { useRows } from "../use-rows";
 
+/** How many sales `pos.return.find` answers at most, the last ones first. */
+const MOST_FOUND = 50;
+
 type SaleRow = {
   readonly id: string;
   readonly version: number;
@@ -661,7 +664,9 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
                   if (all.length === 0) throw new Error("Satış bulunamadı.");
                   return all.length === 1
                     ? `Satış ${all[0]?.receiptNo ?? ""} seçildi.`
-                    : `${String(all.length)} satış bulundu; birini seçin.`;
+                    : all.length === MOST_FOUND
+                      ? `Son ${String(MOST_FOUND)} satış bulundu; aradığınız yoksa fişteki numarayı yazın.`
+                      : `${String(all.length)} satış bulundu; birini seçin.`;
                 }}
               />
               {found.length === 0 ? null : (

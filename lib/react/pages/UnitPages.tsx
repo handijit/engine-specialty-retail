@@ -297,6 +297,7 @@ const UnitPage: FC<{ readonly id: string }> = ({ id }) => {
     const { rows } = await call<Page<Movement>>("stock.item.movements", {
       product: unit.product,
       unit: id,
+      limit: 500,
     });
     return { unit, movements: rows };
   }, [id]);

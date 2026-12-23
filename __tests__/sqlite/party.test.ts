@@ -69,9 +69,9 @@ describe("a person's account", () => {
       total: 1,
       rows: [{ id: ayse.id, phone: "" }],
     });
-    expect(shop.call("party.sales", { contact: ayse.id })).toMatchObject([
-      { number: sale.number, total: tl(100) },
-    ]);
+    expect(
+      shop.call<{ rows: object[] }>("party.sales", { contact: ayse.id }).rows
+    ).toMatchObject([{ number: sale.number, total: tl(100) }]);
     expect(
       shop.call("party.creditLimit.check", { contact: ayse.id, amount: 1 })
     ).toMatchObject({ ok: true, over: 0 });
@@ -222,7 +222,9 @@ describe("a person's account", () => {
     shop.call("party.duplicates.merge", merge);
     expect(weigh(ayse.id)).toMatchObject({ sales: 1, movements: 1 });
     expect(shop.debt(ayse)).toBe(tl(100));
-    expect(shop.call("party.sales", { contact: ayse.id })).toHaveLength(1);
+    expect(shop.call("party.sales", { contact: ayse.id })).toMatchObject({
+      total: 1,
+    });
   });
 });
 

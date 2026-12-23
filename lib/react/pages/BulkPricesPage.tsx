@@ -28,7 +28,7 @@ import { useState } from "react";
 
 import { useBulkPriceRun } from "../bulk-price-run";
 import { GroupField, Outcome } from "../groups-field";
-import { price, PriceField, useRun } from "../kit";
+import { cutFooter, price, PriceField, useRun } from "../kit";
 import type { Route } from "../routes";
 import { ChosenBar, useSelection } from "../selection";
 import { useSettled } from "../use-settled";
@@ -348,6 +348,11 @@ const ByMargin: FC = () => {
     <TableCard
       title="Önerilen fiyatlar"
       toolbar={<GroupField value={group} onChange={setGroup} />}
+      {...cutFooter(
+        rows.length,
+        load.data?.total ?? 0,
+        "Fiyatını değiştirdikçe sıradakiler gelir; grup seçerek de daraltabilirsiniz."
+      )}
     >
       <PatternState
         isLoading={load.isLoading && load.data === null}

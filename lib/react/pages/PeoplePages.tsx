@@ -31,14 +31,22 @@ import { useState } from "react";
 
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
 import { CollectFor } from "../collect";
-import { Badge, Fact, labelOf, listFooter, moneyOf, useRun } from "../kit";
+import {
+  Badge,
+  Fact,
+  labelOf,
+  listFooter,
+  moneyOf,
+  tableFooter,
+  useRun,
+} from "../kit";
 import type { Frame } from "../kit";
 import { MergeDialog } from "../merge-dialog";
 import { personPage, useKinds, useOpeningFields } from "../people";
 import { useSector } from "../program-context";
 import type { Route } from "../routes";
 import { GoldMovementDialog, SettleAccountDialog } from "../settle";
-import { useRows } from "../use-rows";
+import { usePages, useRows } from "../use-rows";
 import { HeldTab, InvoicesTab } from "./person-tabs";
 import { DebtList } from "./ProductsPage";
 
@@ -389,19 +397,15 @@ type PersonSale = {
 const SALE_KINDS = { sale: "Satış", return: "İade", purchase: "Alım" } as const;
 
 const SalesTab = ({ person }: { readonly person: string }): ReactElement => {
-  const { call } = useEngine();
   const navigation = useNavigation<Route>();
-  const list = useLoad(
-    () => call<readonly PersonSale[]>("party.sales", { contact: person }),
-    [person]
-  );
+  const list = usePages<PersonSale>("party.sales", { contact: person });
   return (
-    <TableCard title="Satışlar">
+    <TableCard title="Satışlar" {...tableFooter(list)}>
       <DataTable<PersonSale>
         label="Satışlar"
-        rows={[...(list.data ?? [])]}
+        rows={list.rows}
         getRowKey={({ id }) => id}
-        isLoading={list.isLoading && list.data === null}
+        isLoading={list.isLoading}
         emptyMessage={list.error ?? "Henüz satış yok."}
         onRowActivate={({ id }) => navigation.navigate({ view: "sale", id })}
         columns={[
@@ -455,7 +459,7 @@ const ClaimsTab = ({ person }: { readonly person: string }): ReactElement => {
     filters: { patient: [person] },
   });
   return (
-    <TableCard title="Reçeteler">
+    <TableCard title="Reçeteler" {...tableFooter(list)}>
       <DataTable<PatientClaim>
         label="Reçeteler"
         rows={[...list.rows]}
@@ -502,6 +506,7 @@ const ReportsTab = ({ person }: { readonly person: string }): ReactElement => {
   return (
     <TableCard
       title="Raporlar"
+      {...tableFooter(list)}
       toolbar={
         <WriteButton
           type="button"

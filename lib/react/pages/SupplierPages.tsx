@@ -31,14 +31,13 @@ import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
-import { Fact, listFooter, price, useRun } from "../kit";
-import type { Page } from "../kit";
+import { Fact, listFooter, price, tableFooter, useRun } from "../kit";
 import { MergeDialog } from "../merge-dialog";
 import { useKinds, useOpeningFields } from "../people";
 import { useProgram, useSector } from "../program-context";
 import type { Route } from "../routes";
 import { GoldMovementDialog, SettleAccountDialog } from "../settle";
-import { useRows } from "../use-rows";
+import { usePages, useRows } from "../use-rows";
 
 type Supplier = {
   readonly id: string;
@@ -390,18 +389,16 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const [cancelled, setCancelled] = useState<Paper | null>(null);
   const load = useLoad(
     () =>
-      Promise.all([
-        call<Supplier>("party.contact:get", id),
-        hasTerms
-          ? call<Page<Term>>("replenish.supplier-term:list", {
-              filters: { supplier: [id] },
-              limit: 1_000,
-            })
-          : null,
-        call<readonly Paper[]>("purchase.documents", { supplier: id }),
-      ]).then(([supplier, terms, papers]) => ({ supplier, terms, papers })),
-    [hasTerms, id, round]
+      Promise.all([call<Supplier>("party.contact:get", id)]).then(
+        ([supplier]) => ({ supplier })
+      ),
+    [id, round]
   );
+  const terms = useRows<Term>("replenish.supplier-term", {
+    filters: { supplier: [id] },
+    isOn: hasTerms,
+  });
+  const papers = usePages<Paper>("purchase.documents", { supplier: id }, round);
   const { accounts, balances } = useAccounts(id, round);
   // A goldsmith's wholesalers are on Cariler with everybody else.
   const isAmongPeople = hasGold && menu.includes("people");
@@ -428,7 +425,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         tabs={[{ id: "summary", label: "Özet", content: null }]}
       />
     );
-  const { papers, supplier, terms } = load.data;
+  const { supplier } = load.data;
   const pageOf = ({
     document,
     receiving,
@@ -561,7 +558,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
               />
             ),
           },
-          ...(terms === null
+          ...(!hasTerms
             ? []
             : [
                 {
@@ -572,6 +569,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   content: (
                     <TableCard
                       title="Alış koşulları"
+                      {...tableFooter(terms)}
                       toolbar={
                         <WriteButton
                           type="button"
@@ -585,7 +583,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       <TermsTable
                         rows={terms.rows}
                         supplier={id}
-                        onChanged={load.reload}
+                        onChanged={terms.reload}
                       />
                     </TableCard>
                   ),
@@ -594,13 +592,13 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           {
             id: "documents",
             label: "Belgeler",
-            count: papers.length,
+            count: papers.total,
             frame: "cards",
             content: (
-              <TableCard title="Belgeler">
+              <TableCard title="Belgeler" {...tableFooter(papers)}>
                 <DataTable<Paper>
                   label="Belgeler"
-                  rows={[...papers]}
+                  rows={papers.rows}
                   getRowKey={({ document }) => document}
                   emptyMessage="Bu tedarikçiyle henüz sipariş, mal kabul ya da iade yok."
                   columns={[
@@ -697,7 +695,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           onClose={close}
           onSaved={() => {
             close();
-            load.reload();
+            terms.reload();
           }}
         />
       ) : null}
@@ -733,7 +731,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
               reason,
             });
             setCancelled(null);
-            load.reload();
+            changed();
           }}
         />
       )}

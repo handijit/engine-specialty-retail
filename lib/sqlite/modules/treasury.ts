@@ -13,12 +13,16 @@ import type {
 import { TREASURY_TEXTS } from "@handijitcom/domain-treasury";
 import { accountRecord } from "@handijitcom/domain-treasury/sqlite";
 import type { RecordService } from "@handijitcom/engine-kit";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  readPage,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { GoodsMoves } from "../goods";
-import { IN, refuse } from "../kit";
+import { IN, page, refuse } from "../kit";
 import type { Till } from "../till";
 import { TILL_KINDS } from "../world";
 import type { RetailWorld, StoredRow } from "../world";
@@ -132,6 +136,7 @@ const treasuryModule = (
 ): OperationTable => {
   const {
     clock,
+    data,
     operations,
     outputs,
     read,
@@ -213,18 +218,14 @@ const treasuryModule = (
     const tills = till.tills();
     /** What the step counts; two tills of one currency are told apart by their own names. */
     const labelOf = ({ currency }: Account): string | undefined =>
-      tills.filter((each) => each.currency === currency).length === 1
+      tills.filter(({ account }) => account.currency === currency).length === 1
         ? COUNTED[currency]
         : undefined;
     return {
       day: today,
       blockers: blockers(),
       items: goldGoods(),
-      tills: tills.map((account) => {
-        // Each till's own day, a second one of a currency too: it opens at what it holds.
-        const session =
-          treasury.currentSession(account.id) ??
-          treasury.openSession({ accountId: account.id, date: today });
+      tills: tills.map(({ account, session }) => {
         const label = labelOf(account);
         const isLira = account.currency === "TRY";
         return {
@@ -389,29 +390,35 @@ const treasuryModule = (
       }),
       "treasury.day.list": operation({
         input: z.object({
-          offset: z.number().int().min(0).default(0),
-          limit: z.number().int().min(1).max(200).default(50),
+          /** Part of the day as it is written ("12.2026"). */
+          search: z.string().trim().max(10).default(""),
+          ...page,
         }),
-        run: ({ limit, offset }) => ({
-          total: dayEnds.count({}),
-          rows: read
-            .all<{ id: string; tills: string }>(
-              `SELECT e.id, e.day, e.z_total AS zTotal, e.closed_at AS closedAt,
+        run: ({ limit, offset, search }) => {
+          const found = readPage<{ id: string; tills: string }>(data.db, {
+            select: `e.id, e.day, e.z_total AS zTotal, e.closed_at AS closedAt,
                 (SELECT SUM(s.counted) FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id
                   WHERE a.currency = 'TRY' AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS counted,
                 (SELECT json_group_array(json_object('currency', a.currency, 'amount', s.difference))
                   FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id
-                  WHERE s.difference <> 0 AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS tills
-              FROM retail_day_end e WHERE e.deleted_at IS NULL
-              ORDER BY e.closed_at DESC, e.id LIMIT ? OFFSET ?`,
-              limit,
-              offset
-            )
-            .map(({ tills, ...row }) => ({
+                  WHERE s.difference <> 0 AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS tills`,
+            from: "retail_day_end e",
+            where: {
+              sql: "e.deleted_at IS NULL AND instr(strftime('%d.%m.%Y', e.day), ?) > 0",
+              params: [search],
+            },
+            orderBy: "e.closed_at DESC, e.id",
+            offset,
+            limit,
+          });
+          return {
+            ...found,
+            rows: found.rows.map(({ tills, ...row }) => ({
               ...row,
               differences: differencesOf(JSON.parse(tills) as Difference[]),
             })),
-        }),
+          };
+        },
       }),
       "treasury.movements": operation({
         input: z.object({

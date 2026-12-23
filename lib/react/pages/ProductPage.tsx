@@ -36,12 +36,20 @@ import { useState } from "react";
 
 import { useBulkPriceRun } from "../bulk-price-run";
 import { usePrintLabels } from "../devices";
-import { Fact, labelOf, ONE, price, quantity, useRun } from "../kit";
+import {
+  Fact,
+  labelOf,
+  ONE,
+  price,
+  quantity,
+  tableFooter,
+  useRun,
+} from "../kit";
 import type { Page } from "../kit";
 import { useProductFields } from "../product-fields";
 import { useProgram } from "../program-context";
 import type { Route } from "../routes";
-import { useRows } from "../use-rows";
+import { usePages, useRows } from "../use-rows";
 import {
   BarcodeDialog,
   EnterStockDialog,
@@ -315,14 +323,14 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const [current, setCurrent] = useState(tab);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [tagged, setTagged] = useState<Lot | null>(null);
+  const movements = usePages<Movement>("stock.item.movements", { product: id });
   const lots = useRows<Lot>("stock.lot", { filters: { product: [id] } });
   const { round } = useBulkPriceRun();
   const load = useLoad(async () => {
-    const [product, stock, movements, barcodes, equivalents, warehouses] =
+    const [product, stock, barcodes, equivalents, warehouses] =
       await Promise.all([
         call<Product>("catalog.product:get", id),
         call<Stock>("stock.item.view", { product: id }),
-        call<Page<Movement>>("stock.item.movements", { product: id }),
         call<readonly Barcode[]>("catalog.product.barcodes", { product: id }),
         call<readonly Equivalent[]>("catalog.equivalents", { product: id }),
         call<Page<Warehouse>>("stock.warehouse:list", { limit: 50 }),
@@ -334,7 +342,6 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     return {
       product,
       stock,
-      movements,
       barcodes,
       equivalents,
       warehouses: warehouses.rows,
@@ -346,6 +353,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const changed = (): void => {
     close();
     load.reload();
+    movements.reload();
     lots.reload();
   };
   const list: Route = menu.includes("products")
@@ -366,7 +374,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         tabs={[{ id: "summary", label: "Özet", content: null }]}
       />
     );
-  const { barcodes, equivalents, group, movements, product, stock } = data;
+  const { barcodes, equivalents, group, product, stock } = data;
   const { unit } = product;
   const onHand = stock.stock.onHand;
   const isCounted = product.tracking === "none" || product.tracking === "lot";
@@ -785,7 +793,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   />
                 </TableCard>
                 {product.tracking === "lot" || product.tracking === "box" ? (
-                  <TableCard title="Lotlar">
+                  <TableCard title="Lotlar" {...tableFooter(lots)}>
                     <DataTable<Lot>
                       label="Lotlar"
                       rows={[...lots.rows]}
@@ -869,7 +877,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             count: movements.total,
             frame: "cards",
             content: (
-              <TableCard title="Hareketler">
+              <TableCard title="Hareketler" {...tableFooter(movements)}>
                 <Movements rows={movements.rows} unit={unit} />
               </TableCard>
             ),

@@ -56,7 +56,7 @@ import {
   statusOf,
   useRun,
 } from "../kit";
-import type { Page } from "../kit";
+import { everyRow } from "../use-rows";
 import type { Route } from "../routes";
 import { ScanBox, useAsked } from "../scan";
 
@@ -649,9 +649,11 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
     const goods = new Set(
       [...compared.lines, ...compared.extras].map(({ product }) => product)
     );
-    const { rows } = await call<
-      Page<{ id: string; product: string; reason: string }>
-    >("labels.queue:list", { filters: { printed: false }, limit: 1_000 });
+    const rows = await everyRow<{
+      id: string;
+      product: string;
+      reason: string;
+    }>(call, "labels.queue", { printed: false });
     return rows
       .filter(
         ({ product, reason }) => reason === "receiving" && goods.has(product)

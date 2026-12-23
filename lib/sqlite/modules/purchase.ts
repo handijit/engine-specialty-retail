@@ -33,7 +33,7 @@ import { z } from "zod";
 
 import { sheetOutput } from "../documents";
 import { said } from "../goods";
-import { IN, refuse } from "../kit";
+import { IN, page, refuse } from "../kit";
 import type { Labels } from "../labels";
 import { netCost } from "../prices";
 import { cardCost, purchaseVat, withVat } from "../purchase";
@@ -1098,23 +1098,27 @@ const purchaseModule = (
         },
       }),
       "purchase.documents": operation({
-        input: z.object({ supplier: IN.id }),
-        run: ({ supplier }) =>
-          read.all(
-            `SELECT d.id AS document, d.type AS type, COALESCE(NULLIF(d.external_ref, ''), d.number) AS number,
+        input: z.object({ supplier: IN.id, ...page }),
+        run: ({ limit, offset, supplier }) =>
+          readPage(data.db, {
+            select: `d.id AS document, d.type AS type, COALESCE(NULLIF(d.external_ref, ''), d.number) AS number,
                 d.date AS date, d.payable_amount AS payable, r.id AS receiving, b.id AS returnList,
                 CASE WHEN r.status IN ('scanning', 'checked') THEN 'draft'
                   WHEN r.status = 'cancelled' OR EXISTS (SELECT 1 FROM commercialdocument_event e
                     WHERE e.document_id = d.id AND e.kind IN ('cancelled', 'rejected')) THEN 'cancelled'
-                  ELSE d.status END AS status
-              FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
+                  ELSE d.status END AS status`,
+            from: `commercialdocument_document d JOIN party_account a ON a.id = d.account_id
               LEFT JOIN retail_receiving r ON r.document_id = d.id
-              LEFT JOIN retail_return_list b ON b.document_id = d.id
-              WHERE a.contact_id = ? AND d.deleted_at IS NULL
-                AND d.type IN ('purchase_order', 'purchase_invoice', 'purchase_return')
-              ORDER BY d.date DESC, d.created_at DESC LIMIT 500`,
-            supplier
-          ),
+              LEFT JOIN retail_return_list b ON b.document_id = d.id`,
+            where: {
+              sql: `a.contact_id = ? AND d.deleted_at IS NULL
+                AND d.type IN ('purchase_order', 'purchase_invoice', 'purchase_return')`,
+              params: [supplier],
+            },
+            orderBy: "d.date DESC, d.created_at DESC, d.id",
+            offset,
+            limit,
+          }),
       }),
       "purchase.netCost": operation({
         input: z.object({

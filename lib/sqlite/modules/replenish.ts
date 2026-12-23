@@ -333,7 +333,7 @@ const replenishModule = (
     for (const { id } of documents.list({
       types: ["purchase_order"],
       status: ["draft", "final"],
-      limit: 1_000,
+      limit: Number.MAX_SAFE_INTEGER,
     }).rows) {
       const document = documents.get(id) as CommercialDocument;
       const left = new Map(

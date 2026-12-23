@@ -353,7 +353,7 @@ const expiryModule = (
             `SELECT ${LOT_COLUMNS}, q.quantity AS quantity
               FROM ${LOTS_IN_STOCK_SQL} q JOIN stock_lot t ON t.id = q.lot ${LOT_PRODUCT}
               WHERE t.deleted_at IS NULL AND t.expires_on <= ?${only}
-              ORDER BY t.expires_on, t.id LIMIT 5000`,
+              ORDER BY t.expires_on, t.id`,
             until,
             ...groups
           );

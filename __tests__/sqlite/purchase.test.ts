@@ -524,11 +524,10 @@ describe("a receipt by hand", () => {
     expect(owed(shop, supplier.id)).toBe(-back.payable);
     const papers = () =>
       shop
-        .call<{ type: string; status: string; receiving: string | null }[]>(
-          "purchase.documents",
-          { supplier: supplier.id }
-        )
-        .map(({ status, type }) => `${type} ${status}`)
+        .call<{
+          rows: { type: string; status: string; receiving: string | null }[];
+        }>("purchase.documents", { supplier: supplier.id })
+        .rows.map(({ status, type }) => `${type} ${status}`)
         .sort();
     expect(papers()).toEqual([
       "purchase_invoice cancelled",

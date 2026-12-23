@@ -15,8 +15,16 @@ import {
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 
-import { moneyOf, quantity, QuantityField } from "../kit";
-import type { Frame, Page } from "../kit";
+import {
+  countText,
+  listFooter,
+  moneyOf,
+  quantity,
+  QuantityField,
+} from "../kit";
+import type { Frame } from "../kit";
+import { usePages } from "../use-rows";
+import { useSettled } from "../use-settled";
 import type { Route } from "../routes";
 
 type Item = {
@@ -211,16 +219,12 @@ type DayEnd = {
 
 /** Gün sonları: the days closed before, each with its report to print again. */
 const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
-  const { call, print } = useEngine();
+  const { print } = useEngine();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
-  const list = useLoad(
-    () => call<Page<DayEnd>>("treasury.day.list", { limit: 200 }),
-    []
-  );
-  const rows = (list.data?.rows ?? []).filter(({ day }) =>
-    formatDate(day).includes(search.trim())
-  );
+  const settled = useSettled(search.trim());
+  const list = usePages<DayEnd>("treasury.day.list", { search: settled });
+  const { rows } = list;
   return (
     <ListPage
       {...frame}
@@ -234,17 +238,21 @@ const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         onChange: setSearch,
         placeholder: "Tarih (21.12.2026)",
       }}
-      isLoading={list.isLoading && list.data === null}
+      isLoading={list.isLoading}
       error={list.error}
       onRetry={list.reload}
       isEmpty={rows.length === 0}
       isFiltered={search !== ""}
       onClearFilter={() => setSearch("")}
       empty={{ title: "Henüz kapanmış gün yok." }}
-      footer={{
-        count: `${String(rows.length)} gün`,
-        hint: "Satıra tıklayınca gün sonu tutanağı açılır",
-      }}
+      {...(list.more === undefined
+        ? {
+            footer: {
+              count: countText(rows.length, list.total),
+              hint: "Satıra tıklayınca gün sonu tutanağı açılır",
+            },
+          }
+        : listFooter(list))}
     >
       <DataTable<DayEnd>
         label="Gün sonları"
