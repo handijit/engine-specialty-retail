@@ -654,7 +654,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
     <>
       <RecordPage
         testId="job"
-        title={job.number}
+        title={`${labelOf(JOB_KINDS, job.kind)} ${job.number}`}
         status={statusOf(JOB_STATUSES, status)}
         meta={`${job.piece} · ${job.contact_name}`}
         back={back}

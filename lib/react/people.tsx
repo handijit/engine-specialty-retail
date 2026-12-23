@@ -102,14 +102,16 @@ const PersonField = ({
         searchPlaceholder="Ad ya da telefon"
         emptyMessage="Bu adla kayıt yok."
       />
-      <WriteButton
-        type="button"
-        size={UISize.SMALL}
-        variant={UIVariant.GHOST}
-        onClick={() => setAdding(true)}
-      >
-        {`Yeni ${name.toLocaleLowerCase("tr")}`}
-      </WriteButton>
+      {value === null ? (
+        <WriteButton
+          type="button"
+          size={UISize.SMALL}
+          variant={UIVariant.GHOST}
+          onClick={() => setAdding(true)}
+        >
+          {`Yeni ${name.toLocaleLowerCase("tr")}`}
+        </WriteButton>
+      ) : null}
       {isAdding && (
         <ProgramRecordDialog
           record="contact"

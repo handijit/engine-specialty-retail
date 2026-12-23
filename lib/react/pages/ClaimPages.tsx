@@ -879,7 +879,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
     <>
       <RecordPage
         testId="claim"
-        title={claim.number}
+        title={`${term("claim")} ${claim.number}`}
         status={statusOf(CLAIM_STAGES, claimStageOf(claim))}
         meta={`${claim.patient_name} · ${claim.institution_name}`}
         back={back}
@@ -977,6 +977,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
                     <ScanBox
                       label="İlacın karekodu"
                       hint="Kutuları tek tek okutun."
+                      placeholder="Karekodu okutun ya da yazıp Enter'a basın"
                       until={closed}
                       onCode={async (text) => {
                         const next = await call<Detail & { line: string }>(

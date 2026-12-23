@@ -301,6 +301,7 @@ const useAsked = <Window,>(): {
 type ScanBoxProps = {
   readonly label: string;
   readonly hint?: string;
+  readonly placeholder?: string;
   /**
    * Takes a read code: what to say when it is taken, a thrown refusal is said as it is. Codes
    * read while one is being taken wait their turn.
@@ -315,6 +316,7 @@ const ScanBox = ({
   hint,
   label,
   onCode,
+  placeholder = "Barkodu okutun ya da yazıp Enter'a basın",
   until,
 }: ScanBoxProps): ReactElement => {
   const { settings } = useScanner();
@@ -356,7 +358,7 @@ const ScanBox = ({
             data-scan-field=""
             data-testid="scan-box"
             value={typed}
-            placeholder="Barkodu okutun ya da yazıp Enter'a basın"
+            placeholder={placeholder}
             onChange={(event) => setTyped(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;

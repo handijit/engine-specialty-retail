@@ -39,11 +39,11 @@ type Register = {
   readonly reload: () => void;
   /**
    * Changes the sale. Changes wait for each other, so each is made on the sale the one before
-   * left; a refusal is thrown.
+   * left; a refusal is thrown. An input of null asks for nothing.
    */
   readonly change: (
     channel: string,
-    input: (cart: RegisterCart) => Readonly<Record<string, unknown>>
+    input: (cart: RegisterCart) => Readonly<Record<string, unknown>> | null
   ) => Promise<RegisterCart | null>;
   /** The same from a button: a refusal is said in a message. */
   readonly act: Register["change"];
@@ -68,10 +68,9 @@ const useRegister = (): Register => {
   );
   const change: Register["change"] = (channel, input) => {
     const asked = queue.current.then(async () => {
-      const answer = await call<RegisterCart | null>(
-        channel,
-        input(current.current as RegisterCart)
-      );
+      const asks = input(current.current as RegisterCart);
+      if (asks === null) return null;
+      const answer = await call<RegisterCart | null>(channel, asks);
       return answer === null ? null : put(answer);
     });
     queue.current = asked.catch(() => undefined);

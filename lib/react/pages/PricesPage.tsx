@@ -248,7 +248,7 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
                   columns={[
                     {
                       key: "label",
-                      label: "Ne",
+                      label: "Altın türü",
                       width: "minmax(180px, 2fr)",
                       isRowHeader: true,
                       render: ({ label }) => label,

@@ -1,6 +1,10 @@
-import { CASH_ACCOUNT } from "@handijitcom/engine-specialty-retail";
+import {
+  CASH_ACCOUNT,
+  paymentType,
+} from "@handijitcom/engine-specialty-retail";
 import type { Kurus, Qty4, Rate6 } from "@handijitcom/decimal";
 import type {
+  Account,
   CashSession,
   CloseSessionInput,
   MovementListRow,
@@ -45,6 +49,14 @@ const kurus = z
 const rate6 = z.number().int().positive("Kuru yazın.").max(1e13);
 const signed = z.number().int().min(-1e13).max(1e13);
 const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
+
+/** What a till's step of the count says is counted. */
+const COUNTED: Readonly<Record<string, string>> = {
+  TRY: "Nakit (TL)",
+  USD: "Nakit (dolar)",
+  EUR: "Nakit (euro)",
+  "HAS-G": "Has altın (gram)",
+};
 
 const Z_LABEL = "Yazarkasa Z raporu";
 
@@ -149,21 +161,52 @@ const treasuryModule = (
       ) as { total: number }
     ).total;
 
+  /**
+   * How the sales the register rang up were paid, by every way there is: together they are what was
+   * sold, also what never reaches a till (an institution's share, a sale on account).
+   */
+  const paidBy = ({
+    id,
+    openedAt,
+  }: CashSession): { label: string; amount: number }[] =>
+    read
+      .all<{ method: string; amount: number }>(
+        `SELECT p.method AS method, SUM(p.direction * p.amount_base) AS amount
+          FROM pos_cart c JOIN pos_payment p ON p.cart_id = c.id
+          WHERE c.deleted_at IS NULL AND c.business_day >= ? AND c.session_ref = ?
+            AND c.status = 'completed' AND c.kind = 'sale'
+          GROUP BY p.method`,
+        openedAt.slice(0, 10),
+        id
+      )
+      .map(({ amount, method }) => ({
+        label: paymentType(method)?.label ?? "Değişim",
+        amount,
+      }));
+
   const blockers = () => registry.dayBlockers.flatMap((source) => source());
 
   /** The day as the count sees it; asking for the tills opens their day. */
   const readDay = () => {
     const today = clock.today();
+    const tills = till.tills();
+    /** What the step counts; two tills of one currency are told apart by their own names. */
+    const labelOf = ({ currency }: Account): string | undefined =>
+      tills.filter((each) => each.currency === currency).length === 1
+        ? COUNTED[currency]
+        : undefined;
     return {
       day: today,
       blockers: blockers(),
       items: goldGoods(),
-      tills: till.tills().map((account) => {
+      tills: tills.map((account) => {
         till.accountOf("cash", account.currency);
         const session = treasury.currentSession(account.id) as CashSession;
+        const label = labelOf(account);
         const isLira = account.currency === "TRY";
         return {
           accountId: account.id,
+          ...(label === undefined ? {} : { label }),
           summary: treasury.sessionSummary(session.id),
           count: account.currency === "HAS-G" ? "total" : "denominations",
           comparisons: isLira
@@ -176,14 +219,7 @@ const treasuryModule = (
                 { label: Z_LABEL, expected: soldIn(session) },
               ].filter(({ expected }) => expected !== 0)
             : [],
-          lines: isLira
-            ? [
-                {
-                  label: "Veresiye bırakılan",
-                  amount: takenBy(session, "account"),
-                },
-              ].filter(({ amount }) => amount !== 0)
-            : [],
+          sales: isLira ? paidBy(session) : [],
         };
       }),
     };

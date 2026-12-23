@@ -22,6 +22,7 @@ import {
 import type { AccountId, ContactId } from "@handijitcom/domain-party";
 import { saleDocument } from "@handijitcom/domain-pos";
 import type { Cart } from "@handijitcom/domain-pos";
+import { unitCodeOf } from "@handijitcom/domain-product";
 import type { RecordService } from "@handijitcom/engine-kit";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
@@ -40,19 +41,6 @@ const ONE = 10_000;
 const GOLD = "HAS-G";
 const SCRAP_GIVEN = "Hurda teslimi";
 const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
-
-/** GİB's code of a unit by its symbol on the card; any other is counted in pieces. */
-const UNIT_CODES: Readonly<Record<string, string>> = {
-  kg: "KGM",
-  g: "GRM",
-  lt: "LTR",
-  m: "MTR",
-  paket: "PA",
-  koli: "CT",
-  kutu: "BX",
-};
-const unitCode = (symbol: string): string =>
-  UNIT_CODES[symbol.toLocaleLowerCase("tr")] ?? "C62";
 
 /** `billing`: the debts collected, and the invoices of the sales and of what came back. */
 const billingModule = (
@@ -191,7 +179,7 @@ const billingModule = (
         // An amount a scale fixed is written as one of itself when no unit price gives it.
         return {
           ...line,
-          unitCode: line.quantity === quantity ? unitCode(unit) : "C62",
+          unitCode: line.quantity === quantity ? unitCodeOf(unit) : "C62",
         };
       }),
     };
@@ -218,7 +206,7 @@ const billingModule = (
               ? {
                   quantity: returnable,
                   unitPrice: line.unitPrice,
-                  unitCode: unitCode(line.unit),
+                  unitCode: unitCodeOf(line.unit),
                   discountAmount: (whole - amount) as Kurus,
                 }
               : {

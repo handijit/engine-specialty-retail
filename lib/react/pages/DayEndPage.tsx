@@ -165,7 +165,7 @@ const DayEndWizard = (): ReactElement => {
             extraSteps: [
               {
                 id: "gold",
-                label: "Altın",
+                label: "Sarrafiye ve hurda",
                 validate: () => {
                   setGoldChecked(true);
                   return items.some(

@@ -147,6 +147,21 @@ describe("a debt collected", () => {
 });
 
 describe("an invoice", () => {
+  it.each(["kutu", "paket", "koli"])(
+    "is issued for goods counted by the %s, which GİB's list has no code for",
+    (unit) => {
+      const shop = openCounter();
+      const ayse = person(shop);
+      const sale = shop.sale(
+        shop.stocked({ name: "Pil", unit }),
+        1,
+        [cash(100)],
+        { customer: ayse.id }
+      );
+      expect(issue(shop, draftOf(shop, sale)).number).toMatch(/^SFT/);
+    }
+  );
+
   it("is the sale's to the kuruş, and posts no second debt", () => {
     const shop = openCounter();
     const tea = shop.stocked({ name: "Çay", sale_price: 333_300 });

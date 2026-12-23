@@ -738,12 +738,16 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                           : quantity(product.order_multiple, unit)
                       }
                     />
+                  </FormGrid>
+                </ContentCard>
+                <ContentCard title="Stok değeri">
+                  <FormGrid>
                     <Fact
                       label="Ortalama maliyet (KDV hariç)"
                       value={price(stock.averageCost)}
                     />
                     <Fact
-                      label="Stok değeri (KDV hariç)"
+                      label="Eldeki stok (KDV hariç)"
                       value={price(
                         Math.round((stock.averageCost * onHand) / ONE)
                       )}

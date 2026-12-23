@@ -1,6 +1,7 @@
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   ContentCard,
+  ListPage,
   SalesRegister,
   useNavigation,
   useReadOnly,
@@ -21,7 +22,7 @@ import { useState } from "react";
 
 import { useDrawer } from "../devices";
 import { ONE, quantity } from "../kit";
-import type { Page } from "../kit";
+import type { Frame, Page } from "../kit";
 import { PayDialog } from "../pay";
 import { PersonField, StaffField, useKinds } from "../people";
 import { useProgram } from "../program-context";
@@ -247,8 +248,10 @@ type DialogId = "discount" | "held" | "usage";
 /** The register itself: scan, change, pay. The sale is kept as it is made, also over a power cut. */
 const OpenRegister = ({
   exchange,
+  frame,
 }: {
   readonly exchange: Exchange | undefined;
+  readonly frame: Frame;
 }): ReactElement => {
   const navigation = useNavigation<Route>();
   const { call, term } = useEngine();
@@ -300,8 +303,18 @@ const OpenRegister = ({
     return true;
   });
   const line = cart?.lines.find(({ id }) => id === lineId);
-  const lineOf = (id: string): RegisterLine =>
-    cart?.lines.find((each) => each.id === id) as RegisterLine;
+  // Quick presses are made on the line the press before left, not on the one still drawn.
+  const changeLine = (
+    channel: string,
+    id: string,
+    values: (line: RegisterLine) => object
+  ): void =>
+    void act(channel, ({ lines }) => {
+      const now = lines.find((each) => each.id === id);
+      return now === undefined
+        ? null
+        : { line: id, version: now.version, ...values(now) };
+    });
   const head = (values: object): void =>
     void act("pos.cart.head", ({ id, version }) => ({
       cart: id,
@@ -327,8 +340,8 @@ const OpenRegister = ({
   const hasNote =
     isNoteAsked ||
     (cart !== null && (notedCart === cart.id || Boolean(cart.note)));
-  return (
-    <>
+  const panel = (
+    <div className="retail-register">
       {done === null ? null : (
         <DoneAlert done={done} onUsage={() => setDialog("usage")} />
       )}
@@ -386,19 +399,14 @@ const OpenRegister = ({
         })}
         totals={cart === null ? [] : totalsOf(cart)}
         onScan={onScan}
-        onQuantityChange={(id, next) =>
-          void act("pos.cart.updateLine", () => ({
-            line: id,
-            version: lineOf(id).version,
-            quantity: next,
-          }))
-        }
-        onRemove={(id) =>
-          void act("pos.cart.cancelLine", () => ({
-            line: id,
-            version: lineOf(id).version,
-          }))
-        }
+        onQuantityChange={(id, next) => {
+          const drawn = cart?.lines.find((each) => each.id === id);
+          const step = next - (drawn as RegisterLine).quantity;
+          changeLine("pos.cart.updateLine", id, ({ quantity: now }) => ({
+            quantity: now + step > 0 ? now + step : now,
+          }));
+        }}
+        onRemove={(id) => changeLine("pos.cart.cancelLine", id, () => ({}))}
         onLineOpen={setLineId}
         onClear={() => {
           const { id, version } = cart as RegisterCart;
@@ -475,16 +483,6 @@ const OpenRegister = ({
               >
                 Not ekle
               </WriteButton>
-            )}
-            {(held.data ?? 0) === 0 ? null : (
-              <Button
-                type="button"
-                size={UISize.SMALL}
-                variant={UIVariant.GHOST}
-                onClick={() => setDialog("held")}
-              >
-                {`Bekleyenler (${String(held.data)})`}
-              </Button>
             )}
           </div>
         }
@@ -577,25 +575,58 @@ const OpenRegister = ({
           }}
         />
       )}
-    </>
+    </div>
+  );
+  return (
+    <ListPage
+      {...frame}
+      actions={
+        <>
+          {(held.data ?? 0) === 0 ? null : (
+            <Button
+              type="button"
+              size={UISize.MEDIUM}
+              variant={UIVariant.SECONDARY}
+              onClick={() => setDialog("held")}
+            >
+              {`Bekleyenler (${String(held.data)})`}
+            </Button>
+          )}
+          <WriteButton
+            type="button"
+            size={UISize.MEDIUM}
+            variant={UIVariant.SECONDARY}
+            onClick={() => navigation.navigate({ view: "day-end" })}
+          >
+            Gün sonu
+          </WriteButton>
+        </>
+      }
+      panel={panel}
+    />
   );
 };
 
 /** Satış. Reading the register opens a sale, so a read-only program shows only why it is shut. */
-const RegisterPanel = ({
+const RegisterPage = ({
   exchange,
+  frame,
 }: {
-  readonly exchange?: Exchange;
+  readonly exchange: Exchange | undefined;
+  readonly frame: Frame;
 }): ReactElement =>
   useReadOnly() === null ? (
-    <div className="retail-register">
-      <OpenRegister exchange={exchange} />
-    </div>
+    <OpenRegister exchange={exchange} frame={frame} />
   ) : (
-    <Alert tone="warning">
-      Program salt okunur; yeni satış yapılamaz. Yapılan satışlar Satışlar
-      sekmesindedir.
-    </Alert>
+    <ListPage
+      {...frame}
+      panel={
+        <Alert tone="warning">
+          Program salt okunur; yeni satış yapılamaz. Yapılan satışlar Satışlar
+          sekmesindedir.
+        </Alert>
+      }
+    />
   );
 
-export { RegisterPanel };
+export { RegisterPage };

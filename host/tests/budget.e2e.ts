@@ -391,7 +391,7 @@ const TASKS: readonly Task[] = [
     run: async ({ page }) => {
       await menu(page, "Kasa");
       await button(page, "Gün sonu").click();
-      await field(page, "200,00 TL adedi").fill("10");
+      await field(page, "200 TL").fill("10");
       await button(page, "İleri").click();
       await field(page, /^(Sayılan|Has)/).fill("35");
       await button(page, "İleri").click();

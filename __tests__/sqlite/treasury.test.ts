@@ -16,7 +16,8 @@ type Day = {
     count: string;
     summary: { session: { id: string }; expected: number };
     comparisons: { label: string; expected: number }[];
-    lines: { label: string; amount: number }[];
+    label?: string;
+    sales: { label: string; amount: number }[];
   }[];
 };
 
@@ -58,7 +59,13 @@ describe("the day's end", () => {
             { label: "Kart", expected: tl(120) },
             { label: "Yazarkasa Z raporu", expected: tl(300) },
           ],
-          lines: [{ label: "Veresiye bırakılan", amount: tl(80) }],
+          label: "Nakit (TL)",
+          // Everything sold is there, by how it was paid.
+          sales: [
+            { label: "Veresiye", amount: tl(80) },
+            { label: "Kart", amount: tl(120) },
+            { label: "Nakit", amount: tl(100) },
+          ],
         },
       ],
     });
@@ -113,6 +120,47 @@ describe("the day's end", () => {
     expect(readDay(shop).tills[0]?.comparisons).toEqual([
       { label: "Kart", expected: tl(300) },
       { label: "Yazarkasa Z raporu", expected: tl(300) },
+    ]);
+  });
+
+  it("counts goods paid with goods brought back as an exchange", () => {
+    const shop = openCounter();
+    const [tea, milk] = [
+      shop.stocked({ name: "Çay" }),
+      shop.stocked({ name: "Süt" }),
+    ];
+    const sale = shop.sale(tea, 1, [cash(100)]);
+    const [line] = shop.call<{ line: { id: string } }[]>("pos.return.lines", {
+      sale: sale.id,
+    });
+    shop.add(milk, 2);
+    shop.complete([cash(100)], {
+      exchange: {
+        sale: sale.id,
+        lines: [{ line: line?.line.id, quantity: ONE }],
+      },
+    });
+    const sales = readDay(shop).tills[0]?.sales ?? [];
+    expect(sales).toHaveLength(2);
+    expect(sales).toEqual(
+      expect.arrayContaining([
+        { label: "Nakit", amount: tl(200) },
+        { label: "Değişim", amount: tl(100) },
+      ])
+    );
+  });
+
+  it("tells two tills of one currency apart by their own names", () => {
+    const shop = openCounter();
+    expect(readDay(shop).tills).toMatchObject([{ label: "Nakit (TL)" }]);
+    shop.save("treasury.account", {
+      name: "İkinci kasa",
+      kind: "cash",
+      currency: "TRY",
+    });
+    expect(readDay(shop).tills.map(({ label }) => label)).toEqual([
+      undefined,
+      undefined,
     ]);
   });
 
