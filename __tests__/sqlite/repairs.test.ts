@@ -210,19 +210,20 @@ describe("a piece left for repair", () => {
     shop.call("repairs.job:save", {
       id: job,
       version,
-      piece: "14 ayar kolye",
+      piece: "Gümüş kolye",
       due_on: null,
       wanted: null,
       condition: null,
       fee: tl(250),
     });
     expect(shop.detail(job).job).toMatchObject({
-      piece: "14 ayar kolye",
+      piece: "Gümüş kolye",
       due_on: null,
       wanted: null,
       fee: tl(250),
     });
-    expect(shop.rows("repairs.job", { search: "kolye" })).toHaveLength(1);
+    for (const search of ["kolye", "gümüş", "GUMUS te0"])
+      expect(shop.rows("repairs.job", { search })).toHaveLength(1);
     expect(
       shop.rows("repairs.job", { filters: { kind: ["safekeeping"] } })
     ).toHaveLength(0);
@@ -264,6 +265,6 @@ describe("a piece left for repair", () => {
     const found = shop.engine.registry.sources.flatMap(({ find }) =>
       find("kolye", 5)
     );
-    expect(found).toMatchObject([{ title: "TE000001 · 14 ayar kolye" }]);
+    expect(found).toMatchObject([{ title: "TE000001 · Gümüş kolye" }]);
   });
 });

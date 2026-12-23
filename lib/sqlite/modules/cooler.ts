@@ -37,7 +37,6 @@ const coolerModule = (world: RetailWorld): OperationTable => {
       value: degrees(row.value_c10 as number),
       note: row.note || null,
     }),
-    search: "lower(t.cooler)",
     name: "t.id",
     sorts: { measured_at: "t.measured_at" },
     filters: {

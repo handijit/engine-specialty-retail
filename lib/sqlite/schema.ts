@@ -405,6 +405,7 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
       fee: optionalScaled("kurus"),
       cart_id: optionalRef("pos_cart"),
     },
+    search: ["piece"],
     unique: [["work_order_id"]],
     index: [["workshop_contact_id"]],
   },
@@ -569,6 +570,7 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
       staff_id: optionalRef("employee_staff"),
       note: text,
     },
+    search: ["cooler"],
     index: [["cooler", "measured_at"]],
   },
 });

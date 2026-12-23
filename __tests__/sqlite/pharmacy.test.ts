@@ -41,6 +41,9 @@ describe("the cooler's log", () => {
     expect(
       shop.rows("cooler.reading", { filters: { out: false } })
     ).toHaveLength(1);
+    expect(shop.rows("cooler.reading", { search: "buzdolabı" })).toHaveLength(
+      2
+    );
     expect(
       shop.refusal("cooler.reading:remove", {
         id: row.id,

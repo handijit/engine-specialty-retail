@@ -162,7 +162,7 @@ const repairsModule = (
         where: allOf([
           LIVE,
           searchClause(
-            "(lower(o.code) || ' ' || c.search || ' ' || lower(j.piece))",
+            "(lower(o.code) || ' ' || c.search || ' ' || j.search)",
             search
           ),
           inClause("o.status", filters.status),
