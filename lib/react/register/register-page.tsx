@@ -22,12 +22,13 @@ import { useState } from "react";
 
 import { useDrawer } from "../devices";
 import { ONE, quantity } from "../kit";
-import type { Frame, Page } from "../kit";
+import type { Frame } from "../kit";
 import { PayDialog } from "../pay";
 import { PersonField, StaffField, useKinds } from "../people";
 import { useProgram } from "../program-context";
 import type { Exchange, Route } from "../routes";
 import { useRegisterScan } from "../scan";
+import { everyRow } from "../use-rows";
 import { useRegister } from "./cart";
 import { useCustomerScreen } from "./customer-screen";
 import { FoundDialog, offered } from "./found-dialog";
@@ -146,10 +147,10 @@ const QuickKeys = ({
   const { call } = useEngine();
   const [page, setPage] = useState<number | null>(null);
   const load = useLoad(
-    () => call<Page<QuickKey>>("catalog.quick-key:list", { limit: 200 }),
+    () => everyRow<QuickKey>(call, "catalog.quick-key", {}),
     []
   );
-  const keys = load.data?.rows ?? [];
+  const keys = load.data ?? [];
   const pages = [...new Set(keys.map((key) => key.page))];
   const current = page ?? pages[0];
   if (keys.length === 0) return null;

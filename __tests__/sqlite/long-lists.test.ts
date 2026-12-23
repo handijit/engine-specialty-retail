@@ -133,6 +133,59 @@ describe("a list longer than one page", () => {
       shop.call<Listed>("promotions.campaign:list", { limit: 1 }).total
     ).toBe(601);
   });
+
+  it("gives a small list page by page, and finds a row past the first page", () => {
+    const shop = openShop();
+    const group = shop.group("Gıda");
+    const { id: product } = shop.product({ name: "Çay" });
+    const rule = shop.save("pricing.rule", {
+      code: "R",
+      name: "Kural",
+      scopes: [{ type: "group", record: group }],
+    });
+    const key = shop.save("catalog.quick-key", {
+      page: 1,
+      position: 1,
+      product,
+      label: "Çay",
+    });
+    copies(shop, "product_group", group, 230, { name: "'Grup ' || n.n" });
+    copies(shop, "retail_price_rule", rule.id, 230, {
+      code: "'R' || n.n",
+      code_key: "'r' || n.n",
+      name: "'Kural ' || n.n",
+      search: "'kural ' || n.n",
+    });
+    copies(shop, "retail_quick_key", key.id, 230, {
+      page: "2 + n.n / 64",
+      position: "1 + n.n % 64",
+      label: "'Çay ' || n.n",
+    });
+    for (const [channel, search] of [
+      ["catalog.group", "Grup 229"],
+      ["pricing.rule", "Kural 229"],
+      ["catalog.quick-key", "çay"],
+    ] as const) {
+      const list = (input: object) =>
+        shop.call<Listed & { nextCursor?: string | null }>(`${channel}:list`, {
+          limit: 200,
+          ...input,
+        });
+      const first = list({});
+      const rest = list(
+        first.nextCursor === undefined
+          ? { offset: 200 }
+          : { cursor: first.nextCursor }
+      );
+      const ids = [...first.rows, ...rest.rows].map(({ id }) => id);
+      expect(first.total).toBeGreaterThan(230);
+      expect([channel, new Set(ids).size]).toEqual([channel, first.total]);
+      expect([channel, list({ search }).total]).toEqual([
+        channel,
+        channel === "catalog.quick-key" ? 231 : 1,
+      ]);
+    }
+  });
 });
 
 describe("what is added up", () => {
