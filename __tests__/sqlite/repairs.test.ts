@@ -93,6 +93,7 @@ describe("a piece left for repair", () => {
         record: job,
       }).html;
     expect(slip()).toContain("KABUL FİŞİ");
+    expect(slip()).toContain("Mali değeri yoktur, bilgi amaçlıdır.");
     shop.step("advance", job, { to: "workshop" });
     // 12,40 g in, 12,10 g back: 0,30 g is over the scale's 0,20 g.
     expect(

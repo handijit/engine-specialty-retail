@@ -130,12 +130,12 @@ describe("a medicine kept for a patient", () => {
         quantity: ONE,
       });
     const slip = (record: string) => ({ output: "deposit-slip", record });
-    expect(
-      shop.call<{ html: string }>(
-        "outputs.render",
-        slip(debt("held_for_customer").id)
-      ).html
-    ).toContain("EMANET İLAÇ FİŞİ");
+    const { html } = shop.call<{ html: string }>(
+      "outputs.render",
+      slip(debt("held_for_customer").id)
+    );
+    expect(html).toContain("EMANET İLAÇ FİŞİ");
+    expect(html).toContain("Mali değeri yoktur, bilgi amaçlıdır.");
     expect(
       shop.refused("outputs.render", slip(debt("short_given").id)).code
     ).toBe("WRONG_STATUS");

@@ -14,7 +14,11 @@ type Day = {
   tills: {
     accountId: string;
     count: string;
-    summary: { session: { id: string }; expected: number };
+    summary: {
+      session: { id: string };
+      account: { name: string };
+      expected: number;
+    };
     comparisons: { label: string; expected: number }[];
     label?: string;
     sales: { label: string; amount: number }[];
@@ -88,11 +92,26 @@ describe("the day's end", () => {
       "Yazarkasa Z toplamı",
       "Para üstü yanlış verildi",
       "Satış",
+      "Eksik 10,00 TL",
     ])
       expect(html).toContain(text);
+    // Money is never negative on the day end's paper, nor in its report.
+    expect(html).not.toMatch(/[-−]\s?\d+,\d\d/);
+    expect(
+      shop.call<{ rows: { values: object }[] }>("dashboard.report.page", {
+        id: "treasury.day-ends",
+        request: { filters: {}, limit: 10, grouping: null },
+      }).rows
+    ).toMatchObject([{ values: { short: tl(10), over: null } }]);
     expect(shop.call("treasury.day.list", {})).toMatchObject({
       total: 1,
-      rows: [{ day: "2026-12-22", zTotal: tl(300), difference: tl(-10) }],
+      rows: [
+        {
+          day: "2026-12-22",
+          zTotal: tl(300),
+          differences: [{ currency: "TRY", amount: tl(-10) }],
+        },
+      ],
     });
     // The next sale opens a day of its own; the finished sale of the closed one is given back.
     const row = shop
@@ -244,6 +263,61 @@ describe("the day's end", () => {
     expect(html).toContain("Dolar kasası");
     expect(html).toContain("Sarrafiye ve hurda sayımı");
     expect(html).toContain("Eritmede eksildi");
+  });
+
+  it("names the till that was short in its own unit when the lira was right", () => {
+    const shop = openJeweller();
+    for (const [name, currency] of [
+      ["Has kasası", "HAS-G"],
+      ["Dolar kasası", "USD"],
+      ["Dolar kasası 2", "USD"],
+    ])
+      shop.save("treasury.account", { name, kind: "cash", currency });
+    const close = (off: Readonly<Record<string, number>>) => {
+      const { id } = shop.call<{ id: string }>("treasury.session.close", {
+        counts: readDay(shop).tills.map(({ summary }) => ({
+          sessionId: summary.session.id,
+          counted: summary.expected + (off[summary.account.name] ?? 0),
+          comparisons: [],
+          note: "Sayımda çıktı",
+        })),
+        items: readDay(shop).items.map(({ expected, product }) => ({
+          product,
+          counted: expected,
+        })),
+      });
+      const [last] = shop.call<{ rows: { differences: object[] }[] }>(
+        "treasury.day.list",
+        {}
+      ).rows;
+      const { html } = shop.call<{ html: string }>("outputs.render", {
+        output: "cash-close",
+        record: id,
+      });
+      return { html, differences: last?.differences };
+    };
+    // The money put in is over by the count; the next counts start from it.
+    expect(
+      close({ "Has kasası": 10_000, "Dolar kasası": 5_000 })
+    ).toMatchObject({
+      differences: [
+        { currency: "HAS-G", amount: 10_000 },
+        { currency: "USD", amount: 5_000 },
+      ],
+    });
+    const short = close({ "Has kasası": -2_500 });
+    expect(short.differences).toEqual([{ currency: "HAS-G", amount: -2_500 }]);
+    expect(short.html).toContain("Eksik 2,500 g has");
+    // Lira first; a dollar till's lack is not made good by the other's surplus.
+    expect(
+      close({ Kasa: 100, "Dolar kasası": -500, "Dolar kasası 2": 500 })
+        .differences
+    ).toEqual([
+      { currency: "TRY", amount: 100 },
+      { currency: "USD", amount: -500 },
+      { currency: "USD", amount: 500 },
+    ]);
+    expect(close({}).differences).toEqual([]);
   });
 
   it("asks for the day's rate before a foreign till is closed", () => {

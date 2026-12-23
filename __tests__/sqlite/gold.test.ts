@@ -233,6 +233,9 @@ describe("gold as money", () => {
     expect(shop.held("Kasa")).toBe(tl(60_000 - 54_044));
     expect(slipOf(shop, "buyback-slip", bought)).toContain("Satan: Ali Er");
     expect(slipOf(shop, "buyback-slip", bought)).toContain(
+      "Mali değeri yoktur, bilgi amaçlıdır."
+    );
+    expect(slipOf(shop, "buyback-slip", bought)).toContain(
       "gider pusulası yerine geçmez"
     );
 

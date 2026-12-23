@@ -7,6 +7,7 @@ import {
 import type { TemplateDefinition } from "@handijitcom/doc-template";
 import { ACCOUNT_LINE_PARTIAL } from "@handijitcom/domain-party";
 import type { AccountLine } from "@handijitcom/domain-party";
+import { POS_TEXTS } from "@handijitcom/domain-pos";
 
 import { serialsOf } from "./claims";
 import type { Claims } from "./claims";
@@ -27,6 +28,9 @@ const signs = (...titles: readonly string[]): string =>
     .map((title) => `<div><span class="hd-sign__title">${title}</span></div>`)
     .join("")}</div>`;
 
+/** A slip in the customer's hand is no fiscal document: it says so in the sale slip's own words. */
+const NOT_FISCAL = `<p class="hd-note">${POS_TEXTS.print.notice}</p>`;
+
 /** Tamir ve emanet fişi: what was left and at what weight; at the end, what was taken back. */
 const JOB_SOURCE = `{{> letterhead}}
 {{#if stamp}}<p class="hd-note"><strong>{{stamp}}</strong></p>{{/if}}
@@ -46,6 +50,7 @@ ${facts(
 ${signs("Teslim alan (ad, imza)")}
 ${ACCOUNT_LINE_PARTIAL}{{/if}}{{#if waiting}}<p>Ürün, yazılı gram, taş ve durumla {{kind}} için teslim alınmıştır.{{#if fee}} Tahmini bedel {{fee | money}}; aşılacaksa önce size sorulur.{{/if}}{{#if dueOn}} Teslim günü {{dueOn | day}}.{{/if}} Ürünü alırken bu fişi getiriniz; fişi kaybederseniz kimliğinizle başvurunuz.</p>
 ${signs("Teslim eden", "Teslim alan")}{{/if}}
+${NOT_FISCAL}
 {{> footer}}`;
 
 /** Reçete arkası satış dökümü. */
@@ -106,6 +111,7 @@ ${facts(
 )}
 <p>Yukarıdaki ilaç {{quantity}} eksik verilmiştir; geldiğinde bu fişle teslim edilir. Teslim edilemezse ödenen bedel iade edilir.</p>
 ${signs("Teslim eden", "Teslim alan")}
+${NOT_FISCAL}
 {{> footer}}`;
 
 /** Aydınlatma metni (6698 md. 10): the rights are the law's, the rest is the shop's own work. */

@@ -17,6 +17,7 @@ import {
   PRODUCT_JOIN,
   PRODUCT_SQL,
   quantity,
+  shortOver,
   TRY,
 } from "./report-parts";
 
@@ -210,7 +211,7 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     description: "Kapanan kasaların beklenen ve sayılan parası, farkıyla.",
     keywords: "kasa farkı sayım kapanış",
     source: `SELECT s.id AS id, s.closing_date AS day, a.name AS account, a.currency AS currency,
-        s.expected AS expected, s.counted AS counted, s.difference AS difference, COALESCE(s.note, '') AS note
+        s.expected AS expected, s.counted AS counted, ${shortOver("s.difference")}, COALESCE(s.note, '') AS note
       FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id WHERE s.status = 'closed'`,
     rowKey: "id",
     columns: [
@@ -222,9 +223,8 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
       reportColumn.money("counted", "Sayılan", {
         currency: { field: "currency" },
       }),
-      reportColumn.money("difference", "Fark", {
-        currency: { field: "currency" },
-      }),
+      reportColumn.money("short", "Eksik", { currency: { field: "currency" } }),
+      reportColumn.money("over", "Fazla", { currency: { field: "currency" } }),
       reportColumn.text("note", "Not", { width: 28 }),
     ],
     filters: [reportFilter.period("day", { default: "month" })],

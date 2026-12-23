@@ -27,6 +27,12 @@ All notable changes to this package are documented here. The format follows
 - Help topics and guided tours of the shared tasks; a sample shop with a till's history.
 - A bulk price change is written a slice at a time: it shows how far it is, leaves the other screens
   free, is finished after the program was cut off and is taken back the same way.
+- The day end's paper says a difference in words ("Eksik 5,00 TL") and its reports have what is missing and
+  what is over in a column each: no till shows negative money.
+- The past day ends name what every till lacked or had over, each in its own unit; a second till of one
+  currency is counted at the day's end too.
+- The repair and the held medicine slips say that they are no fiscal document, as the sale, return and scrap
+  slips do.
 - Merging two cards says what goes over (sales, account movements, papers, the balance) and that it cannot
   be taken back.
 - Every backup carries the attachments of the records; closing the program takes one.

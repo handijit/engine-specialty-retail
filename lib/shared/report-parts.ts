@@ -54,6 +54,10 @@ const BY_GROUP = {
   columns: ["group_name"],
 } as const;
 
+/** A count's difference as two columns, what is missing and what is over: neither is negative. */
+const shortOver = (difference: string): string =>
+  `NULLIF(MAX(-(${difference}), 0), 0) AS short, NULLIF(MAX(${difference}, 0), 0) AS over`;
+
 export {
   BY_GROUP,
   GROUP_COLUMN,
@@ -66,4 +70,5 @@ export {
   STANDING_SQL,
   TRY,
   worth,
+  shortOver,
 };

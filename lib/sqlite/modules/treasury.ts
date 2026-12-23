@@ -1,5 +1,6 @@
 import {
   CASH_ACCOUNT,
+  CURRENCIES,
   paymentType,
 } from "@handijitcom/engine-specialty-retail";
 import type { Kurus, Qty4, Rate6 } from "@handijitcom/decimal";
@@ -59,6 +60,26 @@ const COUNTED: Readonly<Record<string, string>> = {
 };
 
 const Z_LABEL = "Yazarkasa Z raporu";
+
+type Difference = { readonly currency: string; readonly amount: number };
+
+/**
+ * What the tills of a day lacked or had over, a currency at a time and lira first: units are never
+ * added up. Two tills of one currency that even out are both named, for neither was right.
+ */
+const differencesOf = (tills: readonly Difference[]): readonly Difference[] => {
+  // One the engine does not know comes first, never left out.
+  const place = (currency: string): number =>
+    (CURRENCIES as readonly string[]).indexOf(currency);
+  const currencies = [...new Set(tills.map(({ currency }) => currency))].sort(
+    (a, b) => place(a) - place(b)
+  );
+  return currencies.flatMap((currency) => {
+    const own = tills.filter((till) => till.currency === currency);
+    const amount = own.reduce((sum, till) => sum + till.amount, 0);
+    return amount === 0 ? own : [{ currency, amount }];
+  });
+};
 
 /** The name of every kind of movement: the package's own, and what a sale does to a till. */
 const KIND_LABELS: Readonly<Record<string, string>> = {
@@ -200,8 +221,10 @@ const treasuryModule = (
       blockers: blockers(),
       items: goldGoods(),
       tills: tills.map((account) => {
-        till.accountOf("cash", account.currency);
-        const session = treasury.currentSession(account.id) as CashSession;
+        // Each till's own day, a second one of a currency too: it opens at what it holds.
+        const session =
+          treasury.currentSession(account.id) ??
+          treasury.openSession({ accountId: account.id, date: today });
         const label = labelOf(account);
         const isLira = account.currency === "TRY";
         return {
@@ -371,17 +394,23 @@ const treasuryModule = (
         }),
         run: ({ limit, offset }) => ({
           total: dayEnds.count({}),
-          rows: read.all(
-            `SELECT e.id, e.day, e.z_total AS zTotal, e.closed_at AS closedAt,
+          rows: read
+            .all<{ id: string; tills: string }>(
+              `SELECT e.id, e.day, e.z_total AS zTotal, e.closed_at AS closedAt,
                 (SELECT SUM(s.counted) FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id
                   WHERE a.currency = 'TRY' AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS counted,
-                (SELECT SUM(s.difference) FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id
-                  WHERE a.currency = 'TRY' AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS difference
+                (SELECT json_group_array(json_object('currency', a.currency, 'amount', s.difference))
+                  FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id
+                  WHERE s.difference <> 0 AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS tills
               FROM retail_day_end e WHERE e.deleted_at IS NULL
               ORDER BY e.closed_at DESC, e.id LIMIT ? OFFSET ?`,
-            limit,
-            offset
-          ),
+              limit,
+              offset
+            )
+            .map(({ tills, ...row }) => ({
+              ...row,
+              differences: differencesOf(JSON.parse(tills) as Difference[]),
+            })),
         }),
       }),
       "treasury.movements": operation({

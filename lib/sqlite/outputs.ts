@@ -78,13 +78,13 @@ ${field("Kapanış", "closedAt | datetime")}
 <tr><td>Açılış</td><td>{{till.openingCount | money:till.currency}}</td></tr>
 <tr><td>Beklenen</td><td>{{till.expected | money:till.currency}}</td></tr>
 <tr><td>Sayılan</td><td>{{till.counted | money:till.currency}}</td></tr>
-<tr><td>Fark</td><td>{{till.difference | money:till.currency}}</td></tr>
+<tr><td>Fark</td><td>{{till.differenceText}}</td></tr>
 </table>
 {{#if till.comparisons}}
 <table class="hd-table">
 <thead><tr><th>Karşılaştırma</th><th class="num">Beklenen</th><th class="num">Bildirilen</th><th class="num">Fark</th></tr></thead>
 <tbody>
-{{#each till.comparisons as row}}<tr><td>{{row.label}}</td><td class="num">{{row.expected | amount}}</td><td class="num">{{row.reported | amount}}</td><td class="num">{{row.difference | amount}}</td></tr>{{/each}}
+{{#each till.comparisons as row}}<tr><td>{{row.label}}</td><td class="num">{{row.expected | amount}}</td><td class="num">{{row.reported | amount}}</td><td class="num">{{row.differenceText}}</td></tr>{{/each}}
 </tbody>
 </table>
 {{/if}}
@@ -309,7 +309,10 @@ const registerOutputs = (
             note,
             expected: said(expected, unit),
             counted: said(counted, unit),
-            difference: said(counted - expected, unit),
+            difference:
+              counted === expected
+                ? "–"
+                : `${counted < expected ? "Eksik" : "Fazla"} ${said(Math.abs(counted - expected), unit)}`,
           })
         ),
       };

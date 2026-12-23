@@ -15,7 +15,7 @@ import {
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 
-import { quantity, QuantityField } from "../kit";
+import { moneyOf, quantity, QuantityField } from "../kit";
 import type { Frame, Page } from "../kit";
 import type { Route } from "../routes";
 
@@ -202,7 +202,11 @@ type DayEnd = {
   readonly day: string;
   readonly zTotal: number | null;
   readonly counted: number;
-  readonly difference: number;
+  /** What each currency's tills lacked or had over; empty when every till was right. */
+  readonly differences: readonly {
+    readonly currency: string;
+    readonly amount: number;
+  }[];
 };
 
 /** Gün sonları: the days closed before, each with its report to print again. */
@@ -274,12 +278,15 @@ const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
             label: "Fark",
             isMoney: true,
             isAlwaysVisible: true,
-            render: ({ difference }) =>
-              difference === 0
-                ? "Denk"
-                : difference > 0
-                  ? `Fazla ${formatMoney(difference)}`
-                  : `Eksik ${formatMoney(-difference)}`,
+            render: ({ differences }) =>
+              differences.length === 0
+                ? "Fark yok"
+                : differences
+                    .map(
+                      ({ amount, currency }) =>
+                        `${amount > 0 ? "Fazla" : "Eksik"} ${moneyOf(Math.abs(amount), currency)}`
+                    )
+                    .join(", "),
           },
         ]}
       />

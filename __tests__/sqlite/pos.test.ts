@@ -133,6 +133,12 @@ describe("a sale", () => {
     const back = shop.giveBack(sale, [2]);
     expect(shop.debt(ayse)).toBe(0);
     expect(
+      shop.call<{ html: string }>("outputs.render", {
+        output: "sale-slip",
+        record: back.id,
+      }).html
+    ).toContain("Mali değeri yoktur, bilgi amaçlıdır.");
+    expect(
       shop.call<Detail>("pos.sale.detail", { sale: back.id })
     ).toMatchObject({
       returnOf: { number: sale.number },

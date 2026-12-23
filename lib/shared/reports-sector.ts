@@ -13,6 +13,7 @@ import {
   phoneSql,
   PRODUCT_SQL,
   PRODUCT_JOIN,
+  shortOver,
   TRY,
 } from "./report-parts";
 import { CLAIM_KINDS, NOTICE_KINDS } from "./records/claims";
@@ -340,20 +341,21 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
     source: `SELECT d.id || '|' || json_extract(i.value, '$.product') AS id, d.day AS day,
         json_extract(i.value, '$.name') AS name, json_extract(i.value, '$.unit') AS unit,
         json_extract(i.value, '$.expected') AS expected, json_extract(i.value, '$.counted') AS counted,
-        json_extract(i.value, '$.counted') - json_extract(i.value, '$.expected') AS difference,
+        ${shortOver("json_extract(i.value, '$.counted') - json_extract(i.value, '$.expected')")},
         json_extract(i.value, '$.note') AS note
       FROM retail_day_end d, json_each(d.item_counts_json) i WHERE d.status = 'closed' AND d.deleted_at IS NULL`,
     rowKey: "id",
     columns: [
       reportColumn.day("day", "Gün"),
       reportColumn.text("name", "Ürün", { width: 28 }),
-      ...(["expected", "counted", "difference"] as const).map(
+      ...(["expected", "counted", "short", "over"] as const).map(
         (key): ReportColumn => ({
           key,
           label: {
             expected: "Beklenen",
             counted: "Sayılan",
-            difference: "Fark",
+            short: "Eksik",
+            over: "Fazla",
           }[key],
           kind: "quantity",
           unit: { field: "unit" },
