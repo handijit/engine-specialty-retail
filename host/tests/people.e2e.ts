@@ -22,6 +22,8 @@ test("a person written twice becomes one", async () => {
   await said(page, "Aynı kişi olabilecek kayıtlar");
   // The one found is taken with a press; nothing is typed.
   await button(dialog(page), /Bunu kullan|Kullan|Seç/).click();
+  // What goes over is said before it is asked: a merge cannot be taken back.
+  await said(page, /0 satış, 0 hesap hareketi ve 0 belge.*geri alınamaz/);
   await button(dialog(page), "Birleştir").click();
   await said(page, "İki kayıt birleştirildi.");
   await menu(page, "Kişiler");

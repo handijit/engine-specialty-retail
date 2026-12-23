@@ -1,11 +1,11 @@
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { DuplicateNotice, useNavigation } from "@handijitcom/app-kit/react";
-import { FormGridItem, formatPhone, toast } from "@handijitcom/ui";
+import { Alert, FormGridItem, formatPhone, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { ActionDialog } from "./action-dialog";
-import { RecordPicker } from "./kit";
+import { moneyOf, RecordPicker } from "./kit";
 import { personPage, useKinds } from "./people";
 import type { Route } from "./routes";
 
@@ -16,6 +16,35 @@ type Card = {
   readonly kind: string;
   readonly phone: string | null;
   readonly tax_number: string | null;
+};
+
+/** What the card that closes hands over (`party.duplicates.weigh`). */
+type Weight = {
+  readonly id: string;
+  readonly name: string;
+  readonly sales: number;
+  readonly movements: number;
+  readonly papers: number;
+  readonly balances: readonly {
+    readonly currency: string;
+    readonly balance: number;
+  }[];
+};
+
+/** "Ayşe Kara kapanır; 3 satış, 5 hesap hareketi ve 2 belge bu kayda geçer. Bakiyesi: …" */
+const handedOver = ({
+  balances,
+  movements,
+  name,
+  papers,
+  sales,
+}: Weight): string => {
+  const owed = balances.map(({ balance, currency }) =>
+    balance > 0
+      ? `${moneyOf(balance, currency)} borçlu`
+      : `${moneyOf(-balance, currency)} alacaklı`
+  );
+  return `${name} kapanır; ${String(sales)} satış, ${String(movements)} hesap hareketi ve ${String(papers)} belge bu kayda geçer. Bakiyesi: ${owed.length === 0 ? "yok" : owed.join(", ")}.`;
 };
 
 /** Birleştir: the same person written twice becomes one, their accounts and papers together. */
@@ -42,6 +71,15 @@ const MergeDialog = ({
       }),
     [person.id]
   );
+  const weight = useLoad(
+    async () =>
+      other === null
+        ? null
+        : call<Weight>("party.duplicates.weigh", { contact: other }),
+    [other]
+  );
+  // The figures of the card chosen before are not this one's.
+  const weighed = weight.data?.id === other ? weight.data : null;
   return (
     <ActionDialog
       testId="merge-dialog"
@@ -99,6 +137,12 @@ const MergeDialog = ({
               searchPlaceholder="Ad ya da telefon"
               emptyMessage="Bu adla kayıt yok."
             />
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <Alert tone="warning">
+              {weighed === null ? "" : `${handedOver(weighed)} `}
+              Bu işlem geri alınamaz.
+            </Alert>
           </FormGridItem>
         </>
       )}

@@ -27,6 +27,8 @@ All notable changes to this package are documented here. The format follows
 - Help topics and guided tours of the shared tasks; a sample shop with a till's history.
 - A bulk price change is written a slice at a time: it shows how far it is, leaves the other screens
   free, is finished after the program was cut off and is taken back the same way.
+- Merging two cards says what goes over (sales, account movements, papers, the balance) and that it cannot
+  be taken back.
 - Every backup carries the attachments of the records; closing the program takes one.
 - The day's reminders are written when the program opens and with the sample; Bugün lists them after.
 - Every field a record keeps is asked by a window: the e-Fatura mark, the district, the note and the

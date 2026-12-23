@@ -258,6 +258,28 @@ const partyModule = (
               return row === null ? [] : [{ ...row, reasons }];
             }),
       }),
+      /** What a card would hand over if it were merged into another: it cannot be taken back. */
+      "party.duplicates.weigh": operation({
+        input: z.object({ contact: IN.id }),
+        run: ({ contact }) => ({
+          id: contact,
+          name: need(contact)["name"],
+          ...(read.one<{ sales: number; movements: number; papers: number }>(
+            `SELECT
+               (SELECT COUNT(*) FROM pos_cart
+                 WHERE customer_id = ?1 AND status IN ('completed', 'voided')) AS sales,
+               (SELECT COUNT(*) FROM party_movement m JOIN party_account a ON a.id = m.account_id
+                 WHERE a.contact_id = ?1 AND m.reversal_of IS NULL AND m.reversed_by IS NULL) AS movements,
+               (SELECT COUNT(*) FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
+                 WHERE a.contact_id = ?1 AND d.deleted_at IS NULL) AS papers`,
+            contact
+          ) as { sales: number; movements: number; papers: number }),
+          balances: heldBy(contact).flatMap(({ currency: code, id }) => {
+            const { balance } = accounts.state(id);
+            return balance === 0 ? [] : [{ currency: code, balance }];
+          }),
+        }),
+      }),
       "party.duplicates.merge": operation({
         input: z.object({ keep: IN.id, merge: IN.id, version: IN.version }),
         write: true,

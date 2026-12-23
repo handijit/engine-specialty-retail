@@ -109,6 +109,7 @@ const RETAIL_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "party.movement.post": "write",
     "party.movement.reverse": "write",
     "party.duplicates.find": "read",
+    "party.duplicates.weigh": "read",
     "party.duplicates.merge": "write",
     "party.sales": "read",
     "treasury.session.read": "write",

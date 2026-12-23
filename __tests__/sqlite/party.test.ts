@@ -207,7 +207,20 @@ describe("a person's account", () => {
     expect(
       shop.refused("party.duplicates.merge", { ...merge, merge: ayse.id }).code
     ).toBe("INVALID");
+    // The window says what goes over before it is asked: a merge cannot be taken back.
+    const weigh = (contact: string) =>
+      shop.call("party.duplicates.weigh", { contact });
+    expect(weigh(twin.id)).toEqual({
+      id: twin.id,
+      name: "Ayşe Karaa",
+      sales: 1,
+      movements: 1,
+      papers: 0,
+      balances: [{ currency: "TRY", balance: tl(100) }],
+    });
+    expect(weigh(ayse.id)).toMatchObject({ movements: 0, balances: [] });
     shop.call("party.duplicates.merge", merge);
+    expect(weigh(ayse.id)).toMatchObject({ sales: 1, movements: 1 });
     expect(shop.debt(ayse)).toBe(tl(100));
     expect(shop.call("party.sales", { contact: ayse.id })).toHaveLength(1);
   });
