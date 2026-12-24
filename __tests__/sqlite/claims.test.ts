@@ -414,7 +414,8 @@ describe("an institution's month", () => {
     const shop = openMonth();
     shop.given("B1", { examFee: 0, group: "A" });
     shop.given("B2", { group: "A", seqNo: 4 });
-    const cream = shop.stocked({ name: "Şurup", medicine: true });
+    // Sold at no VAT: the institution's invoice needs its reason, and nobody is asked for one.
+    const cream = shop.stocked({ name: "Şurup", medicine: true, vat_rate: 0 });
     const bare = shop.claim();
     shop.call("claims.claim.addLine", { claim: bare.id, product: cream.id });
     shop.call(

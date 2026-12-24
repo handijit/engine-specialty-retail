@@ -36,7 +36,7 @@ import { said } from "../goods";
 import { IN, page, refuse } from "../kit";
 import type { Labels } from "../labels";
 import { netCost } from "../prices";
-import { cardCost, purchaseVat, withVat } from "../purchase";
+import { cardCost, NO_VAT_REASON, purchaseVat, withVat } from "../purchase";
 import { DOCUMENT_SOURCE } from "../sources";
 import type { AskedLine, Purchases } from "../purchase";
 import type { Scan } from "../scan";
@@ -1042,7 +1042,8 @@ const purchaseModule = (
                             : {
                                 vatRate: vatRate as never,
                                 specialVatBase: null,
-                                exemptionCode: vatRate === 0 ? "351" : null,
+                                exemptionCode:
+                                  vatRate === 0 ? NO_VAT_REASON : null,
                               }),
                         },
                       ]

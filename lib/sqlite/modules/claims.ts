@@ -28,6 +28,7 @@ import type { ClaimRow, Claims, PeriodRow } from "../claims";
 import { IN, refuse } from "../kit";
 import { boxesOf } from "../notices";
 import type { NoticeRow } from "../notices";
+import { NO_VAT_REASON } from "../purchase";
 import { movementDocuments, PERIOD_SOURCE } from "../sources";
 import { RETAIL_TABLE } from "../schema";
 import type { Till } from "../till";
@@ -702,6 +703,7 @@ const claimsModule = (
                   unitCode: "C62",
                   unitPrice: (amount * 100) as Price4,
                   vatRate: rate as Pct2,
+                  exemptionCode: rate === 0 ? NO_VAT_REASON : null,
                 })
               ),
             });

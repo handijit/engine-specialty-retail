@@ -31,6 +31,7 @@ import { z } from "zod";
 import type { Gold } from "../gold";
 import type { GoodsMoves } from "../goods";
 import { IN, refuse } from "../kit";
+import { NO_VAT_REASON } from "../purchase";
 import type { Sales } from "../sales";
 import { SALE_SOURCE, SCRAP_SOURCE } from "../sources";
 import type { Till } from "../till";
@@ -165,7 +166,11 @@ const billingModule = (
       origin: { type: SALE_SOURCE, id: cart.id },
       pricesIncludeVat: true,
       ...terms,
-      lines,
+      lines: lines.map((line) =>
+        line.vatRate === 0 && (line.exemptionCode ?? null) === null
+          ? { ...line, exemptionCode: NO_VAT_REASON }
+          : line
+      ),
     });
     return { id, version };
   };

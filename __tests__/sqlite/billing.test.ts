@@ -208,6 +208,23 @@ describe("an invoice", () => {
     }
   );
 
+  it("says KDV %0 and no more for goods sold at no VAT", () => {
+    const shop = openCounter();
+    const sale = shop.sale(
+      shop.stocked({ name: "Kitap", vat_rate: 0 }),
+      1,
+      [cash(100)],
+      { customer: person(shop).id }
+    );
+    const { id } = issue(shop, draftOf(shop, sale));
+    const { html } = shop.call<{ html: string }>("outputs.render", {
+      output: "invoice",
+      record: id,
+    });
+    expect(html).toContain("KDV %0");
+    expect(html).not.toMatch(/351|istisna/u);
+  });
+
   it("is the sale's to the kuruş, and posts no second debt", () => {
     const shop = openCounter();
     const tea = shop.stocked({ name: "Çay", sale_price: 333_300 });

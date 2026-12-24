@@ -14,7 +14,7 @@ import type { RetailWorld, StoredRow, VariantHead } from "./world";
 
 const ONE = 10_000;
 const VARIANT = "product.variant";
-/** A line without VAT needs its reason; the supplier's own invoice does not say it apart. */
+/** A line without VAT needs its reason, and no screen asks for one: GİB's "İstisna Olmayan Diğer". */
 const NO_VAT_REASON = "351";
 
 /** The number series the engine numbers its own purchase documents from. */
@@ -228,4 +228,4 @@ const createPurchases = (
 };
 
 export type { AskedLine, LineOrigin, Purchases, ReturnLine };
-export { cardCost, createPurchases, purchaseVat, withVat };
+export { cardCost, createPurchases, NO_VAT_REASON, purchaseVat, withVat };
