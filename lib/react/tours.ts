@@ -64,6 +64,8 @@ const generalTour = ({ menu, term }: Program): Tour => ({
         target: tourTargets.menu(title),
         title,
         content: STOPS[item],
+        // Beside the menu, not over it.
+        placement: "right" as const,
         route: MENU[item].route,
       };
     }),
@@ -73,6 +75,7 @@ const generalTour = ({ menu, term }: Program): Tour => ({
       title: "Ayarlar",
       content:
         "Firma bilgileriniz, yazıcı ve öteki cihazlar, dosyadan aktarma, yedekleme ve lisans buradadır.",
+      placement: "right",
       route: SETTINGS_ITEM.route,
     },
     {
@@ -81,6 +84,7 @@ const generalTour = ({ menu, term }: Program): Tour => ({
       title: "Yardım",
       content:
         "Takıldığınızda buraya ya da F1'e basın. Açık sayfanın konusu önce gelir; bu turlar da oradadır.",
+      placement: "right",
       route: { view: "today" },
     },
   ],
