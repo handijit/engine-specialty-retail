@@ -57,6 +57,9 @@ const handedOver = ({
   return `${name} kapanır; ${String(sales)} satış, ${String(movements)} hesap hareketi ve ${String(papers)} belge bu kayda geçer. Bakiyesi: ${owed.length === 0 ? "yok" : owed.join(", ")}.`;
 };
 
+/** The message of the last merge: its "Geri al" goes once the merge is taken back, wherever from. */
+let offered: number | null = null;
+
 /** Takes a merge back: the card that closed opens again with what was its own. */
 const useUnmerge = (
   onDone: () => void
@@ -66,6 +69,8 @@ const useUnmerge = (
   return async (merge) => {
     const back = await run<Card>("party.duplicates.unmerge", { merge });
     if (back === undefined) return;
+    if (offered !== null) toast.dismiss(offered);
+    offered = null;
     toast.success(`Birleştirme geri alındı, ${back.name} yeniden açıldı.`);
     onDone();
     takenBack();
@@ -179,7 +184,7 @@ const MergeDialog = ({
           merge: other,
           version,
         });
-        toast.success("İki kayıt birleştirildi.", {
+        offered = toast.success("İki kayıt birleştirildi.", {
           action: { label: "Geri al", onClick: () => void unmerge(other) },
         });
         onMerged();
