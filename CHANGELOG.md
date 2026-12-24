@@ -54,7 +54,7 @@ All notable changes to this package are documented here. The format follows
   is what a program's ready lists and sample write with.
 - A supplier's taxes beside VAT are named on the receiving, its slip and the export, and are part of the cost.
 - An open list or product shows the new prices when a bulk price change ends or is taken back.
-- Requires @handijitcom/engine-kit ^2.17.2, @handijitcom/app-kit ^8.8.0, @handijitcom/ui ^4.22.0,
+- Requires @handijitcom/engine-kit ^2.25.0, @handijitcom/app-kit ^8.8.0, @handijitcom/ui ^4.22.0,
   @handijitcom/data ^2.16.0, @handijitcom/tr-codes ^1.5.0, @handijitcom/domain-commercial-document ^2.16.1,
   @handijitcom/domain-product ^3.5.1,
   @handijitcom/domain-treasury ^3.10.0, @handijitcom/domain-party ^1.12.0, @handijitcom/report ^1.6.4

@@ -8,6 +8,8 @@ import type { DataReply, DataRequest } from "@handijitcom/data";
 import type { BackupServiceOptions, DataHost } from "@handijitcom/data/node";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import type { Refusal } from "@handijitcom/engine-kit";
+import { watchTransactions } from "@handijitcom/engine-kit/testing";
+import type { TransactionWatch } from "@handijitcom/engine-kit/testing";
 import {
   defineRetailProgram,
   RETAIL_CHANNELS,
@@ -75,6 +77,8 @@ const createTestWorld = ({
   let id = 0;
   /** The sector's own channels, which its program names to main. */
   const own = new Set<string>();
+  /** No operation writes outside one transaction: a fault halfway leaves nothing of it. */
+  let watch: TransactionWatch | undefined;
   const open = (): DataHost => {
     const host = createRetailDataHost({
       program,
@@ -85,6 +89,7 @@ const createTestWorld = ({
         operations: (world) => {
           const operations = sector.operations?.(world) ?? {};
           for (const channel of Object.keys(operations)) own.add(channel);
+          watch = watchTransactions(world.db.raw);
           return operations;
         },
       },
@@ -115,7 +120,9 @@ const createTestWorld = ({
     // A page reaches only the channels main was given: one left out there works in no program.
     if (!known.has(channel) && !own.has(channel))
       throw new Error(`${channel} is not one of RETAIL_CHANNELS`);
-    return ask({ type: "op", channel, input, actorId: null }) as T;
+    return (watch as TransactionWatch).measure(channel, () =>
+      ask({ type: "op", channel, input, actorId: null })
+    ) as T;
   };
   const call = <T = Record<string, unknown>>(
     channel: string,
