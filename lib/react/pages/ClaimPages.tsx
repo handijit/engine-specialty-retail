@@ -427,11 +427,15 @@ const ClaimsPage: FC<{ readonly tab?: string }> = ({ tab = "draft" }) => {
       activeId: tab,
       onChange: (id) => navigation.replace({ view: "claims", tab: id }),
       items: [
-        ...TABS.map(({ id, label }) => ({ id: id as string, label })),
-        { id: "notices", label: "İTS bildirimleri" },
-      ]
-        .map((item) => ({ ...item, count: counts.data?.get(item.id) ?? null }))
-        .concat([{ id: "rules", label: "Kurallar", count: null }]),
+        ...[
+          ...TABS.map(({ id, label }) => ({ id: id as string, label })),
+          { id: "notices", label: "İTS bildirimleri" },
+        ].map((item) => ({
+          ...item,
+          count: counts.data?.get(item.id) ?? null,
+        })),
+        { id: "rules", label: "Kurallar" },
+      ],
     },
   };
   const current = TABS.find(({ id }) => id === tab);

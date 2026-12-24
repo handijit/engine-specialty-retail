@@ -49,11 +49,12 @@ const sampleModule = (
     ...table,
     // After the script, not in it: the rules of the reminders are the file's own, and stay when
     // the sample goes.
-    [LOAD]: (input) => {
-      const answer = load(input);
-      remind();
-      return answer;
-    },
+    [LOAD]: (input) =>
+      operations.transaction(() => {
+        const answer = load(input);
+        remind();
+        return answer;
+      }),
   };
 };
 

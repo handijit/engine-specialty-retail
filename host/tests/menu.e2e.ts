@@ -115,14 +115,14 @@ test("the tabs of a page stay in their place", async () => {
       link(item).click(),
     ]);
     const held = opening.at(-1) ?? [];
-    const [corner] = held;
-    if (corner === undefined) continue;
+    if (held.length === 0) continue;
     seen += 1;
-    // The row as a whole never jumps while the page opens. (A number of three digits may widen its
-    // own tab the first time.)
-    const jumps = opening.flatMap(([first]) =>
-      first === undefined ? [] : movedFrom([corner], [first])
-    );
+    // The page left behind may stand for a frame yet: its tabs are other tabs.
+    const namesOf = (row: readonly Place[]): string =>
+      row.map(({ name }) => name).join();
+    const jumps = opening
+      .filter((frame) => namesOf(frame) === namesOf(held))
+      .flatMap((frame) => movedFrom(held, frame));
     moved.push(...new Set(jumps.map((jump) => `${item}, opening: ${jump}`)));
     for (const tab of await page
       .getByRole("tablist")
