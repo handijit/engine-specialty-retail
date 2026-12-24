@@ -5,7 +5,7 @@ import type {
   RetailProgramDefinition,
 } from "@handijitcom/engine-specialty-retail";
 
-import { MENU } from "./menu";
+import { MENU, SETTINGS_ITEM } from "./menu";
 import type { Route } from "./routes";
 
 const { action, listRow, nextStep, tab } = tourTargets;
@@ -14,70 +14,76 @@ const SCAN_BOX = '[data-testid="register"] .hd-sales__scan';
 type Tour = GuidedTour<Route>;
 type Program = Pick<RetailProgramDefinition, "isModuleOn" | "menu" | "term">;
 
-/** What the general tour says of a page, in the order of a day's work. */
-const STOPS: readonly (readonly [MenuItemId, string])[] = [
-  [
-    "today",
+/** What the general tour says of each menu item; an item without its words does not compile. */
+const STOPS: Readonly<Record<MenuItemId, string>> = {
+  today:
     "Bugün yapılacaklar ve dikkat isteyenler burada toplanır. Bir kutuya tıklayınca listesi açılır.",
-  ],
-  [
-    "till",
-    "Satış, iade, fatura ve gün sonu bu sayfadadır. Ürünü okutun ya da adını yazın.",
-  ],
-  [
-    "claims",
+  till: "Satış, iade, fatura ve gün sonu bu sayfadadır. Ürünü okutun ya da adını yazın.",
+  claims:
     "Reçeteyi burada karşılarsınız. Yapılmayı bekleyen İTS bildirimleri de buradadır.",
-  ],
-  [
-    "prices",
-    "Güne fiyatları girerek başlayın. Satış ve hurda alımı bu fiyatlarla hesaplanır.",
-  ],
-  [
-    "products",
+  buyback:
+    "Müşterinin getirdiği hurdayı ve sarrafiyeyi burada tartıp alırsınız. Değeri günün alış fiyatından hesaplanır.",
+  products:
     "Ürünler, stokları ve basılmayı bekleyen etiketler buradadır. Sayımı da buradan başlatırsınız.",
-  ],
-  [
-    "units",
-    "Her parça kendi koduyla ve gramıyla durur. Satılan parça listeden kendiliğinden düşer.",
-  ],
-  [
-    "receiving",
+  receiving:
     "Tedarikçiden gelen malı buradan alırsınız. Stok ve tedarikçiye borcunuz birlikte yazılır.",
-  ],
-  [
-    "repairs",
+  replenish:
+    "Azalan ürünler tedarikçisine göre burada önerilir. Miktarları düzeltip siparişi buradan oluşturursunuz.",
+  prices:
+    "Güne fiyatları girerek başlayın. Satış ve hurda alımı bu fiyatlarla hesaplanır.",
+  units:
+    "Her parça kendi koduyla ve gramıyla durur. Satılan parça listeden kendiliğinden düşer.",
+  repairs:
     "Tamire ya da emanete bırakılan ürünler, teslim günüyle burada durur.",
-  ],
-  [
-    "people",
+  people:
     "Müşterilerin borcu, ödemeleri ve geçmiş satışları kendi sayfasındadır.",
-  ],
-  [
-    "periods",
+  campaigns:
+    "İndirimi, koşulunu ve tarihlerini burada yazarsınız. Günü gelince kasa indirimi kendiliğinden uygular.",
+  periods:
     "Ay bitince reçeteleri kontrol eder, kurum faturasını buradan kesersiniz.",
-  ],
-  [
-    "reports",
+  institutions:
+    "Reçete faturası kestiğiniz kurumlar ve onlardan alacağınız buradadır.",
+  coolers:
+    "Buzdolaplarının sıcaklığını buraya yazarsınız. Sınırın dışındaki ölçümde ne yaptığınız da sorulur.",
+  staff:
+    "Çalışanlarınız ve her birinin yapabileceği en yüksek indirim buradadır.",
+  reports:
     "Ciro, kâr, stok ve borç raporları buradadır. Hepsini yazdırabilir ya da Excel'e aktarabilirsiniz.",
-  ],
-];
+};
 
+/** Every item of the program's menu in its own order, then the two that stand under it. */
 const generalTour = ({ menu, term }: Program): Tour => ({
   id: "general",
   title: "Programı tanıyın",
-  summary: "Bölümler ve günlük işin sırası.",
-  steps: STOPS.filter(([item]) => menu.includes(item)).map(
-    ([item, content]) => {
+  summary: "Sol menünün her bölümü, baştan sona.",
+  steps: [
+    ...menu.map((item) => {
       const title = term(MENU[item].term);
       return {
         id: item,
         target: tourTargets.menu(title),
         title,
-        content,
+        content: STOPS[item],
         route: MENU[item].route,
       };
-    }
-  ),
+    }),
+    {
+      id: SETTINGS_ITEM.id,
+      target: tourTargets.menu("Ayarlar"),
+      title: "Ayarlar",
+      content:
+        "Firma bilgileriniz, yazıcı ve öteki cihazlar, dosyadan aktarma, yedekleme ve lisans buradadır.",
+      route: SETTINGS_ITEM.route,
+    },
+    {
+      id: "help",
+      target: tourTargets.menu("Yardım"),
+      title: "Yardım",
+      content:
+        "Takıldığınızda buraya ya da F1'e basın. Açık sayfanın konusu önce gelir; bu turlar da oradadır.",
+      route: { view: "today" },
+    },
+  ],
 });
 
 /** The tours of the tasks, each with the module its screens belong to. */
