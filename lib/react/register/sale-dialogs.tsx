@@ -15,7 +15,7 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { ActionDialog } from "../action-dialog";
 import { PriceField, QuantityField, useRun } from "../kit";
@@ -82,16 +82,13 @@ const discountOf = (
 const isFixed = (line: RegisterLine): boolean =>
   line.unitRef !== null || line.fixedAmount !== null;
 
-/** Satır: its quantity, its price and what is taken off it; for gold sold low, the VAT's base. */
+/** Satır: its quantity, its price and what is taken off it. */
 const LineDialog = ({
-  asksVatBase,
   line,
   onClose,
   register,
 }: {
   readonly line: RegisterLine;
-  /** Sold under the bullion's worth: the seller writes what the VAT is taken on. */
-  readonly asksVatBase: boolean;
   readonly register: Register;
   readonly onClose: () => void;
 }): ReactElement => {
@@ -102,23 +99,16 @@ const LineDialog = ({
     rate: line.discountRate === 0 ? null : line.discountRate,
     amount: line.discountAmount === 0 ? null : line.discountAmount,
   });
-  const [vatBase, setVatBase] = useState<number | null>(
-    line.gold?.vatBase ?? null
-  );
-  const hasVatBase = asksVatBase || line.gold?.vatBase !== undefined;
   return (
     <ActionDialog
       title={line.name}
       submitLabel="Kaydet"
       testId="line-dialog"
-      fields={["quantity", "unitPrice", "vatBase", "reason"]}
+      fields={["quantity", "unitPrice", "reason"]}
       onClose={onClose}
       check={() => ({
         ...((quantity ?? 0) > 0 ? {} : { quantity: "Miktarı yazın." }),
         ...(unitPrice === null ? { unitPrice: "Fiyatı yazın." } : {}),
-        ...(hasVatBase && vatBase === null
-          ? { vatBase: "KDV matrahını yazın." }
-          : {}),
         ...limit.check(),
       })}
       onSubmit={async () => {
@@ -130,7 +120,6 @@ const LineDialog = ({
             ...(unitPrice === line.unitPrice ? {} : { unitPrice }),
             discount: discountOf(discount, limit.reason),
             reason: limit.reason === "" ? null : limit.reason,
-            ...(vatBase === null || !hasVatBase ? {} : { vatBase }),
           }))
         );
         if (isDone) onClose();
@@ -159,39 +148,57 @@ const LineDialog = ({
             />
           </FormGridItem>
           <DiscountFields discount={discount} onChange={setDiscount} />
-          {hasVatBase && line.gold !== null ? (
-            <>
-              <FormGridItem span={12}>
-                <Alert tone="warning" variant="inline">
-                  {`Satış bedeli ${formatMoney(line.total)}, içindeki altının değeri ${formatMoney(line.gold.bullionTotal)}. KDV matrahını siz yazın; mali müşavirinize danışın.`}
-                </Alert>
-              </FormGridItem>
-              <FormGridItem span={6}>
-                <Field
-                  label="KDV matrahı"
-                  isRequired
-                  hint="KDV hariç tutar"
-                  error={problem("vatBase")}
-                >
-                  {(props) => (
-                    <MoneyInput
-                      {...props}
-                      minorDigits={2}
-                      currency="TL"
-                      value={vatBase}
-                      onChange={setVatBase}
-                    />
-                  )}
-                </Field>
-              </FormGridItem>
-            </>
-          ) : null}
           {limit.fields(problem("reason"))}
         </>
       )}
     </ActionDialog>
   );
 };
+
+/** What the seller writes of the VAT, a line of gold sold under its bullion's worth each. */
+const VatBaseFields = ({
+  bases,
+  lines,
+  onChange,
+  problem,
+}: {
+  readonly lines: readonly RegisterLine[];
+  readonly bases: Readonly<Record<string, number | null>>;
+  readonly onChange: (line: string, base: number | null) => void;
+  readonly problem: (field: string) => string | undefined;
+}): ReactElement => (
+  <>
+    {lines.map((line) => (
+      <Fragment key={line.id}>
+        <FormGridItem span={12}>
+          <Alert tone="warning" variant="inline">
+            {`${line.name}: satış bedeli ${formatMoney(line.total)}, içindeki altının değeri ${formatMoney(line.gold?.bullionTotal ?? 0)}. KDV matrahını siz yazın; mali müşavirinize danışın.`}
+          </Alert>
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <Field
+            label={
+              lines.length === 1 ? "KDV matrahı" : `KDV matrahı: ${line.name}`
+            }
+            isRequired
+            hint="KDV hariç tutar"
+            error={problem(`vatBase.${line.id}`)}
+          >
+            {(props) => (
+              <MoneyInput
+                {...props}
+                minorDigits={2}
+                currency="TL"
+                value={bases[line.id] ?? null}
+                onChange={(base) => onChange(line.id, base)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      </Fragment>
+    ))}
+  </>
+);
 
 /** Satışa indirim: off the whole sale. */
 const DiscountDialog = ({
@@ -321,4 +328,4 @@ const HeldDialog = ({
   );
 };
 
-export { DiscountDialog, HeldDialog, isFixed, LineDialog };
+export { DiscountDialog, HeldDialog, isFixed, LineDialog, VatBaseFields };

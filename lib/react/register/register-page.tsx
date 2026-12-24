@@ -39,6 +39,7 @@ import {
   HeldDialog,
   isFixed,
   LineDialog,
+  VatBaseFields,
 } from "./sale-dialogs";
 import { UsageDialog } from "./usage-dialog";
 
@@ -328,12 +329,17 @@ const OpenRegister = ({
     card: "Kart",
     account: "Veresiye",
   };
-  // Gold sold under its bullion's worth asks for the VAT base before it is paid.
+  // Gold sold under its bullion's worth asks for its VAT base with the payment.
+  const [vatBases, setVatBases] = useState<
+    Readonly<Record<string, number | null>>
+  >({});
+  const lowGold = (cart?.lines ?? []).filter(({ id }) =>
+    cart?.vatBaseLines.includes(id)
+  );
   const pay = (wanted: string): void => {
-    const [unsaid] = cart?.vatBaseLines ?? [];
     if (isUnread) return;
-    if (unsaid === undefined) setMethod(wanted);
-    else setLineId(unsaid);
+    setVatBases({});
+    setMethod(wanted);
   };
   const account = cart?.account;
   // The note takes its place only when it is wanted: the last button stays on a small screen.
@@ -504,7 +510,6 @@ const OpenRegister = ({
         <LineDialog
           key={line.id}
           line={line}
-          asksVatBase={cart?.vatBaseLines.includes(line.id) ?? false}
           register={register}
           onClose={() => setLineId(null)}
         />
@@ -545,6 +550,14 @@ const OpenRegister = ({
           method={method}
           contact={cart.customer?.id ?? null}
           person={term("customer").toLocaleLowerCase("tr-TR")}
+          isDirty={Object.values(vatBases).some((base) => base !== null)}
+          check={() =>
+            Object.fromEntries(
+              lowGold
+                .filter(({ id }) => (vatBases[id] ?? null) === null)
+                .map(({ id }) => [`vatBase.${id}`, "KDV matrahını yazın."])
+            )
+          }
           onClose={() => setMethod(null)}
           onPay={async ({ identity, payments, requestId }) => {
             const { id, version } = cart;
@@ -557,6 +570,10 @@ const OpenRegister = ({
                 payments,
                 identity,
                 exchange: exchange ?? null,
+                vatBases: lowGold.map(({ id: line }) => ({
+                  line,
+                  base: vatBases[line],
+                })),
               }
             );
             setMethod(null);
@@ -574,7 +591,18 @@ const OpenRegister = ({
             if (payments.some((paid) => paid.method === "cash"))
               void openDrawer();
           }}
-        />
+        >
+          {(problem) => (
+            <VatBaseFields
+              lines={lowGold}
+              bases={vatBases}
+              problem={problem}
+              onChange={(line, base) =>
+                setVatBases((all) => ({ ...all, [line]: base }))
+              }
+            />
+          )}
+        </PayDialog>
       )}
     </div>
   );

@@ -233,6 +233,32 @@ const CASES: Readonly<Record<string, readonly Case[]>> = {
       };
     },
   ],
+  "purchase.receiving.vat": [
+    () => {
+      const shop = openShop();
+      const { id } = shop.call<Row>("purchase.receiving.start", {
+        source: "manual",
+        supplier: shop.supplier().id,
+      });
+      type Compared = { readonly lines: readonly { readonly line: string }[] };
+      const { lines } = shop.call<Compared>("purchase.receiving.line", {
+        id,
+        product: shop.product().id,
+        quantity: 5 * ONE,
+        unitPrice: 10 * ONE,
+      });
+      return {
+        shop,
+        run: () =>
+          shop.call("purchase.receiving.vat", {
+            id,
+            lines: [{ line: lines[0]?.line, vatRate: 1_000 }],
+            vatCorrections: [{ rate: 1_000, difference: 1 }],
+          }),
+        read: () => shop.call("purchase.receiving.compare", { id }),
+      };
+    },
+  ],
   "replenish.createOrders": [
     () => {
       const shop = openShop();

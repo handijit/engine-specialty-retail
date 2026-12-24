@@ -5,11 +5,14 @@ import {
 } from "@handijitcom/engine-specialty-retail";
 import {
   breakdownRows,
+  calculateCommercialDocument,
+  otherTaxesOf,
   readReceivedInvoice,
 } from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
   DocumentLine,
+  DraftInput,
   LineInput,
 } from "@handijitcom/domain-commercial-document";
 import type {
@@ -36,7 +39,7 @@ import { said } from "../goods";
 import { IN, page, refuse } from "../kit";
 import type { Labels } from "../labels";
 import { netCost } from "../prices";
-import { cardCost, NO_VAT_REASON, purchaseVat, withVat } from "../purchase";
+import { cardCost, purchaseVat, vatOf, withVat } from "../purchase";
 import { DOCUMENT_SOURCE } from "../sources";
 import type { AskedLine, Purchases } from "../purchase";
 import type { Scan } from "../scan";
@@ -45,6 +48,7 @@ import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
 const ONE = 10_000;
 const KURUS = 100;
+const percent = z.number().int().min(0).max(10_000);
 
 type ReceivingRow = StoredRow & {
   readonly document_id: string;
@@ -185,12 +189,54 @@ const purchaseModule = (
   /** Keeps the document's lines, with one changed, added or left out. */
   const writeLines = (
     row: ReceivingRow,
-    change: (lines: readonly LineInput[]) => readonly LineInput[]
+    change: (lines: readonly LineInput[]) => readonly LineInput[],
+    more: Pick<DraftInput, "vatCorrections"> = {}
   ): void => {
     const document = documentOf(row);
     documents.updateDraft(document.id, document.version, {
+      ...more,
       lines: change(document.lines as readonly LineInput[]),
     });
+  };
+  const variantOfLine = ({ item }: LineInput): string | null =>
+    item?.id ?? null;
+  /** The lines of what was read and is on none of a receipt written by hand, at its card's price. */
+  const unwritten = (
+    row: ReceivingRow,
+    lines: readonly LineInput[]
+  ): LineInput[] => {
+    if (row.source !== "manual") return [];
+    const written = new Set(lines.map(variantOfLine));
+    return [...receivedOf(row.id)].flatMap(([variant, quantity]) => {
+      if (written.has(variant)) return [];
+      const head = world.headOf(variant);
+      return [
+        purchases.lineInput({
+          head,
+          quantity,
+          unitPrice: lastPrice(head),
+          vatRate: purchaseVat(head),
+        }),
+      ];
+    });
+  };
+  /**
+   * The document's lines as it is made final with. By hand it says what came; an invoice stays as
+   * the supplier wrote it.
+   */
+  const linesToPost = (row: ReceivingRow): readonly LineInput[] => {
+    const lines = documentOf(row).lines as readonly LineInput[];
+    if (row.source !== "manual") return lines;
+    const received = receivedOf(row.id);
+    return [
+      ...lines.flatMap((line) => {
+        const quantity = received.get(variantOfLine(line) as string);
+        return quantity === undefined
+          ? []
+          : [{ ...line, quantity: quantity as Qty4 }];
+      }),
+      ...unwritten(row, lines),
+    ];
   };
 
   // --- Karşılaştırma ----------------------------------------------------------------------
@@ -261,16 +307,45 @@ const purchaseModule = (
         },
       ];
     });
+    // An open receipt adds up to what it will be made final with, the prices still unsaid too.
+    const isOpen = row.status === "scanning" || row.status === "checked";
+    const { date, vatCorrections } = document;
+    const draft = {
+      date,
+      vatCorrections,
+      lines: isOpen
+        ? linesToPost(row)
+        : (document.lines as readonly LineInput[]),
+    };
+    const { result } = calculateCommercialDocument(draft);
     return {
       lines,
       extras,
-      totals: {
-        subtotal: document.totals.subtotal,
-        vat: document.totals.vatTotal,
-        otherTaxes: document.otherTaxes,
-        withholding: document.totals.withholdingTotal,
-        payable: document.totals.payable,
-      },
+      /** The document's VAT for the section at its end, and the rate of each card on it. */
+      draft,
+      cardRates: Object.fromEntries(
+        draft.lines.flatMap((line) => {
+          const variant = variantOfLine(line);
+          return variant === null
+            ? []
+            : [[variant, purchaseVat(world.headOf(variant))]];
+        })
+      ),
+      totals: isOpen
+        ? {
+            subtotal: result.base,
+            vat: result.vatTotal,
+            otherTaxes: otherTaxesOf(result.taxes),
+            withholding: result.withholdingTotal,
+            payable: result.payable,
+          }
+        : {
+            subtotal: document.totals.subtotal,
+            vat: document.totals.vatTotal,
+            otherTaxes: document.otherTaxes,
+            withholding: document.totals.withholdingTotal,
+            payable: document.totals.payable,
+          },
       unmapped: lines.filter(({ state }) => state === "unmapped").length,
       differences:
         lines.filter(({ state }) => state === "missing" || state === "surplus")
@@ -476,6 +551,7 @@ const purchaseModule = (
                 sellerCode,
                 gtin: null,
                 factor: found?.factor ?? ONE,
+                ...(vatRate === null ? { takesCardVat: true } : {}),
               },
             };
           }
@@ -596,38 +672,18 @@ const purchaseModule = (
       refuse("INVALID", "Okutulan ürün yok. Gelen ürünleri okutun.", {
         details: { reason: "nothingRead" },
       });
-    if (result.extras.length > 0) {
-      if (row.source === "file" && !options.acceptExtras)
-        refuse(
-          "INVALID",
-          "Belgede olmayan ürün okutuldu. Satırı kontrol edin ya da belgesiz almayı onaylayın.",
-          { details: { reason: "extras" } }
-        );
-      if (row.source === "manual")
-        writeLines(row, (lines) => [
-          ...lines,
-          ...result.extras.map(
-            ({ product: id, received, unitPrice, vatRate }) =>
-              purchases.lineInput({
-                head: world.variantOf(id),
-                quantity: received,
-                unitPrice,
-                vatRate,
-              })
-          ),
-        ]);
-    }
-    const received = receivedOf(row.id);
-    // By hand the document says what came; an invoice stays as the supplier wrote it.
-    if (row.source === "manual")
-      writeLines(row, (lines) =>
-        lines.flatMap((line) => {
-          const quantity = received.get((line.item as { id: string }).id);
-          return quantity === undefined
-            ? []
-            : [{ ...line, quantity: quantity as Qty4 }];
-        })
+    if (
+      result.extras.length > 0 &&
+      row.source === "file" &&
+      !options.acceptExtras
+    )
+      refuse(
+        "INVALID",
+        "Belgede olmayan ürün okutuldu. Satırı kontrol edin ya da belgesiz almayı onaylayın.",
+        { details: { reason: "extras" } }
       );
+    const received = receivedOf(row.id);
+    if (row.source === "manual") writeLines(row, () => linesToPost(row));
     const draft = documentOf(row);
     const document = documents.finalize(draft.id, draft.version);
 
@@ -778,7 +834,6 @@ const purchaseModule = (
     quantity: IN.quantity.optional(),
     unitPrice: IN.price.optional(),
     discountRate: z.number().int().min(0).max(10_000).optional(),
-    vatRate: z.number().int().min(0).max(10_000).optional(),
   };
 
   return {
@@ -945,6 +1000,9 @@ const purchaseModule = (
                     description: head.name,
                     tracksStock: true,
                     priceBasis: { ...origin, factor },
+                    ...(origin?.takesCardVat === true
+                      ? vatOf(head, purchaseVat(head))
+                      : {}),
                   }
                 : each
             )
@@ -987,7 +1045,6 @@ const purchaseModule = (
           quantity,
           remove,
           unitPrice,
-          vatRate,
         }) => {
           const row = opened(id);
           if (wanted === undefined) {
@@ -999,7 +1056,7 @@ const purchaseModule = (
                 quantity: quantity ?? receivedOf(id).get(head.variantId) ?? ONE,
                 unitPrice: unitPrice ?? lastPrice(head),
                 discountRate: discountRate ?? 0,
-                vatRate: vatRate ?? purchaseVat(head),
+                vatRate: purchaseVat(head),
               }),
             ]);
           } else
@@ -1037,18 +1094,69 @@ const purchaseModule = (
                                 discountRates: [discountRate] as never,
                                 discountAmount: 0 as never,
                               }),
-                          ...(vatRate === undefined || vatRate === line.vatRate
-                            ? {}
-                            : {
-                                vatRate: vatRate as never,
-                                specialVatBase: null,
-                                exemptionCode:
-                                  vatRate === 0 ? NO_VAT_REASON : null,
-                              }),
                         },
                       ]
               );
             });
+          return compare(row);
+        },
+      }),
+      // The VAT at the end of the document: no line is asked for its own.
+      "purchase.receiving.vat": operation({
+        input: z.object({
+          id: IN.id,
+          /** Each line by its id, one still unwritten by its product's. */
+          lines: z
+            .array(
+              z.object({
+                line: IN.id,
+                vatRate: percent,
+                exemptionCode: z.string().max(10).nullable().default(null),
+                withholding: z
+                  .object({
+                    code: z.string().max(10),
+                    numerator: z.number().int().optional(),
+                    denominator: z.number().int().optional(),
+                  })
+                  .nullable()
+                  .default(null),
+              })
+            )
+            .max(20_000),
+          /** Where the supplier's VAT is not the one worked out, a rate each. */
+          vatCorrections: z
+            .array(z.object({ rate: percent, difference: z.number().int() }))
+            .max(20)
+            .default([]),
+        }),
+        undo: "Belgenin KDV'si",
+        run: ({ id, lines: said, vatCorrections }) => {
+          const row = opened(id);
+          const bySaid = new Map(said.map((each) => [each.line, each]));
+          writeLines(
+            row,
+            (lines) =>
+              [...lines, ...unwritten(row, lines)].map((line) => {
+                const variant = variantOfLine(line);
+                const chosen = bySaid.get(line.id ?? (variant as string));
+                // A special base is the supplier's own statement of the gold in the line.
+                if (
+                  chosen === undefined ||
+                  (line.specialVatBase ?? null) !== null
+                )
+                  return line;
+                return {
+                  ...line,
+                  ...vatOf(
+                    variant === null ? null : world.headOf(variant),
+                    chosen.vatRate,
+                    chosen.exemptionCode
+                  ),
+                  withholding: chosen.withholding as LineInput["withholding"],
+                };
+              }),
+            { vatCorrections: vatCorrections as never }
+          );
           return compare(row);
         },
       }),

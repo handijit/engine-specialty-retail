@@ -439,7 +439,7 @@ const createSales = (
       if (line !== undefined)
         refuse(
           "INVALID",
-          "Satış bedeli külçe altın değerinin altında; KDV matrahını yazın.",
+          "Satış bedeli külçe altın değerinin altında; KDV matrahını ödemede yazın.",
           { field: "vatBase", details: { reason: "vatBaseMissing", line } }
         );
     }

@@ -11,6 +11,7 @@ import {
   TableCard,
   useNavigation,
   useOpen,
+  useReadOnly,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -18,6 +19,9 @@ import {
   OUTPUT,
   RECEIVING_STATUSES,
 } from "@handijitcom/engine-specialty-retail";
+import type { Pct2 } from "@handijitcom/decimal";
+import type { CalculationInput } from "@handijitcom/domain-commercial-document";
+import { VatSection } from "@handijitcom/domain-commercial-document/react";
 import {
   Alert,
   Checkbox,
@@ -81,7 +85,6 @@ type Line = {
   readonly quantity: number;
   readonly unitPrice: number;
   readonly discountRate: number;
-  readonly vatRate: number;
   readonly amount: number;
   readonly expected: number;
   readonly received: number;
@@ -93,7 +96,6 @@ type Extra = {
   readonly unit: string;
   readonly received: number;
   readonly unitPrice: number;
-  readonly vatRate: number;
 };
 type Compared = {
   readonly lines: readonly Line[];
@@ -109,6 +111,10 @@ type Compared = {
     readonly withholding: number;
     readonly payable: number;
   };
+  /** The document as it is made final with, for its VAT. */
+  readonly draft: CalculationInput;
+  /** The VAT rate of each card on it, by its variant. */
+  readonly cardRates: Readonly<Record<string, Pct2>>;
   readonly unmapped: number;
   readonly differences: number;
 };
@@ -137,6 +143,8 @@ const STATES = {
   unmapped: { label: "Ürünü seçilmedi", tone: "danger" },
 } as const;
 const VAT_RATES = [0, 100, 1_000, 2_000];
+/** What a line without a card is bought with until the user says otherwise. */
+const GENERAL_VAT = 2_000 as Pct2;
 
 /** A read code the program does not know: its product is made here, and the reading goes on. */
 const QuickProductDialog = ({
@@ -468,10 +476,6 @@ const LineDialog = ({
   const [discount, setDiscount] = useState<number | null>(
     isNew ? 0 : line.discountRate
   );
-  const [vatRate, setVatRate] = useState(String(line.vatRate));
-  const rates = [...new Set([...VAT_RATES, line.vatRate])].sort(
-    (a, b) => a - b
-  );
   return (
     <ActionDialog
       title={line.name}
@@ -491,7 +495,6 @@ const LineDialog = ({
           quantity: count,
           unitPrice,
           discountRate: discount ?? 0,
-          vatRate: Number(vatRate),
         });
         onDone();
       }}
@@ -532,25 +535,60 @@ const LineDialog = ({
               )}
             </Field>
           </FormGridItem>
-          <FormGridItem span={12}>
-            <Field label="KDV oranı">
-              {(props) => (
-                <Select
-                  {...props}
-                  label="KDV oranı"
-                  value={vatRate}
-                  onChange={setVatRate}
-                  options={rates.map((rate) => ({
-                    value: String(rate),
-                    label: formatPercent(rate / 100),
-                  }))}
-                />
-              )}
-            </Field>
-          </FormGridItem>
         </>
       )}
     </ActionDialog>
+  );
+};
+
+/** The VAT at the end of the document: the cards' rates, put as the supplier's invoice has them. */
+const ReceiptVat = ({
+  compared,
+  isReadOnly,
+  onSaved,
+  receiving,
+}: {
+  readonly receiving: string;
+  readonly compared: Compared;
+  readonly isReadOnly: boolean;
+  readonly onSaved: () => void;
+}): ReactElement => {
+  const { run } = useRun();
+  /** What was just chosen stays on the page while it is written. */
+  const [chosen, setChosen] = useState<{
+    readonly of: Compared;
+    readonly draft: CalculationInput;
+  } | null>(null);
+  const draft = chosen?.of === compared ? chosen.draft : compared.draft;
+  const save = async (next: CalculationInput): Promise<void> => {
+    setChosen({ of: compared, draft: next });
+    const saved = await run(
+      "purchase.receiving.vat",
+      {
+        id: receiving,
+        lines: next.lines.map((line) => ({
+          line: line.id ?? line.item?.id,
+          vatRate: line.vatRate ?? 0,
+          exemptionCode: line.exemptionCode ?? null,
+          withholding: line.withholding ?? null,
+        })),
+        vatCorrections: next.vatCorrections ?? [],
+      },
+      { done: "KDV değişti.", onUndone: onSaved }
+    );
+    if (saved === undefined) setChosen(null);
+    else onSaved();
+  };
+  return (
+    <VatSection
+      value={draft}
+      onChange={(next) => void save(next)}
+      defaultVatRate={GENERAL_VAT}
+      rateOf={({ item }) => compared.cardRates[item?.id ?? ""] ?? null}
+      isSupplier
+      hasReasons={!isReadOnly}
+      isReadOnly={isReadOnly}
+    />
   );
 };
 
@@ -641,6 +679,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
   const open = useOpen<Route>();
   const { call, print, term } = useEngine();
   const printLabels = usePrintLabels();
+  const readOnly = useReadOnly();
   const { isBusy, run } = useRun();
   const [tab, setTab] = useState<string | null>(null);
   const { ask, asked: dialog, close, closed, round } = useAsked<Dialog>();
@@ -915,31 +954,6 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                     />
                     <Fact label="Belge no" value={receiving.number} />
                     <Fact label="Tarih" value={formatDate(receiving.date)} />
-                    <Fact
-                      label="Ara toplam"
-                      value={formatMoney(compared.totals.subtotal)}
-                    />
-                    <Fact
-                      label="KDV"
-                      value={formatMoney(compared.totals.vat)}
-                    />
-                    {compared.totals.otherTaxes.map(({ name, amount }) => (
-                      <Fact
-                        key={name}
-                        label={name}
-                        value={formatMoney(amount)}
-                      />
-                    ))}
-                    {compared.totals.withholding === 0 ? null : (
-                      <Fact
-                        label="KDV tevkifatı"
-                        value={formatMoney(-compared.totals.withholding)}
-                      />
-                    )}
-                    <Fact
-                      label="Toplam"
-                      value={formatMoney(compared.totals.payable)}
-                    />
                   </FormGrid>
                 </ContentCard>
                 <TableCard title="Ürünler">
@@ -1109,6 +1123,41 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                     />
                   </TableCard>
                 )}
+                <ContentCard title="Toplam">
+                  <ReceiptVat
+                    receiving={id}
+                    compared={compared}
+                    isReadOnly={!isOpen || readOnly !== null}
+                    onSaved={load.reload}
+                  />
+                  <FormGrid>
+                    <Fact
+                      label="Ara toplam"
+                      value={formatMoney(compared.totals.subtotal)}
+                    />
+                    <Fact
+                      label="KDV"
+                      value={formatMoney(compared.totals.vat)}
+                    />
+                    {compared.totals.otherTaxes.map(({ name, amount }) => (
+                      <Fact
+                        key={name}
+                        label={name}
+                        value={formatMoney(amount)}
+                      />
+                    ))}
+                    {compared.totals.withholding === 0 ? null : (
+                      <Fact
+                        label="KDV tevkifatı"
+                        value={formatMoney(-compared.totals.withholding)}
+                      />
+                    )}
+                    <Fact
+                      label="Toplam"
+                      value={formatMoney(compared.totals.payable)}
+                    />
+                  </FormGrid>
+                </ContentCard>
               </>
             ),
           },

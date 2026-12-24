@@ -298,6 +298,26 @@ const posModule = (
   };
 
   const cartVersion = { cart: IN.id, version: IN.version };
+  /** Keeps the VAT bases written at the payment; the version the sale is then at. */
+  const withVatBases = (
+    { cart: id, version }: { cart: string; version: number },
+    bases: readonly { readonly line: string; readonly base: number }[]
+  ): number => {
+    let cart = needCart(id);
+    // A payment sent again, or a sale changed meanwhile, is answered by the completion itself.
+    if (cart.completedAt !== null || cart.version !== version) return version;
+    for (const { base, line: wanted } of bases) {
+      const line = cart.lines.find((each) => each.id === wanted);
+      if (line === undefined || goldOf(line) === null)
+        return refuse("INVALID", "KDV matrahı yalnız altın satırına yazılır.", {
+          field: "vatBase",
+        });
+      ({ cart } = pos.carts.updateLine(line.id, line.version, {
+        priceBasis: { ...(line.priceBasis as JsonObject), vatBase: base },
+      }));
+    }
+    return cart.version;
+  };
   const complete = (
     { cart: id, version }: { cart: string; version: number },
     input: {
@@ -408,23 +428,10 @@ const posModule = (
           unitPrice: IN.price.optional(),
           discount: discountInput.optional(),
           reason: z.string().trim().max(300).nullable().optional(),
-          vatBase: kurus.optional(),
         }),
         write: true,
-        run: ({
-          discount,
-          line,
-          quantity,
-          reason: why,
-          unitPrice,
-          vatBase,
-          version,
-        }) => {
-          const stored = read.one<{ basis: string }>(
-            "SELECT price_basis AS basis FROM pos_cart_line WHERE id = ? AND deleted_at IS NULL",
-            line
-          );
-          return cartView(
+        run: ({ discount, line, quantity, reason: why, unitPrice, version }) =>
+          cartView(
             pos.carts.updateLine(line, version, {
               ...(quantity === undefined ? {} : { quantity: quantity as Qty4 }),
               ...(unitPrice === undefined
@@ -443,17 +450,8 @@ const posModule = (
                             reason: discount.reason,
                           },
                   }),
-              ...(vatBase === undefined || stored === undefined
-                ? {}
-                : {
-                    priceBasis: {
-                      ...(JSON.parse(stored.basis) as JsonObject),
-                      vatBase,
-                    },
-                  }),
             }).cart
-          );
-        },
+          ),
       }),
       "pos.cart.cancelLine": operation({
         input: z.object({ line: IN.id, version: IN.version }),
@@ -549,9 +547,18 @@ const posModule = (
           payments: z.array(paymentInput).max(20),
           exchange: returnInput.nullable().default(null),
           identity: identityInput.nullable().default(null),
+          /** What VAT is taken on, for each line of gold sold under its bullion's worth. */
+          vatBases: z
+            .array(z.object({ line: IN.id, base: kurus }))
+            .max(500)
+            .default([]),
         }),
         write: true,
-        run: (input) => complete(input, input),
+        run: ({ vatBases, ...input }) =>
+          complete(
+            { cart: input.cart, version: withVatBases(input, vatBases) },
+            input
+          ),
       }),
       "pos.cart.void": operation({
         input: z.object({ ...cartVersion, reason }),

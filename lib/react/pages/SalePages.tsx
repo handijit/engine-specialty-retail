@@ -252,12 +252,6 @@ const lineColumns: ComponentProps<typeof DataTable<RegisterLine>>["columns"] = [
     render: ({ reason }) => reason || "–",
   },
   {
-    key: "vat",
-    label: "KDV",
-    isMoney: true,
-    render: ({ vat }) => formatMoney(vat),
-  },
-  {
     key: "total",
     label: "Tutar",
     isMoney: true,

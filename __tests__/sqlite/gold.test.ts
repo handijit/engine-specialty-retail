@@ -81,13 +81,27 @@ describe("a jewel", () => {
       fields: [{ field: "vatBase" }],
       details: { reason: "vatBaseMissing", line: line.id },
     });
-    const written = shop.call<CartView>(
-      "pos.cart.updateLine",
-      change({ vatBase: tl(500) })
-    );
-    expect(written.vatBaseLines).toEqual([]);
-    expect(written.totals.vat).toBe(tl(100));
-    expect(shop.complete([cash(50_000)]).total).toBe(tl(50_000));
+    expect(
+      shop.refusedComplete([cash(50_000)], {
+        vatBases: [{ line: "yok", base: 1 }],
+      }).fields
+    ).toMatchObject([{ field: "vatBase" }]);
+    // A refused payment keeps nothing of what was written with it.
+    expect(shop.cart().vatBaseLines).toEqual([line.id]);
+    const asked = {
+      requestId: "01900000-0000-7000-8000-0000000000aa",
+      vatBases: [{ line: line.id, base: tl(500) }],
+    };
+    const { id: cartId, version } = shop.cart();
+    const sold = shop.complete([cash(50_000)], asked);
+    expect(sold.total).toBe(tl(50_000));
+    expect(shop.call("pos.sale.detail", { sale: sold.id })).toMatchObject({
+      cart: { totals: { vat: tl(100) } },
+    });
+    // The same payment sent again is the same sale.
+    expect(
+      shop.complete([cash(50_000)], { ...asked, cart: cartId, version })
+    ).toMatchObject({ id: sold.id });
   });
 
   it("shares a discount of the whole sale over its lines", () => {

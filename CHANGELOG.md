@@ -63,11 +63,16 @@ First release: the whole Market, Kuyumcu and Eczane programs.
   slip or an invoice is printed from no other record.
 - Goods sold without VAT carry why ("KDV'siz satış nedeni", GİB's codes, on the product or its group): the invoice
   and its file take it, and without one no invoice is made; the program supposes none.
+- No line asks for its VAT: it is the card's. At the end of a goods receipt the VAT is by rate, one rate for the
+  lines without a card, with the exemption and the withholding; a rate or an amount is put as the supplier's
+  invoice has it, and the total and what we owe follow. An open receipt written by hand adds up with the
+  goods read and not priced yet.
+- Gold sold under its bullion's worth asks for its VAT base at the payment, not on the line.
 - A statement names the shop's own movements in words ("Hastadan alınan muayene payı", "Has borç"), and a
   supplier's says "Ödenen" and "Alacak". A pharmacy month's invoice shows the exam fees taken off it.
-- Requires @handijitcom/engine-kit ^2.26.0, @handijitcom/app-kit ^8.19.3, @handijitcom/ui ^4.23.1,
+- Requires @handijitcom/engine-kit ^2.26.0, @handijitcom/app-kit ^8.20.1, @handijitcom/ui ^4.24.1,
   @handijitcom/electron ^2.7.0, @handijitcom/print ^1.6.0, @handijitcom/document-theme ^1.8.1,
   @handijitcom/doc-template ^1.8.0, @handijitcom/data ^2.18.0, @handijitcom/report ^1.8.0,
-  @handijitcom/tr-codes ^1.5.0, @handijitcom/devices ^1.1.0, @handijitcom/domain-commercial-document ^2.24.2,
+  @handijitcom/tr-codes ^1.5.0, @handijitcom/devices ^1.1.0, @handijitcom/domain-commercial-document ^2.25.0,
   @handijitcom/domain-party ^1.17.1, @handijitcom/domain-product ^3.6.0, @handijitcom/domain-stock ^2.7.0
   and @handijitcom/domain-treasury ^3.14.1.

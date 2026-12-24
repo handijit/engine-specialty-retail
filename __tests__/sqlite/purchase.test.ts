@@ -18,8 +18,28 @@ type Compared = {
   extras: object[];
   unmapped: number;
   differences: number;
-  totals: { payable: number; subtotal: number };
+  totals: { payable: number; subtotal: number; vat: number };
+  draft: {
+    lines: { id?: string; item: { id: string } | null; vatRate: number }[];
+  };
+  cardRates: Record<string, number>;
 };
+/** What the page sends when the VAT at the end is changed. */
+const sayVat = (
+  shop: Shop,
+  { id }: Row,
+  change: (line: { vatRate: number }, index: number) => object,
+  difference?: { rate: number; difference: number }
+) =>
+  shop.call<Compared>("purchase.receiving.vat", {
+    id,
+    lines: compare(shop, { id } as Row).draft.lines.map((line, index) => ({
+      line: line.id ?? line.item?.id,
+      vatRate: line.vatRate,
+      ...change(line, index),
+    })),
+    vatCorrections: difference === undefined ? [] : [difference],
+  });
 const MILK = "8690000000012";
 const CARTON = "18690000000002";
 const GS = "\u001D";
@@ -383,16 +403,13 @@ describe("a receipt by hand", () => {
       line: kept!.line,
       unitPrice: 9 * ONE,
       discountRate: 1_000,
-      vatRate: 0,
       quantity: 5 * ONE,
     });
-    expect(priced.totals).toMatchObject({ subtotal: 4_050, payable: 4_050 });
-    line({ line: kept!.line, vatRate: 2_000 });
+    expect(priced.totals).toMatchObject({ subtotal: 4_050, payable: 4_860 });
     const added = line({
       product: tea.id,
       quantity: ONE,
       unitPrice: ONE,
-      vatRate: 100,
       discountRate: 0,
     });
     expect(added.lines).toHaveLength(2);
@@ -607,14 +624,95 @@ describe("gold bought for the counter", () => {
     });
     const said = (values: object) =>
       shop.call("purchase.receiving.line", { id: filed.id, line, ...values });
-    expect(said({ discountRate: 0, vatRate: 2_000 })).toMatchObject({
+    expect(said({ discountRate: 0 })).toMatchObject({
       totals: { vat: 12_000 },
     });
     // One coin did not come: its share of the base goes with it.
     expect(said({ quantity: 2 * ONE })).toMatchObject({
       totals: { vat: 8_000 },
     });
-    expect(said({ vatRate: 0 })).toMatchObject({ totals: { vat: 0 } });
-    expect(said({ quantity: 3 * ONE })).toMatchObject({ totals: { vat: 0 } });
+    // The base is the supplier's own statement: no choice at the end moves it.
+    expect(
+      sayVat(shop, filed, () => ({ vatRate: 0, exemptionCode: "351" }))
+    ).toMatchObject({ totals: { vat: 8_000 } });
+  });
+});
+
+describe("the VAT at the end of a receipt", () => {
+  it("is the cards', also of what was read and not priced yet", () => {
+    const shop = openShop();
+    const milk = shop.product({
+      barcode: MILK,
+      purchase_price: 12 * ONE,
+      vat_rate: 2_000,
+    });
+    const receiving = start(shop, {
+      source: "manual",
+      supplier: shop.supplier().id,
+    });
+    scan(shop, receiving, MILK, { quantity: 10 * ONE });
+    const open = compare(shop, receiving);
+    expect(open.totals).toMatchObject({ subtotal: 10_000, vat: 2_000 });
+    expect(Object.values(open.cardRates)).toEqual([2_000]);
+
+    // The supplier has it at 10 %, a kuruş more than it comes to.
+    const said = sayVat(shop, receiving, () => ({ vatRate: 1_000 }), {
+      rate: 1_000,
+      difference: 1,
+    });
+    expect(said.totals).toMatchObject({ vat: 1_001, payable: 11_001 });
+    expect(said.extras).toEqual([]);
+    post(shop, receiving);
+    expect(compare(shop, receiving).totals).toMatchObject({
+      subtotal: 10_000,
+      vat: 1_001,
+      payable: 11_001,
+    });
+    const { id } = shop
+      .rows("party.contact")
+      .find(({ kind }) => kind === "supplier")!;
+    expect(owed(shop, id)).toBe(11_001);
+    // What the goods cost has no VAT in it, and the card keeps its own rate.
+    expect(cost(shop, milk)).toBe(10 * ONE);
+    expect(shop.call("catalog.product:get", milk.id)).toMatchObject({
+      vat_rate: 2_000,
+      purchase_price: 12 * ONE,
+    });
+  });
+
+  it("takes one rate for the lines without a card, until each has its product", () => {
+    const shop = openShop();
+    const milk = shop.product({ vat_rate: 100 });
+    const receiving = start(shop, {
+      source: "sheet",
+      supplier: shop.supplier().id,
+      number: "A1",
+      sheet: [
+        ["Kod", "Ürün adı", "Adet", "Birim fiyat"],
+        ["X1", "Süt koli", 1, 100],
+        ["X2", "Nakliye", 1, 50],
+      ],
+    });
+    const { lines, totals } = compare(shop, receiving);
+    expect(totals.vat).toBe(3_000);
+    expect(sayVat(shop, receiving, () => ({ vatRate: 1_000 })).totals.vat).toBe(
+      1_500
+    );
+    shop.call("purchase.receiving.mapItem", {
+      id: receiving.id,
+      line: lines[0]!.line,
+      product: milk.id,
+    });
+    expect(
+      compare(shop, receiving).draft.lines.map(({ vatRate }) => vatRate)
+    ).toEqual([100, 1_000]);
+    // Without VAT a line is kept with its reason, and a withheld part is the buyer's.
+    sayVat(shop, receiving, (_line, index) =>
+      index === 0 ? { vatRate: 0 } : { withholding: { code: "624" } }
+    );
+    expect(compare(shop, receiving).draft.lines).toMatchObject([
+      { vatRate: 0, exemptionCode: "351" },
+      { vatRate: 1_000, withholding: { code: "624" } },
+    ]);
   });
 });

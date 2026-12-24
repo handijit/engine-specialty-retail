@@ -31,6 +31,8 @@ type LineOrigin = {
   readonly gtin: string | null;
   /** `Qty4`: the product's own units in one of the invoice's (a carton of 24). */
   readonly factor: number;
+  /** The supplier's list has no VAT rate: the product chosen for the line brings its card's. */
+  readonly takesCardVat?: boolean;
 };
 
 /** A line as a file or a page gives it. */
@@ -83,6 +85,19 @@ type SendBack = {
   readonly note?: string;
   readonly warehouse?: WarehouseId;
 };
+
+/** The VAT a line without a special base is bought with, and why it has none. */
+const vatOf = (
+  head: VariantHead | null,
+  vatRate: number,
+  exemptionCode: string | null = null
+): Pick<LineInput, "exemptionCode" | "vatRate"> => ({
+  vatRate: vatRate as Pct2,
+  exemptionCode:
+    vatRate === 0
+      ? (exemptionCode ?? head?.exemptionCode ?? NO_VAT_REASON)
+      : null,
+});
 
 type Purchases = {
   /** The series of the purchase documents, made once for the file. */
@@ -138,15 +153,12 @@ const createPurchases = (
     unitPrice: unitPrice as Price4,
     discountRates: discountRate === 0 ? [] : [discountRate as Pct2],
     discountAmount: discountAmount as Kurus,
-    vatRate: vatRate as Pct2,
+    ...vatOf(head, vatRate),
     ...taxes,
     specialVatBase: specialVatBase as Kurus | null,
-    exemptionCode:
-      vatRate === 0
-        ? (head?.exemptionCode ?? NO_VAT_REASON)
-        : specialVatBase === null
-          ? null
-          : GOLD_BASE_CODE,
+    ...(vatRate === 0 || specialVatBase === null
+      ? {}
+      : { exemptionCode: GOLD_BASE_CODE }),
     tracksStock: head !== null,
     warehouse: { type: "stock.warehouse", id: world.shop() },
     priceBasis: origin === undefined ? null : { ...origin },
@@ -228,4 +240,4 @@ const createPurchases = (
 };
 
 export type { AskedLine, LineOrigin, Purchases, ReturnLine };
-export { cardCost, createPurchases, NO_VAT_REASON, purchaseVat, withVat };
+export { cardCost, createPurchases, purchaseVat, vatOf, withVat };

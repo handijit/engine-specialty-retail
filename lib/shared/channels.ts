@@ -73,6 +73,7 @@ const RETAIL_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "purchase.receiving.fill": "write",
     "purchase.receiving.mapItem": "write",
     "purchase.receiving.line": "write",
+    "purchase.receiving.vat": "write",
     "purchase.receiving.check": "write",
     "purchase.receiving.post": "write",
     "purchase.receiving.cancel": "write",
