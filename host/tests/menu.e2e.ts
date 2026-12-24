@@ -52,9 +52,16 @@ test("the tabs of a page stay in their place", async () => {
   const { app, page } = await launchHost();
   await passFirstStart(page, START);
   const tabs = page.getByRole("tablist").first().getByRole("tab");
+  // From the first tab: a row wider than the page scrolls whole to the chosen one.
   const places = (): Promise<readonly number[]> =>
-    tabs.evaluateAll((all) =>
-      all.map((tab) => Math.round(tab.getBoundingClientRect().left))
+    tabs.evaluateAll((all) => {
+      const lefts = all.map((tab) => tab.getBoundingClientRect().left);
+      return lefts.map((left) => left - (lefts[0] ?? 0));
+    });
+  /** The tabs that left their place; a record page's chosen tab is up to two pixels wider (ui's Tabs). */
+  const movedFrom = async (first: readonly number[]): Promise<number[]> =>
+    (await places()).filter(
+      (left, index) => Math.abs(left - (first[index] ?? left)) > 2
     );
   let seen = 0;
   for (const item of (await menuItems(page)).slice(0, -2)) {
@@ -74,7 +81,7 @@ test("the tabs of a page stay in their place", async () => {
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");
       await page.waitForTimeout(300);
-      expect(await places(), item).toEqual(first);
+      expect(await movedFrom(first), item).toEqual([]);
     }
     await page
       .getByRole("link", { name: "Bugün", exact: true })
@@ -82,7 +89,7 @@ test("the tabs of a page stay in their place", async () => {
       .click();
     await page.getByRole("link", { name: item, exact: true }).first().click();
     await tabs.first().waitFor();
-    expect(await places(), `${item}, opened again`).toEqual(first);
+    expect(await movedFrom(first), `${item}, opened again`).toEqual([]);
   }
   expect(seen).toBeGreaterThan(0);
   await app.close();
