@@ -52,7 +52,7 @@ const percent = z.number().int().min(0).max(10_000);
 
 type ReceivingRow = StoredRow & {
   readonly document_id: string;
-  readonly source: "file" | "manual";
+  readonly source: "file" | "manual" | "order";
   readonly status: "scanning" | "checked" | "posted" | "cancelled";
   readonly posted_at: string | null;
 };
@@ -200,12 +200,31 @@ const purchaseModule = (
   };
   const variantOfLine = ({ item }: LineInput): string | null =>
     item?.id ?? null;
-  /** The lines of what was read and is on none of a receipt written by hand, at its card's price. */
+  /** What came of each line's product: several lines of one are filled in their order, the last with the rest. */
+  const arrivedOn = (
+    lines: readonly {
+      readonly variant: string | null;
+      readonly expected: number;
+    }[],
+    received: ReadonlyMap<string, number>
+  ): readonly number[] => {
+    const left = new Map(received);
+    const last = new Map(lines.map(({ variant }, index) => [variant, index]));
+    return lines.map(({ expected, variant }, index) => {
+      if (variant === null) return 0;
+      const there = left.get(variant) ?? 0;
+      const got =
+        last.get(variant) === index ? there : Math.min(there, expected);
+      left.set(variant, there - got);
+      return got;
+    });
+  };
+  /** The lines of what was read and is on none of a receipt without the supplier's document, at its card's price. */
   const unwritten = (
     row: ReceivingRow,
     lines: readonly LineInput[]
   ): LineInput[] => {
-    if (row.source !== "manual") return [];
+    if (row.source === "file") return [];
     const written = new Set(lines.map(variantOfLine));
     return [...receivedOf(row.id)].flatMap(([variant, quantity]) => {
       if (written.has(variant)) return [];
@@ -221,13 +240,42 @@ const purchaseModule = (
     });
   };
   /**
-   * The document's lines as it is made final with. By hand it says what came; an invoice stays as
-   * the supplier wrote it.
+   * The document's lines as it is made final with. By hand or for an order it says what came, so
+   * only that is owed and the rest of the order is still awaited; an invoice stays as the supplier
+   * wrote it.
    */
   const linesToPost = (row: ReceivingRow): readonly LineInput[] => {
     const lines = documentOf(row).lines as readonly LineInput[];
-    if (row.source !== "manual") return lines;
+    if (row.source === "file") return lines;
     const received = receivedOf(row.id);
+    if (row.source === "order") {
+      const arrived = arrivedOn(
+        lines.map((line) => ({
+          variant: variantOfLine(line),
+          expected: line.quantity,
+        })),
+        received
+      );
+      return [
+        ...lines.flatMap((line, index) => {
+          const got = arrived[index] as number;
+          const ordered = Math.min(got, line.quantity);
+          // An order's line takes no more than was ordered: the rest is a line of its own.
+          const apart = Object.fromEntries(
+            Object.entries(line).filter(
+              ([key]) => key !== "id" && key !== "sourceLineId"
+            )
+          ) as LineInput;
+          return [
+            ...(ordered > 0 ? [{ ...line, quantity: ordered as Qty4 }] : []),
+            ...(got > ordered
+              ? [{ ...apart, quantity: (got - ordered) as Qty4 }]
+              : []),
+          ];
+        }),
+        ...unwritten(row, lines),
+      ];
+    }
     return [
       ...lines.flatMap((line) => {
         const quantity = received.get(variantOfLine(line) as string);
@@ -242,27 +290,26 @@ const purchaseModule = (
   // --- Karşılaştırma ----------------------------------------------------------------------
   const compare = (row: ReceivingRow) => {
     const document = documentOf(row);
+    const isOpen = row.status === "scanning" || row.status === "checked";
     const received = receivedOf(row.id);
-    const left = new Map(received);
     const heads = new Map<string, VariantHead | null>(
       document.lines.map((line) => [line.id, headOfLine(line)])
     );
-    // A product on several lines fills them in their order; what is over stays on the last.
-    const last = new Map<string, string>();
-    for (const line of document.lines) {
-      const head = heads.get(line.id);
-      if (head) last.set(head.variantId, line.id);
-    }
-    const lines = document.lines.map((line) => {
+    const arrived = arrivedOn(
+      document.lines.map((line) => ({
+        variant: heads.get(line.id)?.variantId ?? null,
+        expected: expectedOf(line),
+      })),
+      received
+    );
+    const written = new Set(
+      [...heads.values()].map((head) => head?.variantId ?? null)
+    );
+    const lines = document.lines.map((line, index) => {
       const head = heads.get(line.id) ?? null;
       const origin = purchases.originOf(line);
       const expected = expectedOf(line);
-      const there = head === null ? 0 : (left.get(head.variantId) ?? 0);
-      const got =
-        head !== null && last.get(head.variantId) === line.id
-          ? there
-          : Math.min(there, expected);
-      if (head !== null) left.set(head.variantId, there - got);
+      const got = arrived[index] as number;
       return {
         line: line.id,
         product: head?.productId ?? null,
@@ -278,7 +325,11 @@ const purchaseModule = (
         unitPrice: line.unitPrice,
         discountRate: line.discountRates[0] ?? 0,
         vatRate: line.vatRate,
-        amount: line.baseAmount,
+        /** For an order, what is owed for the ones that came. */
+        amount:
+          row.source === "order" && isOpen
+            ? mulDiv(line.baseAmount, got, expected)
+            : line.baseAmount,
         expected,
         received: got,
         difference: got - expected,
@@ -293,7 +344,7 @@ const purchaseModule = (
       };
     });
     const extras = [...received.entries()].flatMap(([variant, quantity]) => {
-      if (last.has(variant)) return [];
+      if (written.has(variant)) return [];
       const head = world.headOf(variant);
       return [
         {
@@ -308,7 +359,6 @@ const purchaseModule = (
       ];
     });
     // An open receipt adds up to what it will be made final with, the prices still unsaid too.
-    const isOpen = row.status === "scanning" || row.status === "checked";
     const { date, vatCorrections } = document;
     const draft = {
       date,
@@ -574,7 +624,7 @@ const purchaseModule = (
     const draft = documents.convert([order], "purchase_invoice", { date });
     if (number !== "")
       documents.updateDraft(draft.id, draft.version, { externalRef: number });
-    return openWith("file", draft.id);
+    return openWith("order", draft.id);
   };
 
   // --- Okutma -----------------------------------------------------------------------------
@@ -686,7 +736,7 @@ const purchaseModule = (
         { details: { reason: "extras" } }
       );
     const received = receivedOf(row.id);
-    if (row.source === "manual") writeLines(row, () => linesToPost(row));
+    if (row.source !== "file") writeLines(row, () => linesToPost(row));
     const draft = documentOf(row);
     const document = documents.finalize(draft.id, draft.version);
 

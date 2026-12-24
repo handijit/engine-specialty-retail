@@ -26,6 +26,7 @@ First release: the whole Market, Kuyumcu and Eczane programs.
   reminded of, controlled medicines, what is kept for a patient, the coolers' log.
 - Ayarlar › Belge seçenekleri: the logo, the phone, a note, and the signature boxes where nobody outside the
   shop signs. A paper is kept as it was issued; a look at it keeps nothing.
+- A receipt for an order owes and takes in what came: what did not come is still awaited on the order.
 - Goods past their use-by day, and a medicine past its day, are sold and lent to nobody and get no discount
   label, in a basket that waited over the night too; past the recommended day the cashier is told. A product
   followed by its lots is asked which of the two days its package has; an older card that does not say is

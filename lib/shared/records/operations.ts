@@ -462,6 +462,7 @@ const RECEIVING = defineRecord({
       label: "Kaynak",
       options: [
         { value: "file", label: "Dosyadan" },
+        { value: "order", label: "Siparişten" },
         { value: "manual", label: "Elle" },
       ],
       readOnly: true,

@@ -352,7 +352,7 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
   receiving: {
     columns: {
       document_id: ref("commercialdocument_document"),
-      source: choice(["file", "manual"]),
+      source: choice(["file", "manual", "order"]),
       status: choice(
         ["scanning", "checked", "posted", "cancelled"],
         "scanning"

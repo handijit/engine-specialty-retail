@@ -571,6 +571,76 @@ describe("a receipt by hand", () => {
   });
 });
 
+describe("a receipt for an order", () => {
+  it("owes what came, leaves the rest on the order and takes more than was ordered too", () => {
+    const shop = openShop();
+    const supplier = shop.supplier();
+    const [milk, jam, tea] = ["Süt", "Reçel", "Çay"].map((name) =>
+      shop.product({ name, purchase_price: 12 * ONE, vat_rate: 2_000 })
+    ) as [Row, Row, Row];
+    const { orders } = shop.call<{ orders: [string] }>(
+      "replenish.createOrders",
+      {
+        rows: [milk, jam].map(({ id }) => ({
+          product: id,
+          supplier: supplier.id,
+          quantity: 10 * ONE,
+        })),
+      }
+    );
+    const id = orders[0];
+    const { version } = shop.call<Row>("replenish.order:get", id);
+    shop.call("replenish.order.finalize", { id, version });
+    const waiting = () =>
+      shop
+        .call<{ waiting: number }[]>("replenish.order.lines", { id })
+        .map((line) => line.waiting);
+    const receive = (came: readonly (readonly [Row, number])[]) => {
+      const receiving = start(shop, {
+        source: "manual",
+        supplier: supplier.id,
+        order: id,
+      });
+      for (const [product, quantity] of came)
+        shop.call("purchase.receiving.scan", {
+          id: receiving.id,
+          product: product.id,
+          quantity: quantity * ONE,
+        });
+      return receiving;
+    };
+
+    const first = receive([
+      [milk, 6],
+      [tea, 1],
+    ]);
+    const open = compare(shop, first);
+    // 6 milk and the tea nobody ordered, at 10 TL and 20 % VAT.
+    expect(open).toMatchObject({
+      differences: 3,
+      totals: { subtotal: 7_000, payable: 8_400 },
+      lines: [
+        { expected: 10 * ONE, received: 6 * ONE, amount: 6_000 },
+        { expected: 10 * ONE, received: 0, amount: 0 },
+      ],
+    });
+    post(shop, first);
+    expect(owed(shop, supplier.id)).toBe(8_400);
+    expect(shop.onHand(milk.id)).toBe(6 * ONE);
+    expect(waiting()).toEqual([4 * ONE, 10 * ONE]);
+
+    // The rest comes with two more than were ordered: they are owed as well.
+    const second = receive([
+      [milk, 6],
+      [jam, 10],
+    ]);
+    post(shop, second);
+    expect(owed(shop, supplier.id)).toBe(8_400 + 19_200);
+    expect(shop.onHand(milk.id)).toBe(12 * ONE);
+    expect(waiting()).toEqual([0, 0]);
+  });
+});
+
 describe("the net cost", () => {
   it("spreads the free goods and the discount over what comes", () => {
     const shop = openShop();

@@ -441,6 +441,7 @@ const MapDialog = ({
 
 /** A line of the document: its quantity, price and discount as the supplier wrote them. */
 const LineDialog = ({
+  isCounted,
   line,
   onClose,
   onDone,
@@ -448,6 +449,8 @@ const LineDialog = ({
 }: {
   readonly receiving: string;
   readonly line: Line | Extra;
+  /** Without the supplier's document the quantity is what came, not one to write. */
+  readonly isCounted: boolean;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): ReactElement => {
@@ -476,7 +479,7 @@ const LineDialog = ({
         await call("purchase.receiving.line", {
           id: receiving,
           ...(isNew ? { product: line.product } : { line: line.line }),
-          quantity: count,
+          ...(isCounted ? {} : { quantity: count }),
           unitPrice,
           discountRate: discount ?? 0,
         });
@@ -485,15 +488,17 @@ const LineDialog = ({
     >
       {(problem) => (
         <>
-          <FormGridItem span={12}>
-            <QuantityField
-              isRequired
-              label="Belgedeki miktar"
-              value={count}
-              onChange={setCount}
-              error={problem("quantity")}
-            />
-          </FormGridItem>
+          {isCounted ? null : (
+            <FormGridItem span={12}>
+              <QuantityField
+                isRequired
+                label="Belgedeki miktar"
+                value={count}
+                onChange={setCount}
+                error={problem("quantity")}
+              />
+            </FormGridItem>
+          )}
           <FormGridItem span={12}>
             <PriceField
               isRequired
@@ -600,7 +605,9 @@ const PostDialog = ({
       description={
         compared.differences > 0 && receiving.source === "file"
           ? `${formatNumber(compared.differences)} üründe belgeyle fark var. Stoğa okutulan miktar girer, belge tedarikçinin yazdığı gibi kalır.`
-          : "Okutulan ürünler stoğa girer. Kesinleşen mal kabul değiştirilmez, gerekirse iptal edilir."
+          : compared.differences > 0 && receiving.source === "order"
+            ? `${formatNumber(compared.differences)} üründe siparişle fark var. Stoğa ve borca gelen miktar yazılır, gelmeyen ürün siparişte beklemeye devam eder.`
+            : "Okutulan ürünler stoğa girer. Kesinleşen mal kabul değiştirilmez, gerekirse iptal edilir."
       }
       submitLabel="Kesinleştir"
       isDirty={false}
@@ -723,6 +730,8 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
   const isOpen =
     receiving.status === "scanning" || receiving.status === "checked";
   const isByHand = receiving.source === "manual";
+  /** What a line's quantity is compared with. */
+  const isOfOrder = receiving.source === "order";
   const read = async (code: string): Promise<string> => {
     try {
       const value = await call<Said>("purchase.receiving.scan", { id, code });
@@ -921,7 +930,11 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
           ...(isOpen ? [scanTab] : []),
           {
             id: "document",
-            label: isByHand ? "Belge" : "Belge ve fark",
+            label: isByHand
+              ? "Belge"
+              : isOfOrder
+                ? "Sipariş ve fark"
+                : "Belge ve fark",
             count: compared.lines.length + compared.extras.length,
             frame: "cards",
             content: (
@@ -966,7 +979,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                       },
                       {
                         key: "expected",
-                        label: "Belgede",
+                        label: isOfOrder && isOpen ? "Siparişte" : "Belgede",
                         isNumeric: true,
                         render: (row) => quantity(row.expected, row.unit),
                       },
@@ -1051,7 +1064,11 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                 {compared.extras.length === 0 ? null : (
                   <TableCard
                     title={
-                      isByHand ? "Okutulan ürünler" : "Belgede olmayan ürünler"
+                      isByHand
+                        ? "Okutulan ürünler"
+                        : isOfOrder
+                          ? "Siparişte olmayan ürünler"
+                          : "Belgede olmayan ürünler"
                     }
                   >
                     <DataTable<Extra>
@@ -1097,7 +1114,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                                     aria-label={`Belgeye ekle: ${line.name}`}
                                     onClick={() => ask({ kind: "line", line })}
                                   >
-                                    {isByHand
+                                    {isByHand || isOfOrder
                                       ? "Alış fiyatını yaz"
                                       : "Belgeye ekle"}
                                   </WriteButton>
@@ -1187,6 +1204,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
       {dialog?.kind === "line" ? (
         <LineDialog
           receiving={id}
+          isCounted={receiving.source !== "file"}
           line={dialog.line}
           onClose={close}
           onDone={changed}
