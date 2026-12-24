@@ -703,7 +703,7 @@ const posModule = (
           ...paid
         }) => {
           const replayed = read.one<{ id: string }>(
-            "SELECT id FROM pos_cart WHERE request_id = ?",
+            "SELECT id FROM pos_cart WHERE request_id = ? AND deleted_at IS NULL",
             requestId
           );
           if (replayed !== undefined) return { id: replayed.id };

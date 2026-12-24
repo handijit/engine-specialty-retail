@@ -61,7 +61,8 @@ const dashboardModule = ({
           COALESCE(SUM((SELECT SUM(CASE c.kind WHEN 'return' THEN -1 ELSE 1 END
             * COALESCE(json_extract(l.price_basis, '$.fine') * l.quantity / 10000, 0))
             FROM pos_cart_line l WHERE l.cart_id = c.id AND l.deleted_at IS NULL)), 0) AS fine
-        FROM pos_cart c WHERE c.kind IN ('sale', 'return') AND c.status = 'completed' AND c.business_day = ?`,
+        FROM pos_cart c WHERE c.kind IN ('sale', 'return') AND c.status = 'completed' AND c.business_day = ?
+          AND c.deleted_at IS NULL`,
       today
     ) as { sold: number; pieces: number; fine: number };
     return {

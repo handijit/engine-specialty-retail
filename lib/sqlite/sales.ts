@@ -468,7 +468,10 @@ const createSales = (
     }>(
       `SELECT lot_id AS lot, serial_id AS serial, warehouse_id AS warehouse,
           SUM(-direction * quantity) AS quantity
-        FROM stock_movement WHERE source_type = '${SALE_SOURCE}' AND source_line_id = ?
+        FROM stock_movement WHERE source_type = '${SALE_SOURCE}' AND source_line_id = ?1
+          -- Its own cart's and its returns': the movements are found by their cart.
+          AND source_id IN (SELECT cart_id FROM pos_cart_line WHERE id = ?1
+            UNION SELECT cart_id FROM pos_cart_line WHERE return_of_line_id = ?1)
         GROUP BY lot_id, serial_id, warehouse_id HAVING SUM(-direction * quantity) > 0
         ORDER BY MIN(created_at)`,
       line

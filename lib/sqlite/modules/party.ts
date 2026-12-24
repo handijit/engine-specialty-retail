@@ -270,9 +270,9 @@ const partyModule = (
                (SELECT COUNT(*) FROM pos_cart
                  WHERE customer_id = ?1 AND status IN ('completed', 'voided')) AS sales,
                (SELECT COUNT(*) FROM party_movement m JOIN party_account a ON a.id = m.account_id
-                 WHERE a.contact_id = ?1 AND m.reversal_of IS NULL AND m.reversed_by IS NULL) AS movements,
+                 WHERE a.contact_id = ?1 AND a.deleted_at IS NULL AND m.reversal_of IS NULL AND m.reversed_by IS NULL) AS movements,
                (SELECT COUNT(*) FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
-                 WHERE a.contact_id = ?1 AND d.deleted_at IS NULL) AS papers`,
+                 WHERE a.contact_id = ?1 AND a.deleted_at IS NULL AND d.deleted_at IS NULL) AS papers`,
             contact
           ) as { sales: number; movements: number; papers: number }),
           balances: heldBy(contact).flatMap(({ currency: code, id }) => {

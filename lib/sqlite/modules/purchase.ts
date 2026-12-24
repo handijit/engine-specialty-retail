@@ -447,7 +447,7 @@ const purchaseModule = (
     if (number === "") return;
     const twin = read.one<{ id: string }>(
       `SELECT r.id AS id FROM ${FROM} WHERE d.account_id = ? AND d.external_ref = ?
-        AND r.status <> 'cancelled' AND r.deleted_at IS NULL`,
+        AND d.deleted_at IS NULL AND r.status <> 'cancelled' AND r.deleted_at IS NULL`,
       account,
       number
     );

@@ -257,7 +257,7 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
       copies: whole("$ BETWEEN 1 AND 999", 1),
       printed_at: optionalInstant,
     },
-    index: [["printed_at", "kind"], ["variant_id"]],
+    index: [["printed_at", "kind"], ["variant_id"], ["changed_on"]],
   },
   // treasury
   day_end: {
@@ -407,7 +407,7 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
     },
     search: ["piece"],
     unique: [["work_order_id"]],
-    index: [["workshop_contact_id"]],
+    index: [["workshop_contact_id"], ["cart_id"]],
   },
   job_measure: {
     class: "ledger",
@@ -452,6 +452,7 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
     index: [
       ["institution_contact_id", "period", "group_code"],
       ["patient_contact_id"],
+      ["cart_id"],
     ],
     checks: ["status <> 'approved' OR auth_no <> ''"],
   },
@@ -571,7 +572,7 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
       note: text,
     },
     search: ["cooler"],
-    index: [["cooler", "measured_at"]],
+    index: [["cooler", "measured_at"], ["measured_at"]],
   },
 });
 
