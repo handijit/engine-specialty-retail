@@ -14,13 +14,13 @@ const useProductFields = (): Readonly<
   return {
     card: [
       "name",
-      "code",
       "group",
+      "code",
       "brand",
-      "vat_rate",
-      "exemption",
       "sale_price",
       "purchase_price",
+      "vat_rate",
+      "exemption",
     ],
     gold: only("gold", "carat", "fineness", "price_key"),
     stock: ["shelf", "critical", "order_multiple"],

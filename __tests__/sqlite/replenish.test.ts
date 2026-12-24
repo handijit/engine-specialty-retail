@@ -95,6 +95,7 @@ describe("the order suggestion", () => {
       name: "Çay",
       critical: 2 * ONE,
       purchase_price: 5.05 * ONE,
+      vat_rate: 100,
     });
     const salt = shop.product({ name: "Tuz" });
     shop.product({ name: "Bol", critical: ONE });

@@ -545,7 +545,10 @@ const purchaseModule = (
                   : mulDiv(lastPrice(found.head), found.factor, ONE)),
               discountRate,
               vatRate:
-                vatRate ?? (found === null ? 2_000 : purchaseVat(found.head)),
+                vatRate ??
+                (found === null
+                  ? world.companyRate()
+                  : purchaseVat(found.head)),
               origin: {
                 name: name === "" ? code : name,
                 sellerCode,
@@ -1125,7 +1128,14 @@ const purchaseModule = (
             .max(20_000),
           /** Where the supplier's VAT is not the one worked out, a rate each. */
           vatCorrections: z
-            .array(z.object({ rate: percent, difference: z.number().int() }))
+            .array(
+              z.object({
+                rate: percent,
+                difference: z.number().int(),
+                /** What the rate was worked out on: another base makes it out of date. */
+                base: z.number().int(),
+              })
+            )
             .max(20)
             .default([]),
         }),

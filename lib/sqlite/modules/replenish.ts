@@ -360,7 +360,6 @@ const replenishModule = (
     readonly name: string;
     readonly unit: string;
     readonly purchase: number | null;
-    readonly vat: number;
     readonly onHand: number;
     readonly critical: number | null;
     readonly most: number | null;
@@ -372,7 +371,7 @@ const replenishModule = (
   const candidates = (since: string, groups: readonly string[]): Candidate[] =>
     read.all<Candidate>(
       `SELECT v.id AS variant, p.id AS product, p.code AS code, p.name AS name, u.symbol AS unit,
-          v.purchase_price AS purchase, p.vat_rate AS vat,
+          v.purchase_price AS purchase,  
           COALESCE((SELECT s.quantity FROM stock_summary s WHERE s.variant_id = v.id AND s.warehouse_id = ?), 0) AS onHand,
           y.min_qty AS critical, y.max_qty AS most, y.order_multiple AS multiple,
           COALESCE(d.issued, 0) AS sold,

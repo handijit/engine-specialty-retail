@@ -15,6 +15,7 @@ import { PRODUCT } from "@handijitcom/engine-specialty-retail";
 import type { FC } from "react";
 import { useMemo, useState } from "react";
 
+import { renderGroup } from "../groups-field";
 import type { Page } from "../kit";
 import { useProgram } from "../program-context";
 import type { Route } from "../routes";
@@ -22,16 +23,14 @@ import type { Route } from "../routes";
 /** What a new card asks; the rest is written on its page when it is needed. */
 const NEW_FIELDS = [
   "name",
+  "group",
   "barcode",
   "gold",
   "carat",
   "fineness",
   "price_key",
-  "group",
   "sale_price",
   "purchase_price",
-  "vat_rate",
-  "exemption",
   "unit",
   "tracking",
   "expiry_kind",
@@ -97,6 +96,7 @@ const NewProductPage: FC<{ readonly barcode?: string }> = ({ barcode }) => {
                 key={round}
                 {...parts}
                 row={null}
+                renderField={{ group: renderGroup }}
                 onSaved={({ andNew, row }) =>
                   andNew
                     ? setRound((value) => value + 1)

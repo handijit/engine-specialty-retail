@@ -60,9 +60,9 @@ const withoutVat = (price: number, vatRate: number): Price4 =>
  */
 const purchaseVat = ({
   gold,
-  vatRate,
-}: Pick<VariantHead, "gold" | "vatRate">): number =>
-  gold === null ? vatRate : 0;
+  purchaseVatRate,
+}: Pick<VariantHead, "gold" | "purchaseVatRate">): number =>
+  gold === null ? purchaseVatRate : 0;
 /** What the card's purchase price comes to without VAT. */
 const cardCost = (head: VariantHead): Price4 =>
   withoutVat(head.purchasePrice ?? 0, purchaseVat(head));

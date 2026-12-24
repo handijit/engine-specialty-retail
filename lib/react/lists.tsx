@@ -12,6 +12,8 @@ import {
   NUMBERED_DOCUMENTS,
   WAREHOUSE_KINDS,
 } from "@handijitcom/engine-specialty-retail";
+import { vatText } from "@handijitcom/domain-product";
+import type { ProductVat } from "@handijitcom/domain-product";
 import {
   Chip,
   FormGrid,
@@ -34,7 +36,7 @@ const GroupList = (): ReactElement => (
   <RecordListSettings<{
     readonly id: string;
     readonly name: string;
-    readonly vat_rate: number | null;
+    readonly vat: ProductVat;
     readonly product_count: number;
   }>
     record="product_group"
@@ -53,8 +55,7 @@ const GroupList = (): ReactElement => (
         key: "vat",
         label: "KDV",
         isNumeric: true,
-        render: ({ vat_rate }) =>
-          vat_rate === null ? "–" : formatPercent(vat_rate / 100),
+        render: ({ vat }) => vatText(vat),
       },
       {
         key: "count",

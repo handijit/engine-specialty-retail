@@ -56,6 +56,10 @@ First release: the whole Market, Kuyumcu and Eczane programs.
 - A sector's ready lists (`sector.setup`): written once into a new file, before the first start asks for a
   sample, and the file's own from then on. `createSectorWriter` with `daysFrom`, `ean13`, `fixed4` and `kurus`
   is what a program's ready lists and sample write with.
+- No product asks for its VAT: it takes its group's rate, else the company's (Ayarlar › Firma › "KDV oranı",
+  `defineRetailProgram`'s `vatRate`, %20 unless the program says another). The product's form says the rate the
+  chosen group gives; one of its own is under "Diğer bilgiler". A sold or bought line keeps the rate it was
+  written with.
 - A supplier's taxes beside VAT are named on the receiving, its slip and the export, and are part of the cost.
 - An open list or product shows the new prices when a bulk price change ends or is taken back.
 - The papers say only what is so: a prescription not priced yet has no amounts, a month's summary closes to
@@ -70,9 +74,9 @@ First release: the whole Market, Kuyumcu and Eczane programs.
 - Gold sold under its bullion's worth asks for its VAT base at the payment, not on the line.
 - A statement names the shop's own movements in words ("Hastadan alınan muayene payı", "Has borç"), and a
   supplier's says "Ödenen" and "Alacak". A pharmacy month's invoice shows the exam fees taken off it.
-- Requires @handijitcom/engine-kit ^2.26.0, @handijitcom/app-kit ^8.20.1, @handijitcom/ui ^4.24.1,
+- Requires @handijitcom/engine-kit ^2.26.0, @handijitcom/app-kit ^8.21.0, @handijitcom/ui ^4.25.0,
   @handijitcom/electron ^2.7.0, @handijitcom/print ^1.6.0, @handijitcom/document-theme ^1.8.1,
-  @handijitcom/doc-template ^1.8.0, @handijitcom/data ^2.18.0, @handijitcom/report ^1.8.0,
+  @handijitcom/doc-template ^1.8.0, @handijitcom/data ^2.19.0, @handijitcom/report ^1.8.0,
   @handijitcom/tr-codes ^1.5.0, @handijitcom/devices ^1.1.0, @handijitcom/domain-commercial-document ^2.25.0,
-  @handijitcom/domain-party ^1.17.1, @handijitcom/domain-product ^3.6.0, @handijitcom/domain-stock ^2.7.0
+  @handijitcom/domain-party ^1.17.1, @handijitcom/domain-product ^4.0.0, @handijitcom/domain-stock ^2.8.0
   and @handijitcom/domain-treasury ^3.14.1.

@@ -1,3 +1,4 @@
+import { VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import { documentChoiceOps } from "@handijitcom/doc-template/sqlite";
 import {
   operation,
@@ -32,8 +33,7 @@ const RULES: Readonly<Record<string, z.ZodType>> = {
   [SETTING.repairTolerance]: z.number().int().min(0).max(100_000),
   [SETTING.discountLimit]: rate,
   [SETTING.staffLimits]: z.record(IN.id, rate),
-  [SETTING.groupVat]: z.record(IN.id, rate),
-  [SETTING.groupExemption]: z.record(IN.id, z.string().regex(/^\d{3}$/u)),
+  [VAT_RATE_SETTING]: rate,
   [SETTING.reminderDays]: z.number().int().min(1).max(365),
   [SETTING.coolers]: z
     .array(

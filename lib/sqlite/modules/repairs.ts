@@ -40,8 +40,8 @@ import type { RetailWorld, StoredRow } from "../world";
 const ONE = 10_000;
 /** The flow's ledger wants a name; a program has no users. */
 const PROGRAM_ACTOR = "program";
-/** The card the work is sold with: no goods, the general VAT rate. */
-const FEE_CARD = { code: "TAMIR", name: "Tamir ücreti", vatRate: 2_000 };
+/** The card the work is sold with: no goods, the company's VAT rate until its card says another. */
+const FEE_CARD = { code: "TAMIR", name: "Tamir ücreti" };
 
 type MeasureRow = StoredRow & {
   readonly work_order_id: string;

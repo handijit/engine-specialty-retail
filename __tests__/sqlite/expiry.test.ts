@@ -302,7 +302,11 @@ describe("what expired", () => {
 describe("a return list", () => {
   it("collects batches, boxes and products, is made final and becomes the document", () => {
     const shop = openShop();
-    const milk = shop.product({ tracking: "lot", purchase_price: 10.1 * ONE });
+    const milk = shop.product({
+      tracking: "lot",
+      purchase_price: 10.1 * ONE,
+      vat_rate: 100,
+    });
     const drug = shop.product({ tracking: "box", barcode: CODE });
     const soap = shop.product();
     enter(shop, milk, "A", "2026-12-25");

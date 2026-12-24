@@ -29,7 +29,7 @@ const sayVat = (
   shop: Shop,
   { id }: Row,
   change: (line: { vatRate: number }, index: number) => object,
-  difference?: { rate: number; difference: number }
+  difference?: { rate: number; difference: number; base: number }
 ) =>
   shop.call<Compared>("purchase.receiving.vat", {
     id,
@@ -659,6 +659,7 @@ describe("the VAT at the end of a receipt", () => {
     const said = sayVat(shop, receiving, () => ({ vatRate: 1_000 }), {
       rate: 1_000,
       difference: 1,
+      base: 10_000,
     });
     expect(said.totals).toMatchObject({ vat: 1_001, payable: 11_001 });
     expect(said.extras).toEqual([]);
@@ -675,7 +676,7 @@ describe("the VAT at the end of a receipt", () => {
     // What the goods cost has no VAT in it, and the card keeps its own rate.
     expect(cost(shop, milk)).toBe(10 * ONE);
     expect(shop.call("catalog.product:get", milk.id)).toMatchObject({
-      vat_rate: 2_000,
+      vat: { sale: { rate: 2_000 } },
       purchase_price: 12 * ONE,
     });
   });
@@ -683,6 +684,10 @@ describe("the VAT at the end of a receipt", () => {
   it("takes one rate for the lines without a card, until each has its product", () => {
     const shop = openShop();
     const milk = shop.product({ vat_rate: 100 });
+    shop.call("core.settings.save", {
+      key: "company.vat_rate",
+      value: 1_000,
+    });
     const receiving = start(shop, {
       source: "sheet",
       supplier: shop.supplier().id,
@@ -694,10 +699,12 @@ describe("the VAT at the end of a receipt", () => {
       ],
     });
     const { lines, totals } = compare(shop, receiving);
-    expect(totals.vat).toBe(3_000);
-    expect(sayVat(shop, receiving, () => ({ vatRate: 1_000 })).totals.vat).toBe(
-      1_500
+    // The company's own rate until the paper says another.
+    expect(totals.vat).toBe(1_500);
+    expect(sayVat(shop, receiving, () => ({ vatRate: 2_000 })).totals.vat).toBe(
+      3_000
     );
+    sayVat(shop, receiving, () => ({ vatRate: 1_000 }));
     shop.call("purchase.receiving.mapItem", {
       id: receiving.id,
       line: lines[0]!.line,

@@ -4,8 +4,6 @@ import {
   PRODUCT_FLAGS,
   PRODUCT_GROUP,
   QUICK_KEY,
-  SETTING,
-  omit,
 } from "@handijitcom/engine-specialty-retail";
 import type {
   ExpiryKind,
@@ -44,9 +42,6 @@ const CARTON_UNITS = ["koli", "paket", "kutu", "palet", "düzine"] as const;
 
 /** Where a quickly added product goes until someone gives it its group. */
 const OTHER_GROUP = "Diğer";
-
-/** The VAT of a product nobody gave a rate, by its group or its card (`Pct2`). */
-const BASE_VAT = 100 as Pct2;
 
 const EQUIVALENT = "equivalent";
 
@@ -101,7 +96,6 @@ const catalogModule = (
     read,
     record,
     registry,
-    settings,
     shop,
     stock,
   } = world;
@@ -116,22 +110,12 @@ const catalogModule = (
   const equivalentOf = (card: ProductDetail): string | null =>
     card.codes.find(({ kind }) => kind === EQUIVALENT)?.code ?? null;
 
-  /** What a group says of its new product: its own, else the nearest group's above it. */
-  const ofGroup = <T>(key: string, group: string | null): T | undefined => {
-    const said = settings.read(key) as Record<string, T>;
-    // Only the group's own line of ancestors: an import asks this for every row.
-    const nearest = read
-      .all<{ id: string }>(
-        `WITH RECURSIVE up(id, depth) AS (
-           SELECT ?, 1
-           UNION ALL SELECT g.parent_id, up.depth + 1 FROM product_group g
-             JOIN up ON up.id = g.id WHERE g.parent_id IS NOT NULL)
-         SELECT id FROM up ORDER BY depth`,
-        group
-      )
-      .find(({ id }) => said[id] !== undefined);
-    return nearest === undefined ? undefined : said[nearest.id];
-  };
+  /** What a card without a rate of its own is sold with. */
+  const inherited = (groupId: GroupId) =>
+    product.vat.resolve(
+      { id: "" as ProductId, groupId, vatRate: null, exemptionCode: null },
+      "sale"
+    );
 
   const withFields = (
     draft: ProductInput,
@@ -150,20 +134,22 @@ const catalogModule = (
     }
     const [first, ...others] = draft.variants;
     const groupId = draft.groupId ?? inGroup(undefined);
-    const vatRate = (value("vat_rate") ??
-      ofGroup(SETTING.groupVat, groupId) ??
-      BASE_VAT) as Pct2;
+    const said = (value("vat_rate") ?? null) as Pct2 | null;
+    // A new card whose file writes the rate it takes anyway has none of its own: it follows its
+    // group and the company from then on.
+    const vatRate =
+      card === null &&
+      said === inherited(groupId).rate &&
+      (value("exemption") ?? null) === null
+        ? null
+        : said;
     const codes = (card?.codes ?? []).filter(({ kind }) => kind !== EQUIVALENT);
     return {
       ...draft,
       groupId,
       vatRate,
       exemptionCode:
-        vatRate === 0
-          ? ((value("exemption") as string | null | undefined) ??
-            ofGroup<string>(SETTING.groupExemption, groupId) ??
-            null)
-          : null,
+        vatRate === 0 ? ((value("exemption") ?? null) as string | null) : null,
       tracking: (tracking === "box" ? "serial" : tracking) as never,
       expiryKind:
         tracking === "lot"
@@ -364,13 +350,9 @@ const catalogModule = (
     deleted_at: null,
     name: group.name,
     parent: group.parentId,
-    vat_rate:
-      (settings.read(SETTING.groupVat) as Record<string, number>)[group.id] ??
-      null,
-    exemption:
-      (settings.read(SETTING.groupExemption) as Record<string, string>)[
-        group.id
-      ] ?? null,
+    vat_rate: group.vatRate,
+    exemption: group.exemptionCode,
+    vat: inherited(group.id),
     product_count: group.productCount,
   });
   const groups: RecordService = {
@@ -388,27 +370,18 @@ const catalogModule = (
     },
     save: ({ id, values, version }, previous) => {
       const value = fieldOf(values, previous);
-      const saved = product.groups.save({
+      const vatRate = (value("vat_rate") ?? null) as Pct2 | null;
+      return product.groups.save({
         id: id as GroupId | null,
         ...(version === null ? {} : { version }),
         name: value("name") as string,
         parentId: (value("parent") ?? null) as GroupId | null,
+        vatRate,
+        exemptionCode:
+          vatRate === 0
+            ? ((value("exemption") ?? null) as string | null)
+            : null,
       });
-      for (const [field, key] of [
-        ["vat_rate", SETTING.groupVat],
-        ["exemption", SETTING.groupExemption],
-      ] as const) {
-        if (!Object.hasOwn(values, field)) continue;
-        const { version: read, value: kept } = settings.entry(key);
-        const others = omit(kept as Record<string, unknown>, saved as string);
-        const said = values[field] ?? null;
-        settings.save(
-          key,
-          said === null ? others : { ...others, [saved as string]: said },
-          read ?? undefined
-        );
-      }
-      return saved;
     },
     remove: ({ id }, previous) => {
       if ((previous.product_count as number) > 0)
@@ -592,7 +565,6 @@ const catalogModule = (
           barcode: z.string().trim().min(1, "Barkodu okutun.").max(64),
           name: z.string().trim().min(1, "Ürünün adını yazın.").max(200),
           sale_price: IN.price,
-          vat_rate: z.number().int().min(0).max(10_000),
           group: IN.id.optional(),
         }),
         undo: "Yeni ürün",

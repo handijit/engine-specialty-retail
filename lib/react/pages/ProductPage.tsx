@@ -22,12 +22,13 @@ import {
   PRODUCT_FLAGS,
   TRACKING_OPTIONS,
 } from "@handijitcom/engine-specialty-retail";
+import { vatText } from "@handijitcom/domain-product";
+import type { ProductVat } from "@handijitcom/domain-product";
 import {
   ConfirmDialog,
   DataTable,
   formatDate,
   formatDateTime,
-  formatPercent,
   FormGrid,
   UISize,
   UIVariant,
@@ -37,6 +38,7 @@ import { useState } from "react";
 
 import { useBulkPriceRun } from "../bulk-price-run";
 import { usePrintLabels } from "../devices";
+import { renderGroup } from "../groups-field";
 import {
   Fact,
   labelOf,
@@ -68,8 +70,10 @@ type Product = {
   readonly unit: string;
   readonly tracking: string;
   readonly expiry_kind: string | null;
-  readonly vat_rate: number;
+  /** The card's own rate; null where its group's or the company's is taken. */
+  readonly vat_rate: number | null;
   readonly exemption: string | null;
+  readonly vat: { readonly sale: ProductVat };
   readonly sale_price: number | null;
   readonly purchase_price: number | null;
   readonly brand: string | null;
@@ -541,17 +545,17 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       label="Alış fiyatı (KDV dahil)"
                       value={price(product.purchase_price)}
                     />
-                    <Fact
-                      label="KDV oranı"
-                      value={formatPercent(product.vat_rate / 100)}
-                    />
-                    {product.vat_rate !== 0 ? null : (
+                    <Fact label="KDV oranı" value={vatText(product.vat.sale)} />
+                    {product.vat.sale.rate !== 0 ? null : (
                       <Fact
                         label="KDV'siz satış nedeni"
                         value={
-                          product.exemption === null
+                          product.vat.sale.exemptionCode === null
                             ? "Seçilmedi; faturadan önce seçin"
-                            : labelOf(NO_VAT_REASONS, product.exemption)
+                            : labelOf(
+                                NO_VAT_REASONS,
+                                product.vat.sale.exemptionCode
+                              )
                         }
                         span={12}
                       />
@@ -902,6 +906,12 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           record="product"
           title={SECTIONS[dialog as Section]}
           fields={fields[dialog as Section]}
+          {...(dialog === "card"
+            ? {
+                more: ["vat_rate", "exemption"],
+                renderField: { group: renderGroup },
+              }
+            : {})}
           row={product}
           onClose={close}
           onSaved={changed}

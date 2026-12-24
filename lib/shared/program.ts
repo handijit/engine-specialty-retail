@@ -62,6 +62,11 @@ type RetailProgramSpec = {
   readonly flags?: readonly ProductFlag[];
   /** Whether goods are sold loose: a scale's labels, quick keys and target margins; default yes. */
   readonly isLoose?: boolean;
+  /**
+   * Ayarlar › Firma › "KDV oranı" until the user writes another (`Pct2`): what a product whose card
+   * and group say no rate is sold with; default the general rate, %20.
+   */
+  readonly vatRate?: number;
   /** The sector's words over the engine's. */
   readonly terms?: TermWords;
 };
@@ -95,6 +100,7 @@ const defineRetailProgram = ({
   payments = PAYMENT_TYPES.map(({ id: payment }) => payment),
   flags = PRODUCT_FLAGS.map(({ value }) => value),
   isLoose = true,
+  vatRate = 2_000,
   terms = {},
 }: RetailProgramSpec): RetailProgramDefinition => {
   checkProfile(
@@ -121,6 +127,7 @@ const defineRetailProgram = ({
     payments,
     flags,
     isLoose,
+    vatRate,
     contact,
     product,
     records: ALL_RECORDS.map(

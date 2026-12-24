@@ -1,6 +1,7 @@
 import {
   ReasonDialog,
   sayError,
+  useCompanyVatRate,
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
@@ -33,7 +34,6 @@ import {
   formatDate,
   formatMoney,
   formatNumber,
-  formatPercent,
   Input,
   ScaledInput,
   Select,
@@ -142,9 +142,6 @@ const STATES = {
   surplus: { label: "Fazla", tone: "warning" },
   unmapped: { label: "Ürünü seçilmedi", tone: "danger" },
 } as const;
-const VAT_RATES = [0, 100, 1_000, 2_000];
-/** What a line without a card is bought with until the user says otherwise. */
-const GENERAL_VAT = 2_000 as Pct2;
 
 /** A read code the program does not know: its product is made here, and the reading goes on. */
 const QuickProductDialog = ({
@@ -159,7 +156,6 @@ const QuickProductDialog = ({
   const { call } = useEngine();
   const [name, setName] = useState("");
   const [salePrice, setSalePrice] = useState<number | null>(null);
-  const [vatRate, setVatRate] = useState("100");
   const [group, setGroup] = useState<string | null>(null);
   return (
     <ActionDialog
@@ -178,7 +174,6 @@ const QuickProductDialog = ({
           barcode: code,
           name,
           sale_price: salePrice,
-          vat_rate: Number(vatRate),
           ...(group === null ? {} : { group }),
         });
         onDone();
@@ -212,23 +207,12 @@ const QuickProductDialog = ({
             />
           </FormGridItem>
           <FormGridItem span={12}>
-            <Field label="KDV oranı">
-              {(props) => (
-                <Select
-                  {...props}
-                  label="KDV oranı"
-                  value={vatRate}
-                  onChange={setVatRate}
-                  options={VAT_RATES.map((rate) => ({
-                    value: String(rate),
-                    label: formatPercent(rate / 100),
-                  }))}
-                />
-              )}
-            </Field>
-          </FormGridItem>
-          <FormGridItem span={12}>
-            <GroupField placeholder="Diğer" value={group} onChange={setGroup} />
+            <GroupField
+              hasVat
+              placeholder="Diğer"
+              value={group}
+              onChange={setGroup}
+            />
           </FormGridItem>
         </>
       )}
@@ -554,6 +538,7 @@ const ReceiptVat = ({
   readonly onSaved: () => void;
 }): ReactElement => {
   const { run } = useRun();
+  const company = useCompanyVatRate();
   /** What was just chosen stays on the page while it is written. */
   const [chosen, setChosen] = useState<{
     readonly of: Compared;
@@ -583,7 +568,8 @@ const ReceiptVat = ({
     <VatSection
       value={draft}
       onChange={(next) => void save(next)}
-      defaultVatRate={GENERAL_VAT}
+      {...(company === null ? {} : { defaultVatRate: company as Pct2 })}
+      isInTotals
       rateOf={({ item }) => compared.cardRates[item?.id ?? ""] ?? null}
       isSupplier
       hasReasons={!isReadOnly}

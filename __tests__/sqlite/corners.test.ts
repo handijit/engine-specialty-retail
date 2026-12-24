@@ -170,23 +170,52 @@ describe("a price written at the register", () => {
     ).toBe(2 * ONE);
   });
 
-  it("takes the group's VAT, the nearest above it", () => {
+  it("takes the group's VAT, the nearest above it, as it is when it is sold", () => {
     const shop = openCounter();
     const food = shop.save("catalog.group", { name: "Gıda", vat_rate: 100 });
     const drink = shop.save("catalog.group", {
       name: "İçecek",
       parent: food.id,
     });
-    const product = () => shop.product({ group: drink.id }).vat_rate;
-    expect(product()).toBe(100);
+    const cola = shop.product({ group: drink.id });
+    const taken = () => {
+      const { vat, vat_rate: own } = shop.call<Row>(
+        "catalog.product:get",
+        cola.id
+      );
+      expect(own).toBeNull();
+      const { groupName, rate, source } = (
+        vat as { sale: { groupName: string; rate: number; source: string } }
+      ).sale;
+      return [rate, source, groupName];
+    };
+    expect(taken()).toEqual([100, "group", "Gıda"]);
     const own = shop.save(
       "catalog.group",
       { name: "İçecek", vat_rate: 1_000 },
       drink
     );
-    expect(product()).toBe(1_000);
-    shop.save("catalog.group", { vat_rate: null }, own);
-    expect(product()).toBe(100);
+    expect(taken()).toEqual([1_000, "group", "İçecek"]);
+    const without = shop.save("catalog.group", { vat_rate: null }, own);
+    expect(taken()).toEqual([100, "group", "Gıda"]);
+    shop.save("catalog.group", { parent: null }, without);
+    expect(taken()).toEqual([2_000, "company", null]);
+    shop.call("core.settings.save", {
+      key: "company.vat_rate",
+      value: 1_000,
+    });
+    expect(taken()).toEqual([1_000, "company", null]);
+  });
+
+  it("keeps a card's own rate only where it is not its group's", () => {
+    const shop = openCounter();
+    const bread = shop.save("catalog.group", { name: "Ekmek", vat_rate: 100 });
+    const rate = (vat_rate: number) =>
+      shop.product({ group: bread.id, vat_rate }).vat_rate;
+    expect(rate(100)).toBeNull();
+    // A cake at 20 % among breads at 1 %: 120 TL has 20,00 of VAT, not 1,19.
+    expect(rate(2_000)).toBe(2_000);
+    expect(rate(0)).toBe(0);
   });
 
   it("is a scale label's own amount, and needs one to be sold", () => {

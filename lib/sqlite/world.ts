@@ -35,10 +35,13 @@ import type {
   PartyStore,
 } from "@handijitcom/domain-party/sqlite";
 import type {
+  GroupId,
   ProductEvent,
+  ProductId,
   UnitId,
   VariantId,
 } from "@handijitcom/domain-product";
+import { companyVatRate, VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
 import type { ProductService } from "@handijitcom/domain-product/sqlite";
 import { instantToZonedTime } from "@handijitcom/date";
@@ -120,8 +123,11 @@ type VariantHead = {
   readonly tracking: "none" | "lot" | "serial";
   readonly expiryKind: string;
   readonly groupId: string | null;
+  /** What a sale of it takes now: its card's rate, else its group's, else the company's. */
   readonly vatRate: number;
-  /** Why it is sold without VAT (GİB's code); null with VAT, and where the card does not say. */
+  /** The same for buying it. */
+  readonly purchaseVatRate: number;
+  /** Why it is sold without VAT (GİB's code); null with VAT, and where neither the card nor its group says. */
   readonly exemptionCode: string | null;
   readonly salePrice: number | null;
   readonly purchasePrice: number | null;
@@ -147,7 +153,6 @@ type SaleRule = {
 type ServiceCard = {
   readonly code: string;
   readonly name: string;
-  readonly vatRate: number;
 };
 
 /** What keeps the day from being closed, and the page that has it. */
@@ -229,15 +234,22 @@ type RetailWorld = EngineWorld & {
   readonly wall: () => string;
   /** Refuses what another module keeps a finished sale from. */
   readonly checkSale: (cart: string, action: keyof SaleRule) => void;
+  /** The VAT rate of what has no card (`Pct2`): Ayarlar › Firma › "KDV oranı". */
+  readonly companyRate: () => number;
   /** The card a service is sold with (a repair, a fee), made when it is first needed. */
   readonly serviceCard: (card: ServiceCard) => VariantHead;
   /** Who works here, by name; empty for nobody. */
   readonly staffName: (staff: string) => string;
 };
 
+/** A head as it is read: its card's own VAT rate, null where its group or the company gives it. */
+type HeadRow = Omit<VariantHead, "purchaseVatRate" | "vatRate"> & {
+  readonly brand: string;
+  readonly ownVat: number | null;
+};
 const HEAD_SQL = `SELECT v.id AS variantId, p.id AS productId, p.code AS code, p.name AS name,
     u.symbol AS unit, u.decimals AS decimals, p.tracking AS tracking, p.kind AS kind, p.expiry_kind AS expiryKind, p.group_id AS groupId,
-    p.brand AS brand, p.vat_rate AS vatRate, p.exemption_code AS exemptionCode, v.sale_price AS salePrice, v.purchase_price AS purchasePrice,
+    p.brand AS brand, p.vat_rate AS ownVat, p.exemption_code AS exemptionCode, v.sale_price AS salePrice, v.purchase_price AS purchasePrice,
     json_extract(p.custom_json, '$.gold') AS gold,
     (SELECT b.code FROM product_barcode b WHERE b.variant_id = v.id AND b.deleted_at IS NULL
       ORDER BY b.product_unit_id IS NOT NULL, b.created_at, b.id LIMIT 1) AS barcode
@@ -420,7 +432,14 @@ const createWorld = (
           listener(event.movementIds);
     },
   });
+  const settings = createSettingStore(data, {
+    table: SETTING_TABLE,
+    defaults: { ...SETTING_DEFAULTS, [VAT_RATE_SETTING]: program.vatRate },
+  });
+  const companyRate = (): Pct2 | null =>
+    companyVatRate(settings) as Pct2 | null;
   const product = createProductService(data, {
+    companyRate,
     flags: PRODUCT_FLAGS.map(({ value }) => value),
     onEvent: (event) => {
       stock.onProductEvent(event);
@@ -484,13 +503,39 @@ const createWorld = (
   });
 
   const missing = (): never => refuse("NOT_FOUND", "Ürün bulunamadı.");
+  const headOf = ({
+    ownVat,
+    ...row
+  }: HeadRow): VariantHead & {
+    readonly brand: string;
+  } => {
+    const card = {
+      id: row.productId as ProductId,
+      groupId: row.groupId as GroupId | null,
+      vatRate: ownVat as Pct2 | null,
+      exemptionCode: row.exemptionCode,
+    };
+    const sale = product.vat.resolve(card, "sale");
+    return {
+      ...row,
+      vatRate: sale.rate,
+      exemptionCode: sale.exemptionCode,
+      purchaseVatRate: product.vat.resolve(card, "purchase").rate,
+    };
+  };
+  const headWhere = (where: string, id: string): VariantHead => {
+    const row = read.one<HeadRow>(`${HEAD_SQL} AND ${where}`, id);
+    return row === undefined ? missing() : headOf(row);
+  };
   const variantOf = (id: string): VariantHead =>
-    read.one<VariantHead>(
-      `${HEAD_SQL} AND p.id = ? ORDER BY v.created_at, v.id LIMIT 1`,
-      id
-    ) ?? missing();
+    headWhere("p.id = ? ORDER BY v.created_at, v.id LIMIT 1", id);
   const headsWhere: RetailWorld["headsWhere"] = (where, params) =>
-    read.all(`${HEAD_SQL} AND ${where} ORDER BY p.name_sort, p.id`, ...params);
+    read
+      .all<HeadRow>(
+        `${HEAD_SQL} AND ${where} ORDER BY p.name_sort, p.id`,
+        ...params
+      )
+      .map(headOf);
   const outputs = createOutputs({
     data,
     store: createDocTemplateStore(data),
@@ -524,10 +569,8 @@ const createWorld = (
     stock,
     item,
     documents,
-    settings: createSettingStore(data, {
-      table: SETTING_TABLE,
-      defaults: SETTING_DEFAULTS,
-    }),
+    settings,
+    companyRate: () => companyRate() ?? 0,
     outputs: {
       ...outputs,
       register: (provider) =>
@@ -552,7 +595,7 @@ const createWorld = (
     shop,
     scrapStore,
     variantOf,
-    serviceCard: ({ code, name, vatRate }) =>
+    serviceCard: ({ code, name }) =>
       variantOf(
         read.one<{ id: string }>(
           `SELECT id FROM product_product
@@ -567,7 +610,6 @@ const createWorld = (
             baseUnitId: product.units
               .list()
               .find(({ symbol }) => symbol === "adet")?.id as UnitId,
-            vatRate: vatRate as Pct2,
             priceIncludesVat: true,
             variants: [{ id: null, key: "new", sku: code }],
           })
@@ -578,8 +620,7 @@ const createWorld = (
         if (text) refuse("WRONG_STATUS", text);
       }
     },
-    headOf: (id) =>
-      read.one<VariantHead>(`${HEAD_SQL} AND v.id = ?`, id) ?? missing(),
+    headOf: (id) => headWhere("v.id = ?", id),
     headsWhere,
     headsOf: (variants) =>
       new Map(

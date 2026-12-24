@@ -2,6 +2,7 @@ import { ean13CheckDigit } from "@handijitcom/domain-product";
 import { describe, expect, it } from "vitest";
 
 import { ONE, openShop } from "../support/shop";
+import type { Row } from "../support/shop";
 
 const GS = "\u001D";
 const ean = (body: string) => `${body}${String(ean13CheckDigit(body))}`;
@@ -342,7 +343,6 @@ describe("the catalogue's operations", () => {
       barcode: "8690000000005",
       name: "Gofret",
       sale_price: 15 * ONE,
-      vat_rate: 100,
     };
     expect(shop.call("core.undo.peek")).toBeNull();
     const made = shop.call("catalog.product.quickCreate", input);
@@ -416,12 +416,18 @@ describe("the catalogue's operations", () => {
       group: inside.id,
       vat_rate: null,
     });
-    expect(card).toMatchObject({ vat_rate: 0, exemption: "230" });
-    const own = shop.save("catalog.product", { exemption: "351" }, card);
-    expect(own).toMatchObject({ exemption: "351" });
+    const taken = (row: Row) =>
+      (row["vat"] as { sale: { rate: number; exemptionCode: string } }).sale;
+    expect(taken(card)).toMatchObject({ rate: 0, exemptionCode: "230" });
+    const own = shop.save(
+      "catalog.product",
+      { vat_rate: 0, exemption: "351" },
+      card
+    );
+    expect(taken(own)).toMatchObject({ source: "card", exemptionCode: "351" });
     // With VAT there is no reason to give.
     const taxed = shop.save("catalog.product", { vat_rate: 2_000 }, own);
-    expect(taxed).toMatchObject({ vat_rate: 2_000, exemption: null });
+    expect(taken(taxed)).toMatchObject({ rate: 2_000, exemptionCode: null });
     expect(
       shop.save("catalog.group", { vat_rate: 2_000 }, group)
     ).toMatchObject({ vat_rate: 2_000, exemption: null });

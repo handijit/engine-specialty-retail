@@ -253,7 +253,7 @@ const CASES: Readonly<Record<string, readonly Case[]>> = {
           shop.call("purchase.receiving.vat", {
             id,
             lines: [{ line: lines[0]?.line, vatRate: 1_000 }],
-            vatCorrections: [{ rate: 1_000, difference: 1 }],
+            vatCorrections: [{ rate: 1_000, difference: 1, base: 5_000 }],
           }),
         read: () => shop.call("purchase.receiving.compare", { id }),
       };

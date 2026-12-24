@@ -6,6 +6,7 @@ import {
   PATIENT_REPORT,
   omit,
 } from "@handijitcom/engine-specialty-retail";
+import type { GroupId, ProductId } from "@handijitcom/domain-product";
 import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
 import type { AccountId } from "@handijitcom/domain-party";
 import type { RecordService } from "@handijitcom/engine-kit";
@@ -46,6 +47,13 @@ const ONE = 10_000;
 const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
 
 /** What the pharmacist looks at before a month is closed. */
+/** What of an institution's debt is of one VAT rate and reason. */
+type RateShare = {
+  readonly rate: Pct2;
+  readonly code: string | null;
+  readonly name: string;
+  readonly amount: number;
+};
 type PeriodIssue = {
   readonly kind: "draft" | "rejected" | "boxes" | "gap" | "notice";
   readonly claim: string | null;
@@ -100,6 +108,7 @@ const claimsModule = (
     operations,
     outputs,
     party: { ledger },
+    product,
     read,
     record,
     registry,
@@ -361,22 +370,41 @@ const claimsModule = (
     ];
   };
   /** The institution's shares by VAT rate, as the invoice says them. */
-  const sharesByRate = (ids: readonly string[]) =>
-    read.all<{
-      readonly rate: number;
-      readonly code: string | null;
+  const sharesByRate = (ids: readonly string[]): readonly RateShare[] => {
+    const shares = new Map<string, RateShare>();
+    for (const row of read.all<{
+      readonly id: ProductId;
+      readonly groupId: GroupId | null;
+      readonly vatRate: Pct2 | null;
+      readonly exemptionCode: string | null;
       readonly name: string;
       readonly amount: number;
     }>(
-      `SELECT p.vat_rate AS rate, p.exemption_code AS code, MIN(p.name) AS name,
-          SUM(l.institution_amount) AS amount
+      `SELECT p.id AS id, p.group_id AS groupId, p.vat_rate AS vatRate,
+          p.exemption_code AS exemptionCode, p.name AS name, SUM(l.institution_amount) AS amount
         FROM retail_claim_line l JOIN product_variant v ON v.id = l.variant_id
         JOIN product_product p ON p.id = v.product_id
         WHERE l.claim_id IN (SELECT value FROM json_each(?)) AND l.deleted_at IS NULL
-        GROUP BY p.vat_rate, p.exemption_code HAVING SUM(l.institution_amount) > 0
-        ORDER BY p.vat_rate DESC, p.exemption_code`,
+        GROUP BY p.id HAVING SUM(l.institution_amount) > 0
+        ORDER BY p.name_sort, p.id`,
       JSON.stringify(ids)
+    )) {
+      const { exemptionCode: code, rate } = product.vat.resolve(row, "sale");
+      const key = `${String(rate)}/${code ?? ""}`;
+      const known = shares.get(key);
+      shares.set(key, {
+        rate,
+        code,
+        name: known?.name ?? row.name,
+        amount: (known?.amount ?? 0) + row.amount,
+      });
+    }
+    return [...shares.values()].sort(
+      (one, other) =>
+        other.rate - one.rate ||
+        (one.code ?? "").localeCompare(other.code ?? "")
     );
+  };
   const accountOf = (row: PeriodRow): AccountId =>
     world.accountOf(row.institution_contact_id) as AccountId;
 
