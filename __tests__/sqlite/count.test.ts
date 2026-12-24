@@ -114,6 +114,19 @@ describe("a count", () => {
     expect(
       shop.refused("count.entry.add", { session: session.id, code: CODE }).code
     ).toBe("WRONG_STATUS");
+    const paperOf = ({ id }: Row): string =>
+      shop.call<{ html: string }>("outputs.render", {
+        output: "count-diff",
+        record: id,
+      }).html;
+    expect(paperOf(session)).not.toContain("Fark yok.");
+    const clean = open(shop);
+    shop.call("count.entry.add", {
+      session: clean.id,
+      code: CODE,
+      quantity: 6 * ONE,
+    });
+    expect(paperOf(clean)).toContain("Fark yok.");
     const closed = shop.call<Row>("count.session:get", session.id);
     expect(
       shop.refused("count.session.approve", {

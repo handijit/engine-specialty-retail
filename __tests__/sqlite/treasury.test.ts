@@ -308,6 +308,7 @@ describe("the day's end", () => {
     const short = close({ "Has kasası": -2_500 });
     expect(short.differences).toEqual([{ currency: "HAS-G", amount: -2_500 }]);
     expect(short.html).toContain("Eksik 2,500 g has");
+    expect(short.html).toContain("Hareket yok.");
     // Lira first; a dollar till's lack is not made good by the other's surplus.
     expect(
       close({ Kasa: 100, "Dolar kasası": -500, "Dolar kasası 2": 500 })

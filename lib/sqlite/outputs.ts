@@ -71,7 +71,7 @@ ${field("Kapanış", "closedAt | datetime")}
 <table class="hd-table">
 <thead><tr><th>Hareket</th><th class="num">Giren</th><th class="num">Çıkan</th></tr></thead>
 <tbody>
-{{#each till.byKind as row}}<tr><td>{{row.label}}</td><td class="num">{{row.in | amount:till.currency}}</td><td class="num">{{row.out | amount:till.currency}}</td></tr>{{/each}}
+{{#each till.byKind as row}}<tr><td>{{row.label}}</td><td class="num">{{row.in | amount:till.currency}}</td><td class="num">{{row.out | amount:till.currency}}</td></tr>{{else}}<tr><td colspan="3" class="hd-muted">Hareket yok.</td></tr>{{/each}}
 </tbody>
 </table>
 <table class="hd-totals">
@@ -115,8 +115,7 @@ const dayEndTemplate = (
 /** What the person who sold gold signs (`buyback-slip`). */
 const BUYBACK_SOURCE = `{{#if seller}}<p>Yukarıda gramı ve ayarı yazılı ürünü {{total | money}} karşılığında {{company.name}} işletmesine sattım. Ürünün bana ait olduğunu beyan ederim. Satan: {{seller.name}}{{#if seller.nationalId}}, {{seller.nationalId}}{{/if}}, imza.</p>
 <div class="hd-signs"><div><span class="hd-sign__title">Satan</span></div></div>{{/if}}
-<p class="hd-note">Bu fiş gider pusulası yerine geçmez.</p>
-${ACCOUNT_LINE_PARTIAL}`;
+<p class="hd-note">Bu fiş gider pusulası yerine geçmez.</p>`;
 
 /** The engine's printed outputs of money: the data; the look is the packages'. */
 const registerOutputs = (
@@ -208,7 +207,7 @@ const registerOutputs = (
         const basis = goldOf(cart.lines[n] as Cart["lines"][number]);
         return basis === null
           ? line
-          : { ...line, name: `${line.name} · ${goldText(basis)}` };
+          : { ...line, name: `${line.name} · ${goldText(basis, line.name)}` };
       }),
       payments: data.payments.map((row, n) => ({
         ...row,
@@ -244,11 +243,20 @@ const registerOutputs = (
     title: (id) =>
       `${OUTPUT_NAMES[OUTPUT.buybackSlip] as string} ${cartOf(id).receiptNo as string}`,
     data: (id, company) => {
-      const { customerName } = cartOf(id);
+      const { customerName, kind } = cartOf(id);
+      if (kind !== "purchase")
+        refuse("WRONG_STATUS", "Hurda alım fişi yalnız alımdan basılır.");
       const identity = identities.of(id);
       const name = identity?.fullName ?? customerName;
+      const slip = slipData(id, company);
       return {
-        ...slipData(id, company),
+        ...slip,
+        document: {
+          ...slip.document,
+          title: OUTPUT_NAMES[OUTPUT.buybackSlip] as string,
+        },
+        // A person who sells their own gold adds no VAT to it.
+        vatRows: [],
         seller:
           name === "" ? null : { name, nationalId: identity?.nationalId ?? "" },
       };
@@ -321,8 +329,14 @@ const registerOutputs = (
   });
 
   // --- The invoice and the account --------------------------------------------------------------
-  const documentOf = (id: string): CommercialDocument =>
-    documents.get(id) as CommercialDocument;
+  /** Our own invoice, or the one of what came back: a supplier's paper is its own to print. */
+  const documentOf = (id: string): CommercialDocument => {
+    const document = documents.get(id);
+    return document === null ||
+      !["sales_invoice", "sales_return"].includes(document.type)
+      ? refuse("NOT_FOUND", "Fatura bulunamadı.")
+      : document;
+  };
   outputs.register({
     code: OUTPUT.invoice,
     layouts: {

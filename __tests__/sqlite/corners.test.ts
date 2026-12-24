@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { openJeweller } from "../support/jeweller";
 import { CODES, openPharmacy } from "../support/pharmacy";
-import { ONE, openShop } from "../support/shop";
+import { ONE, openShop, writeAddress } from "../support/shop";
 import type { Row } from "../support/shop";
 import { cash, openCounter, request, tl } from "../support/till";
 import type { CartView, Done } from "../support/till";
@@ -572,6 +572,11 @@ describe("a prescription's corners", () => {
       usage: { timesPerDay: 1, continuous: true },
     });
     expect(shop.detail(row).lines[0]?.warnings).toEqual([]);
+    // Printed before the institution's answer: no amount is made up.
+    expect(html(shop, "claim-back", row.id)).toContain(
+      "Tutarlar henüz hesaplanmadı."
+    );
+    expect(html(shop, "claim-back", row.id)).not.toContain("0,00");
     shop.call(
       "claims.claim.complete",
       shop.finish(row, {
@@ -581,6 +586,7 @@ describe("a prescription's corners", () => {
       })
     );
     expect(html(shop, "claim-back", row.id)).toContain("Rapor R1");
+    expect(html(shop, "claim-back", row.id)).toContain("100,00 TL");
     const [found] = shop
       .call<{ kind: string }[]>("shell.search", {
         text: "Elif Kara",
@@ -935,6 +941,7 @@ describe("a program with fewer modules", () => {
     });
     const tea = small.stocked({ name: "Çay" });
     small.sale(tea, 1, [cash(100)]);
+    writeAddress(small);
     expect(html(small, "privacy-notice", customer(small).id)).not.toContain(
       "reçete"
     );

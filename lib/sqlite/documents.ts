@@ -23,6 +23,8 @@ type Sheet = {
   readonly boxes: readonly Box[];
   readonly heading: string;
   readonly cells: readonly Cell[];
+  /** What the table says when it has no line; a paper that always has one leaves it out. */
+  readonly empty?: string;
   /** `breakdown`: a commercial document's own amounts (`facts.breakdown`, `breakdownRows`). */
   readonly totals: "breakdown" | readonly Box[];
   readonly signatures?: readonly string[];
@@ -32,6 +34,7 @@ type Sheet = {
 const sheetTemplate = ({
   boxes,
   cells,
+  empty,
   heading,
   key,
   output,
@@ -54,7 +57,7 @@ ${boxes
   )
   .join("\n")}
 </div>
-{{#if facts.note}}<p>{{facts.note}}</p>{{/if}}
+{{#if facts.note}}<p class="hd-note">{{facts.note}}</p>{{/if}}
 <div class="hd-section">02 · ${heading}</div>
 <table class="hd-table">
   <thead><tr>${cells
@@ -64,7 +67,11 @@ ${boxes
 {{#each lines as line}}    <tr>${cells
       .map((cell) => `<td${numeric(cell)}>{{${cell.value}}}</td>`)
       .join("")}</tr>
-{{/each}}  </tbody>
+${
+  empty === undefined
+    ? ""
+    : `{{else}}    <tr><td colspan="${String(cells.length)}" class="hd-muted">${empty}</td></tr>\n`
+}{{/each}}  </tbody>
 </table>
 <table class="hd-totals"><tbody>${
       totals === "breakdown"

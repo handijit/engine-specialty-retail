@@ -24,6 +24,11 @@ const person = (shop: Counter, values: object = {}): Row =>
     kind: "customer",
     ...values,
   });
+/** Every name the paper carries beside its letterhead. */
+const headingOf = (html: string): string[] =>
+  [...html.matchAll(/class="hd-letterhead__title"[^>]*>([^<]*)</g)].map(
+    ([, name]) => name as string
+  );
 const issue = (shop: Counter, { id, version }: Draft) =>
   shop.call<{ id: string; number: string }>("billing.invoice.issue", {
     invoice: id,
@@ -133,6 +138,7 @@ describe("a debt collected", () => {
       params: { currency: "TRY", from: "2026-12-01", to: "2026-12-31" },
     });
     expect(html).toContain(`Satış ${sale.number}`);
+    expect(headingOf(html)).toEqual(["Hesap dökümü"]);
     expect(
       shop.call<{ tables: object[] }>("outputs.excel", asked).tables
     ).toHaveLength(1);
@@ -141,6 +147,7 @@ describe("a debt collected", () => {
       ...letter,
       params: { from: "2026-12-01", to: "2026-12-31" },
     });
+    expect(headingOf(whole.html)).toEqual(["Mutabakat mektubu"]);
     expect(whole.html).toContain("Mutabık değilseniz");
     expect(whole.html).toContain(ayse.name);
   });

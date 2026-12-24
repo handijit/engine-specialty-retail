@@ -20,6 +20,7 @@ const openBench = () => {
   const person = shop.save("party.contact", {
     name: "Elif Kara",
     kind: "customer",
+    phone: "+905329000007",
   });
   const workshop = shop.save("party.contact", {
     name: "Usta Atölye",
@@ -93,6 +94,7 @@ describe("a piece left for repair", () => {
         record: job,
       }).html;
     expect(slip()).toContain("KABUL FİŞİ");
+    expect(slip()).toContain("0532 900 00 07");
     expect(slip()).toContain("Mali değeri yoktur, bilgi amaçlıdır.");
     shop.step("advance", job, { to: "workshop" });
     // 12,40 g in, 12,10 g back: 0,30 g is over the scale's 0,20 g.

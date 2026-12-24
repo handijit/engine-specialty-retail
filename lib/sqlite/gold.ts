@@ -237,9 +237,10 @@ const createGold = ({ read }: Pick<RetailWorld, "read">): Gold => {
   return { cardOf, coin, jewel, value };
 };
 
-/** Has gram, işçilik ve dayanak: what a line of gold says under its name. */
-const goldText = (basis: GoldBasis): string =>
-  `${basis.carat} ayar · ${said(basis.net, "g")} · has ${said(basis.fine * 10, "g")}` +
+/** Has gram, işçilik ve dayanak: what a line of gold says under or after its name, which may carry its karat. */
+const goldText = (basis: GoldBasis, name = ""): string =>
+  (name.includes(`${basis.carat} ayar`) ? "" : `${basis.carat} ayar · `) +
+  `${said(basis.net, "g")} · has ${said(basis.fine * 10, "g")}` +
   (basis.labour === 0 ? "" : ` · işçilik ${String(basis.labour)} milyem`);
 
 export type { Gold, GoldBasis, GoldCard, LabourRow, Valued, Weighed };

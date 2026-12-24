@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ONE } from "../support/shop";
+import { ONE, writeAddress } from "../support/shop";
 import type { Row } from "../support/shop";
 import { cash } from "../support/till";
 import type { CartView } from "../support/till";
@@ -139,12 +139,40 @@ describe("a medicine kept for a patient", () => {
     expect(
       shop.refused("outputs.render", slip(debt("short_given").id)).code
     ).toBe("WRONG_STATUS");
+  });
+
+  it("is told of the pharmacy by its legal name and address, not before it has one", () => {
+    const shop = openPharmacy();
+    const notice = { output: "privacy-notice", record: shop.patient.id };
+    expect(shop.refused("outputs.render", notice).message).toContain(
+      "Ayarlar › Firma"
+    );
+    writeAddress(shop);
+    const words = () =>
+      shop.call<{ html: string }>("outputs.render", notice).html;
+    expect(words()).toContain("reçete, rapor ve ilaç bilginiz");
+    expect(words()).toMatch(
+      /Veri sorumlusu:<\/strong> Demir Ticaret, Çarşı Cad\. 4/
+    );
+    writeAddress(shop, { legal_name: "Demir Eczacılık Ltd. Şti." });
+    expect(words()).toMatch(
+      /Veri sorumlusu:<\/strong> Demir Eczacılık Ltd\. Şti\., Çarşı/
+    );
+  });
+});
+
+describe("a supplier's document", () => {
+  it("is printed as what came in, never as an invoice of ours", () => {
+    const shop = openPharmacy();
+    const { id } = shop.receive(CODES[1], ["B1"]);
+    const print = (output: string) => ({ output, record: id });
     expect(
-      shop.call<{ html: string }>("outputs.render", {
-        output: "privacy-notice",
-        record: shop.patient.id,
-      }).html
-    ).toContain("reçete, rapor ve ilaç bilginiz");
+      shop.call<{ html: string }>("outputs.render", print("receiving-slip"))
+        .html
+    ).toContain("MAL KABUL FİŞİ");
+    expect(shop.refused("outputs.render", print("invoice")).message).toBe(
+      "Fatura bulunamadı."
+    );
   });
 });
 

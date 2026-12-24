@@ -514,6 +514,25 @@ describe("an institution's month", () => {
         record: shop.month().id,
       }).html
     ).toContain("DÖNEM İCMALİ");
+    // The paper's own sum closes: the total, less what the patients paid and the fees.
+    const amountOf = (label: string): number => {
+      const found = new RegExp(
+        `<td>${label}</td><td class="num">(-?[\\d.,]+) TL`
+      ).exec(
+        shop.call<{ html: string }>("outputs.render", {
+          output: "period-summary",
+          record: shop.month().id,
+        }).html
+      )?.[1] as string;
+      return Number(found.replaceAll(".", "").replace(",", "."));
+    };
+    expect(amountOf("Hasta payı")).toBeLessThan(0);
+    expect(amountOf("Muayene payı")).toBe(-20);
+    expect(
+      amountOf("Reçete toplamı") +
+        amountOf("Hasta payı") +
+        amountOf("Muayene payı")
+    ).toBe(amountOf("Kurumdan alacak"));
     const [values] = shop
       .call<{ rows: { values: object }[] }>("dashboard.report.page", {
         id: "claims.periods",

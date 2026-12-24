@@ -255,6 +255,7 @@ const countModule = (
         key: "count.difference",
         output: OUTPUT.countDifference,
         heading: "FARKLAR",
+        empty: "Fark yok.",
         boxes: [
           { label: "Kapsam", value: "facts.scope" },
           { label: "Başlangıç", value: "facts.openedAt | datetime" },

@@ -16,6 +16,17 @@ const slipOf = (
   shop.call<{ html: string }>("outputs.render", { output, record: id }).html;
 
 describe("a jewel", () => {
+  it("says its karat once on the slip, whether or not its name does", () => {
+    const shop = openJeweller();
+    const lineOf = (name: string): string => {
+      const jewel = shop.gold("jewel", { name });
+      shop.add(jewel, 1, { unit: shop.piece(jewel, 10).id });
+      return slipOf(shop, "sale-slip", shop.complete([cash(58_560)]));
+    };
+    expect(lineOf("Bilezik")).toContain("Bilezik · 22 ayar · 10 g · has");
+    expect(lineOf("Bilezik, 22 ayar")).toContain("Bilezik, 22 ayar · 10 g");
+  });
+
   it("is priced by its gold and labour, its VAT on what is over the bullion", () => {
     const shop = openJeweller();
     const bangle = shop.gold("jewel");
@@ -232,12 +243,27 @@ describe("gold as money", () => {
     expect(shop.onHand(scrap.id)).toBe(10 * ONE);
     expect(shop.held("Kasa")).toBe(tl(60_000 - 54_044));
     expect(slipOf(shop, "buyback-slip", bought)).toContain("Satan: Ali Er");
+    expect(slipOf(shop, "buyback-slip", bought)).toMatch(
+      />Hurda alım fişi<\/div>/
+    );
+    // What was sold to a person is not what they sold to us.
+    expect(slipOf(shop, "buyback-slip", bought)).not.toMatch(
+      /Önceki borcunuz|KDV/
+    );
     expect(slipOf(shop, "buyback-slip", bought)).toContain(
       "Mali değeri yoktur, bilgi amaçlıdır."
     );
     expect(slipOf(shop, "buyback-slip", bought)).toContain(
       "gider pusulası yerine geçmez"
     );
+
+    // A sale has no such paper, by the number of its slip or by any other.
+    expect(
+      shop.refused("outputs.render", {
+        output: "buyback-slip",
+        record: shop.sale(shop.gold("coin"), 1, [cash(10_400)]).id,
+      }).code
+    ).toBe("WRONG_STATUS");
 
     // Taken off what the person owes instead of paid.
     shop.add(shop.gold("coin"), 1);

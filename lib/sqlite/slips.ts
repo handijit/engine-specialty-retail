@@ -38,7 +38,7 @@ ${facts(
   row("Fiş no", "{{number}}"),
   row("Tarih", "{{day | day}}"),
   row("Müşteri", "{{customer}}"),
-  rowIf("phone", "Telefon"),
+  rowIf("phone", "Telefon", "phone | phone"),
   row("Ürün", "{{piece}}"),
   rowIf("condition", "Taş ve durumu"),
   rowIf("wanted", "İstenen işlem"),
@@ -70,15 +70,15 @@ ${facts(
 <table class="hd-table">
 <thead><tr><th>İlaç</th><th class="num">Miktar</th><th class="num">Tutar</th><th class="num">Hasta</th><th class="num">Kurum</th></tr></thead>
 <tbody>
-{{#each lines as line}}<tr><td>{{line.name}}{{#if line.detail}}<br>{{line.detail}}{{/if}}</td><td class="num">{{line.quantity}}</td><td class="num">{{line.retail | amount}}</td><td class="num">{{line.patient | amount}}</td><td class="num">{{line.institution | amount}}</td></tr>
+{{#each lines as line}}<tr><td>{{line.name}}{{#if line.detail}}<br>{{line.detail}}{{/if}}</td><td class="num">{{line.quantity}}</td>${["retail", "patient", "institution"].map((part) => `<td class="num">{{#if line.isPriced}}{{line.${part} | amount}}{{else}}–{{/if}}</td>`).join("")}</tr>
 {{/each}}</tbody>
 </table>
-<table class="hd-totals">
+{{#if isPriced}}<table class="hd-totals">
 ${row("Hasta payı", "{{patientShare | money}}")}
 ${rowIf("priceDifference", "İçinde fiyat farkı", "priceDifference | money")}
 ${rowIf("examFee", "Muayene payı", "examFee | money")}
 ${row("Kurum payı", "{{institutionShare | money}}")}
-</table>
+</table>{{else}}<p class="hd-note">Tutarlar henüz hesaplanmadı.</p>{{/if}}
 ${signs("İlacı teslim alan")}
 {{> footer}}`;
 
@@ -93,7 +93,8 @@ const PERIOD_SOURCE = `{{> letterhead}}
 </table>
 <table class="hd-totals">
 ${row("Reçete toplamı", "{{total | money}}")}
-${rowIf("examFees", "Kesilecek muayene payı", "examFees | money")}
+${rowIf("patientShare", "Hasta payı", "patientShare | money")}
+${rowIf("examFees", "Muayene payı", "examFees | money")}
 ${row("Kurumdan alacak", "{{owed | money}}")}
 </table>
 <p>Dönem {{period}}: {{count}} reçete, toplam {{total | money}}, ekleriyle teslim edilmiştir.</p>
@@ -116,7 +117,7 @@ ${NOT_FISCAL}
 
 /** Aydınlatma metni (6698 md. 10): the rights are the law's, the rest is the shop's own work. */
 const PRIVACY_SOURCE = `{{> letterhead}}
-<p><strong>Veri sorumlusu:</strong> {{company.name}}{{#if company.address}}, {{company.address}}{{/if}}{{#if company.phone}}, {{company.phone}}{{/if}}</p>
+<p><strong>Veri sorumlusu:</strong> {{controller}}, {{company.address}}{{#if company.phone}}, {{company.phone | phone}}{{/if}}</p>
 <p><strong>Hangi verileriniz:</strong> {{data}}</p>
 <p><strong>Neden ve hangi hukuki sebeple:</strong> {{purpose}}</p>
 <p><strong>Nasıl topluyoruz:</strong> İşlem sırasında sizden sözlü ve yazılı olarak alıp bilgisayarımıza kaydederiz.</p>
@@ -274,8 +275,14 @@ const registerSlips = (
       `${OUTPUT_NAMES[OUTPUT.claimBack] as string} ${claimOf(id).no as string}`,
     data: (id, company) => {
       const claim = claimOf(id);
+      const sold = claims.linesOf(id);
       return {
         company,
+        isPriced:
+          claim.cart_id !== null ||
+          (claim.patient_share as number) +
+            (claim.institution_share as number) !==
+            0,
         document: { title: "REÇETE", subtitle: claim.no },
         claimOn: claim.claim_on,
         patient: claim.patient,
@@ -286,7 +293,7 @@ const registerSlips = (
         place: [claim.group_code, claim.seq_no].filter(Boolean).join(" / "),
         prescriber: claim.prescriber,
         facility: claim.facility,
-        lines: claims.linesOf(id).map((line) => {
+        lines: sold.map((line) => {
           const head = headOf(line.variant_id);
           const boxes = serialsOf(line);
           return {
@@ -307,6 +314,7 @@ const registerSlips = (
               .filter(Boolean)
               .join(" · "),
             quantity: said(line.qty, head.unit),
+            isPriced: line.retail_amount !== 0,
             retail: line.retail_amount,
             patient: line.patient_amount,
             institution: line.institution_amount,
@@ -347,15 +355,17 @@ const registerSlips = (
         rows.reduce((all, each) => all + (each[field] as number), 0);
       const billed = sum("institution_share");
       const examFees = sum("exam_fee");
+      // As the screens write a month: 11.2026.
+      const month = (period.period as string).split("-").reverse().join(".");
       return {
         company,
         document: {
           title: "DÖNEM İCMALİ",
-          subtitle: [period.institution, period.period, period.group_code]
+          subtitle: [period.institution, month, period.group_code]
             .filter(Boolean)
             .join(" · "),
         },
-        period: period.period,
+        period: month,
         count: rows.length,
         claims: rows.map((each) => ({
           seq: each.seq_no,
@@ -368,7 +378,9 @@ const registerSlips = (
           institutionShare: each.institution_share,
         })),
         total: sum("patient_share") + billed,
-        examFees,
+        // Both come off the total, so that the paper's own sum closes.
+        patientShare: 0 - sum("patient_share"),
+        examFees: 0 - examFees,
         owed: billed - examFees,
       };
     },
@@ -412,6 +424,13 @@ const registerSlips = (
     layouts: { A4: template(OUTPUT.privacyNotice, "A4", PRIVACY_SOURCE) },
     data: (id, company) => ({
       company,
+      // The person writes to the address: without one the text would send them nowhere.
+      controller: company.address
+        ? company.legalName || company.name
+        : refuse(
+            "INVALID",
+            "Bilgilendirme metninde işletmenin adresi yazar. Ayarlar › Firma'da adresinizi yazıp yeniden yazdırın."
+          ),
       document: {
         title: "KİŞİSEL VERİLERİNİZ HAKKINDA BİLGİLENDİRME",
         subtitle: "",

@@ -114,5 +114,16 @@ const openShop = (options: TestWorldOptions = {}): Shop => {
   };
 };
 
+/** The shop's name and address as Ayarlar › Firma has them. */
+const writeAddress = (shop: Pick<Shop, "call">, more: object = {}): void => {
+  const { version } = shop.call<Row>("core.company.get");
+  shop.call("core.company.save", {
+    version,
+    name: "Demir Ticaret",
+    address: "Çarşı Cad. 4",
+    ...more,
+  });
+};
+
 export type { Row, Shop };
-export { ONE, openShop };
+export { ONE, openShop, writeAddress };

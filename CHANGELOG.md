@@ -54,8 +54,12 @@ All notable changes to this package are documented here. The format follows
   is what a program's ready lists and sample write with.
 - A supplier's taxes beside VAT are named on the receiving, its slip and the export, and are part of the cost.
 - An open list or product shows the new prices when a bulk price change ends or is taken back.
-- Requires @handijitcom/engine-kit ^2.25.0, @handijitcom/app-kit ^8.8.0, @handijitcom/ui ^4.22.0,
-  @handijitcom/data ^2.16.0, @handijitcom/tr-codes ^1.5.0, @handijitcom/domain-commercial-document ^2.16.1,
-  @handijitcom/domain-product ^3.5.1,
-  @handijitcom/domain-treasury ^3.10.0, @handijitcom/domain-party ^1.12.0, @handijitcom/report ^1.6.4
-  and @handijitcom/devices ^1.1.0.
+- The papers say only what is so: a prescription not priced yet has no amounts, a month's summary closes to
+  the kuruş, an empty table says it is empty, the privacy notice waits for the shop's address, and a scrap
+  slip or an invoice is printed from no other record.
+- Requires @handijitcom/engine-kit ^2.25.0, @handijitcom/app-kit ^8.18.2, @handijitcom/ui ^4.23.1,
+  @handijitcom/electron ^2.7.0, @handijitcom/print ^1.6.0, @handijitcom/document-theme ^1.8.1,
+  @handijitcom/doc-template ^1.7.0, @handijitcom/data ^2.18.0, @handijitcom/report ^1.8.0,
+  @handijitcom/tr-codes ^1.5.0, @handijitcom/devices ^1.1.0, @handijitcom/domain-commercial-document ^2.24.1,
+  @handijitcom/domain-party ^1.16.1, @handijitcom/domain-product ^3.6.0, @handijitcom/domain-stock ^2.7.0
+  and @handijitcom/domain-treasury ^3.14.1.

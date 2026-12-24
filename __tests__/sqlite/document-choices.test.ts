@@ -25,6 +25,7 @@ const open = () => {
     version,
     name: "Demir Ticaret",
     phone: "0262 111 22 33",
+    address: "Çarşı Cad. 4",
   });
   const page = (output: string, record: string): string =>
     shop.call<{ html: string }>("outputs.render", { output, record }).html;
