@@ -79,17 +79,21 @@ const messagingModule = (world: RetailWorld): OperationTable => {
     today: clock.today,
   } as never);
 
+  world.registry.scans.push(followups.scan);
+
   return operationTable(operations, "messaging", {
     // Run when the program opens and once a day: what no longer waits closes by itself.
     "messaging.reminders.scan": operation({
       input: IN.noInput,
       write: true,
-      run: () => {
-        followups.rules.seed(
-          REMINDERS.map(({ code, name }) => ({ code, name, trigger: code }))
-        );
-        return followups.scan();
-      },
+      run: () =>
+        // Nobody wrote these: they do not stop a merge from being taken back.
+        world.party.contacts.derived(() => {
+          followups.rules.seed(
+            REMINDERS.map(({ code, name }) => ({ code, name, trigger: code }))
+          );
+          return followups.scan();
+        }),
     }),
     "messaging.reminders.list": operation({
       input: z.object({

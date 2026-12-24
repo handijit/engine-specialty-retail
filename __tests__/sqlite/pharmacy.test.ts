@@ -118,6 +118,88 @@ describe("a medicine's usage", () => {
   });
 });
 
+describe("two cards of one patient, wrongly joined", () => {
+  it("go back with their own reminders, unless one was answered since", () => {
+    const shop = openPharmacy();
+    const twin = shop.save("party.contact", {
+      name: "Elif Karaca",
+      kind: "patient",
+    });
+    const report = (patient: string, report_no: string, ends_on: string) =>
+      shop.save("claims.report", { patient, report_no, ends_on });
+    const scan = () => shop.call("messaging.reminders.scan");
+    type Waiting = {
+      id: string;
+      version: number;
+      contact: string;
+      day: string;
+    };
+    const waiting = () =>
+      shop
+        .call<Waiting[]>("messaging.reminders.list", {})
+        .sort((a, b) => a.day.localeCompare(b.day));
+    const whose = () => waiting().map(({ contact, day }) => [contact, day]);
+    const merge = () =>
+      shop.call("party.duplicates.merge", {
+        keep: shop.patient.id,
+        merge: twin.id,
+        version: shop.call<Row>("party.contact:get", twin.id).version,
+      });
+    const unmerge = { merge: twin.id };
+    report(shop.patient.id, "R1", "2026-12-25");
+    report(twin.id, "R2", "2026-12-26");
+    scan();
+    const before = whose();
+    expect(before).toHaveLength(2);
+
+    merge();
+    // The day's own scan writes for the card that stayed; the user wrote nothing.
+    scan();
+    expect(new Set(whose().map(([contact]) => contact))).toEqual(
+      new Set([shop.patient.id])
+    );
+    shop.call("party.duplicates.unmerge", unmerge);
+    expect(whose()).toEqual(before);
+
+    merge();
+    report(shop.patient.id, "R3", "2026-12-27");
+    expect(shop.refused("party.duplicates.unmerge", unmerge).code).toBe(
+      "BLOCKED"
+    );
+  });
+
+  it("stay joined once a reminder the scan opened was answered", () => {
+    const shop = openPharmacy();
+    const twin = shop.save("party.contact", {
+      name: "Elif Karaca",
+      kind: "patient",
+    });
+    shop.save("claims.report", {
+      patient: twin.id,
+      report_no: "R2",
+      ends_on: "2026-12-26",
+    });
+    shop.call("party.duplicates.merge", {
+      keep: shop.patient.id,
+      merge: twin.id,
+      version: twin.version,
+    });
+    shop.call("messaging.reminders.scan");
+    const [reminder] = shop.call<{ id: string; version: number }[]>(
+      "messaging.reminders.list",
+      {}
+    );
+    shop.call("messaging.reminders.result", {
+      reminder: reminder?.id,
+      version: reminder?.version,
+      outcome: "reached",
+    });
+    expect(
+      shop.refused("party.duplicates.unmerge", { merge: twin.id }).code
+    ).toBe("BLOCKED");
+  });
+});
+
 describe("a medicine kept for a patient", () => {
   it("has its slip; one the patient owes does not", () => {
     const shop = openPharmacy();

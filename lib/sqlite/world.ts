@@ -166,6 +166,8 @@ type Registry = {
   readonly priceListeners: ((change: PriceChanged) => void)[];
   /** Told after "Geri al" took a step back: later writes that cannot be undone may stand on it. */
   readonly undoListeners: (() => void)[];
+  /** The scans that open reminders by themselves: run again once a merge of two cards is taken back. */
+  readonly scans: (() => unknown)[];
   /** Told of the stock's movements when they are written, their undoing among them. */
   readonly movementListeners: ((movements: readonly MovementId[]) => void)[];
   /** What Ctrl+K finds. */
@@ -344,6 +346,7 @@ const createWorld = (
     productListeners: [],
     priceListeners: [],
     undoListeners: [],
+    scans: [],
     movementListeners: [],
     dayBlockers: [],
     saleRules: [],
@@ -374,6 +377,9 @@ const createWorld = (
     kinds: PARTY_KINDS,
     onAccountMerge: moved("party.account"),
     onContactMerge: moved("party.contact"),
+    onContactUnmerge: () => {
+      for (const scan of registry.scans) scan();
+    },
   });
   const cards = contactRecordService(party, {
     context: data,
