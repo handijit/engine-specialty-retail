@@ -57,9 +57,13 @@ All notable changes to this package are documented here. The format follows
 - The papers say only what is so: a prescription not priced yet has no amounts, a month's summary closes to
   the kuruş, an empty table says it is empty, the privacy notice waits for the shop's address, and a scrap
   slip or an invoice is printed from no other record.
-- Requires @handijitcom/engine-kit ^2.25.0, @handijitcom/app-kit ^8.18.2, @handijitcom/ui ^4.23.1,
+- Goods sold without VAT carry why ("KDV'siz satış nedeni", GİB's codes, on the product or its group): the invoice
+  and its file take it, and without one no invoice is made; the program supposes none.
+- A statement names the shop's own movements in words ("Hastadan alınan muayene payı", "Has borç"), and a
+  supplier's says "Ödenen" and "Alacak". A pharmacy month's invoice shows the exam fees taken off it.
+- Requires @handijitcom/engine-kit ^2.26.0, @handijitcom/app-kit ^8.19.3, @handijitcom/ui ^4.23.1,
   @handijitcom/electron ^2.7.0, @handijitcom/print ^1.6.0, @handijitcom/document-theme ^1.8.1,
   @handijitcom/doc-template ^1.8.0, @handijitcom/data ^2.18.0, @handijitcom/report ^1.8.0,
-  @handijitcom/tr-codes ^1.5.0, @handijitcom/devices ^1.1.0, @handijitcom/domain-commercial-document ^2.24.1,
-  @handijitcom/domain-party ^1.16.1, @handijitcom/domain-product ^3.6.0, @handijitcom/domain-stock ^2.7.0
+  @handijitcom/tr-codes ^1.5.0, @handijitcom/devices ^1.1.0, @handijitcom/domain-commercial-document ^2.24.2,
+  @handijitcom/domain-party ^1.17.1, @handijitcom/domain-product ^3.6.0, @handijitcom/domain-stock ^2.7.0
   and @handijitcom/domain-treasury ^3.14.1.

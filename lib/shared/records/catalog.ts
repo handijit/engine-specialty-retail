@@ -2,6 +2,7 @@ import { PRODUCT_FIELDS, SYSTEM_UNITS } from "@handijitcom/domain-product";
 import { defineRecord } from "@handijitcom/engine-kit";
 import type { FieldMap, RecordDefinition } from "@handijitcom/engine-kit";
 
+import { NO_VAT_REASONS } from "../exemptions";
 import { EXPIRY_KIND_OPTIONS } from "../expiry";
 import { CARATS, GOLD_KINDS } from "../gold";
 import { omit } from "../omit";
@@ -79,6 +80,13 @@ const PRODUCT = defineRecord({
       min: 0,
       max: 10_000,
       help: "Boş bırakılırsa ürün grubunun KDV oranı yazılır.",
+    },
+    exemption: {
+      kind: "choice",
+      label: "KDV'siz satış nedeni",
+      options: NO_VAT_REASONS,
+      visibleWhen: { field: "vat_rate", is: [0] },
+      help: "Fatura bu nedenle kesilir. Boş bırakılırsa ürün grubununki yazılır; emin değilseniz mali müşavirinize sorun.",
     },
     sale_price: {
       ...PRODUCT_FIELDS.sale_price,
@@ -282,6 +290,13 @@ const PRODUCT_GROUP = defineRecord({
       min: 0,
       max: 10_000,
       help: "Gruba eklenen yeni ürüne yazılır. Boşsa üst grubunki geçerlidir.",
+    },
+    exemption: {
+      kind: "choice",
+      label: "KDV'siz satış nedeni",
+      options: NO_VAT_REASONS,
+      visibleWhen: { field: "vat_rate", is: [0] },
+      help: "Gruba eklenen KDV'siz ürüne yazılır.",
     },
     product_count: { kind: "integer", label: "Ürün", readOnly: true },
   },

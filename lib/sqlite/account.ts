@@ -6,15 +6,31 @@ import type {
   OpenDebt,
   StatementSource,
 } from "@handijitcom/domain-party";
+import { PARTY_RECORD_TYPES, PARTY_TEXTS } from "@handijitcom/domain-party";
 import { customerStatement } from "@handijitcom/domain-party/sqlite";
 
 import {
+  DEDUCTION_SOURCE,
   DOCUMENT_SOURCE,
+  EXAM_SOURCE,
   PERIOD_SOURCE,
   SALE_SOURCE,
   SCRAP_SOURCE,
 } from "./sources";
 import type { RetailWorld } from "./world";
+
+/** The engine's own movements as a statement and a letter name them; the shared ones have theirs. */
+const OWN_KINDS: Readonly<Record<string, string>> = {
+  exam_fee: "Hastadan alınan muayene payı",
+  claim_deduction: "Kurum kesintisi",
+  gold_debt: "Has borç",
+  labour: "İşçilik borcu",
+  wastage: "Fire",
+};
+const PEOPLE_TEXTS: typeof PARTY_TEXTS = {
+  ...PARTY_TEXTS,
+  movementKinds: { ...PARTY_TEXTS.movementKinds, ...OWN_KINDS },
+};
 
 /** A person's account in one currency, as a page and a slip say it. */
 type AccountState = AccountSummary & { readonly overdue: number };
@@ -69,7 +85,22 @@ const createAccounts = ({
     ) as { label: string; document: string; documentId: string };
     return { ...row, number: row.label };
   };
-  const sources = new Map([
+  /**
+   * A movement of the engine's own kind; its sources write no other. Only a `movement` is taken
+   * back from the statement, what a month wrote (`period`) is not.
+   */
+  const ownKind =
+    (document: "movement" | "period"): StatementSource =>
+    (documentId, { kind }) => ({
+      document,
+      documentId,
+      number: "",
+      label: OWN_KINDS[kind] as string,
+    });
+  const sources = new Map<string, StatementSource>([
+    [PARTY_RECORD_TYPES.movement, ownKind("movement")],
+    [EXAM_SOURCE, ownKind("period")],
+    [DEDUCTION_SOURCE, ownKind("period")],
     [SALE_SOURCE, named("sale", "Satış")],
     [DOCUMENT_SOURCE, purchase],
     [
@@ -144,4 +175,4 @@ const createAccounts = ({
 };
 
 export type { AccountState, PeopleAccounts };
-export { createAccounts };
+export { createAccounts, PEOPLE_TEXTS };

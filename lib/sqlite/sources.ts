@@ -19,6 +19,10 @@ const SALE_SOURCE = "pos.cart";
 /** An institution's month: its one debt, and its invoice's origin. */
 const PERIOD_SOURCE = "retail.claim_period";
 
+/** What the patients paid the pharmacy for the visit, and what the institution kept back of the month. */
+const EXAM_SOURCE = "retail.claim_exam_fee";
+const DEDUCTION_SOURCE = "retail.claim_deduction";
+
 /** A person of domain-party, as a cart and an attachment name them. */
 const CONTACT = "party.contact";
 
@@ -70,7 +74,9 @@ export type { MovementDocument };
 export {
   CONTACT,
   COUNT_SOURCE,
+  DEDUCTION_SOURCE,
   DOCUMENT_SOURCE,
+  EXAM_SOURCE,
   HAND_SOURCE,
   movementDocuments,
   PERIOD_SOURCE,

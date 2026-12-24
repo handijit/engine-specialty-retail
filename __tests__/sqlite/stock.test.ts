@@ -381,6 +381,14 @@ describe("what is kept for a customer or owed by one", () => {
       });
     const kept = open("held_for_customer");
     expect(shop.onHand(drug.id)).toBe(10 * ONE);
+    // Its slip says the note as it is now.
+    const said = shop.save("stock.item-debt", { note: "Akşam alacak" }, kept);
+    expect(
+      shop.call<{ html: string }>("outputs.render", {
+        output: "deposit-slip",
+        record: said.id,
+      }).html
+    ).toContain("Akşam alacak");
     const owed = open("short_given");
     expect(shop.onHand(drug.id)).toBe(8 * ONE);
     expect(
@@ -412,8 +420,8 @@ describe("what is kept for a customer or owed by one", () => {
       }).code
     ).toBe("WRONG_STATUS");
     shop.call("stock.item-debt.close", {
-      id: kept.id,
-      version: kept.version,
+      id: said.id,
+      version: said.version,
       returned: true,
     });
     const third = open("short_given", ONE);

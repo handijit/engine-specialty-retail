@@ -33,6 +33,7 @@ const RULES: Readonly<Record<string, z.ZodType>> = {
   [SETTING.discountLimit]: rate,
   [SETTING.staffLimits]: z.record(IN.id, rate),
   [SETTING.groupVat]: z.record(IN.id, rate),
+  [SETTING.groupExemption]: z.record(IN.id, z.string().regex(/^\d{3}$/u)),
   [SETTING.reminderDays]: z.number().int().min(1).max(365),
   [SETTING.coolers]: z
     .array(

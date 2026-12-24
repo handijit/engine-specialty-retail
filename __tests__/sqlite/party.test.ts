@@ -153,6 +153,13 @@ describe("a person's account", () => {
         state.map(({ balance, currency }) => [currency, balance])
       )
     ).toMatchObject({ "HAS-G": -9_160, TRY: tl(-500) });
+    // Named in the shop's words, and taken back from the line itself.
+    expect(
+      shop.call<{ rows: object[] }>("party.account.statement", {
+        contact: maker.id,
+        currency: "HAS-G",
+      }).rows
+    ).toMatchObject([{ label: "Has borç", document: "movement", id: debt }]);
     shop.call("party.movement.reverse", { movement: debt, reason: "Mükerrer" });
     expect(
       shop.refused("party.movement.reverse", { movement: "yok", reason: "x" })

@@ -58,6 +58,7 @@ const SETTING = Object.freeze({
   staffLimits: "limit.staffDiscount",
   /** The VAT rate a group gives its new products (`Pct2`), by the group's id. */
   groupVat: "catalog.groupVat",
+  groupExemption: "catalog.groupExemption",
   /** How many days ahead Son kullanma looks. */
   expiryDays: "expiry.days",
   /** The label sizes, by the label's kind. */
@@ -103,6 +104,7 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   [SETTING.discountLimit]: 1_000,
   [SETTING.staffLimits]: {},
   [SETTING.groupVat]: {},
+  [SETTING.groupExemption]: {},
   [SETTING.expiryDays]: 90,
   [SETTING.shelfLabel]: "60x40",
   [SETTING.discountLabel]: "60x40",

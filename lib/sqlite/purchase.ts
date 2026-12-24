@@ -14,7 +14,7 @@ import type { RetailWorld, StoredRow, VariantHead } from "./world";
 
 const ONE = 10_000;
 const VARIANT = "product.variant";
-/** A line without VAT needs its reason, and no screen asks for one: GİB's "İstisna Olmayan Diğer". */
+/** What a purchase without VAT is kept with when neither the supplier's file nor the card says why. */
 const NO_VAT_REASON = "351";
 
 /** The number series the engine numbers its own purchase documents from. */
@@ -143,7 +143,7 @@ const createPurchases = (
     specialVatBase: specialVatBase as Kurus | null,
     exemptionCode:
       vatRate === 0
-        ? NO_VAT_REASON
+        ? (head?.exemptionCode ?? NO_VAT_REASON)
         : specialVatBase === null
           ? null
           : GOLD_BASE_CODE,

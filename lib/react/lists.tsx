@@ -41,7 +41,7 @@ const GroupList = (): ReactElement => (
     label="Ürün grupları"
     addLabel="Yeni ürün grubu"
     emptyMessage="Henüz ürün grubu yok."
-    fields={["name", "parent", "vat_rate"]}
+    fields={["name", "parent", "vat_rate", "exemption"]}
     columns={[
       {
         key: "name",

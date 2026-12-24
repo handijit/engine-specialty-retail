@@ -31,6 +31,7 @@ const NEW_FIELDS = [
   "sale_price",
   "purchase_price",
   "vat_rate",
+  "exemption",
   "unit",
   "tracking",
   "expiry_kind",

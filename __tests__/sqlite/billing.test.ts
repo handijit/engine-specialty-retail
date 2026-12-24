@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { openJeweller } from "../support/jeweller";
+import { writeAddress } from "../support/shop";
 import type { Row } from "../support/shop";
 import { cash, openCounter, tl } from "../support/till";
 import type { CartView, Done } from "../support/till";
@@ -208,21 +209,45 @@ describe("an invoice", () => {
     }
   );
 
-  it("says KDV %0 and no more for goods sold at no VAT", () => {
+  it("of goods sold without VAT gives the card's reason, and never supposes one", () => {
     const shop = openCounter();
-    const sale = shop.sale(
-      shop.stocked({ name: "Kitap", vat_rate: 0 }),
-      1,
-      [cash(100)],
-      { customer: person(shop).id }
+    writeAddress(shop, {
+      legal_name: "Demir Ticaret Ltd. Şti.",
+      tax_number: "1234567890",
+      tax_office: "Kadıköy",
+      district: "Kadıköy",
+      city: "İstanbul",
+    });
+    const bullion = shop.stocked({ name: "Külçe altın", vat_rate: 0 });
+    const buyer = person(shop, {
+      tax_number: "10000000146",
+      address: "Moda Cad. No: 12",
+      district: "Kadıköy",
+      city: "İstanbul",
+    });
+    const sale = shop.sale(bullion, 1, [cash(100)], { customer: buyer.id });
+    expect(
+      shop.refused("billing.invoice.draft", { sale: sale.id }).message
+    ).toBe(
+      "“Külçe altın” KDV'siz satılıyor. Fatura için ürün kartında “KDV'siz satış nedeni”ni seçin."
     );
+    // The reason written after the sale answers for it.
+    shop.save("catalog.product", { exemption: "230" }, bullion);
     const { id } = issue(shop, draftOf(shop, sale));
+    expect(invoiceOf(shop, { id }).document.lines).toMatchObject([
+      { exemptionCode: "230" },
+    ]);
     const { html } = shop.call<{ html: string }>("outputs.render", {
       output: "invoice",
       record: id,
     });
     expect(html).toContain("KDV %0");
-    expect(html).not.toMatch(/351|istisna/u);
+    expect(html).not.toContain("istisna");
+    const file = JSON.stringify(
+      shop.call("billing.invoice.eInvoice", { invoice: id })
+    );
+    expect(file).toContain("<cbc:TaxExemptionReasonCode>230<");
+    expect(file).not.toContain("351");
   });
 
   it("is the sale's to the kuruş, and posts no second debt", () => {

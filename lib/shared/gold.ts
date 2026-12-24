@@ -2,7 +2,7 @@ import { mulDiv } from "@handijitcom/decimal";
 
 /** What a product of gold is to a jeweller. */
 const GOLD_KINDS = Object.freeze([
-  { value: "jewel", label: "Takı" },
+  { value: "jewel", label: "Takı, külçe" },
   { value: "coin", label: "Sarrafiye" },
   { value: "scrap", label: "Hurda" },
 ] as const);

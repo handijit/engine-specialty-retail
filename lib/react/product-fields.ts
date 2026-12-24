@@ -18,6 +18,7 @@ const useProductFields = (): Readonly<
       "group",
       "brand",
       "vat_rate",
+      "exemption",
       "sale_price",
       "purchase_price",
     ],

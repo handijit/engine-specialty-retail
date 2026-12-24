@@ -732,6 +732,7 @@ const createSales = (
       unitDecimals: head.decimals,
       unitPrice,
       vatRate: head.vatRate as never,
+      exemptionCode: head.exemptionCode,
       priceBasis: {
         ...basis,
         ...(lotId === null ? {} : { lotId }),

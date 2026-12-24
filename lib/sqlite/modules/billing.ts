@@ -21,7 +21,11 @@ import {
 } from "@handijitcom/domain-commercial-document/sqlite";
 import type { AccountId, ContactId } from "@handijitcom/domain-party";
 import { saleDocument } from "@handijitcom/domain-pos";
-import type { Cart } from "@handijitcom/domain-pos";
+import type {
+  Cart,
+  RecordRef,
+  SaleDocumentLine,
+} from "@handijitcom/domain-pos";
 import { unitCodeOf } from "@handijitcom/domain-product";
 import type { RecordService } from "@handijitcom/engine-kit";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
@@ -30,8 +34,8 @@ import { z } from "zod";
 
 import type { Gold } from "../gold";
 import type { GoodsMoves } from "../goods";
+import { reasonOf } from "../exemption";
 import { IN, refuse } from "../kit";
-import { NO_VAT_REASON } from "../purchase";
 import type { Sales } from "../sales";
 import { SALE_SOURCE, SCRAP_SOURCE } from "../sources";
 import type { Till } from "../till";
@@ -42,6 +46,10 @@ const ONE = 10_000;
 const GOLD = "HAS-G";
 const SCRAP_GIVEN = "Hurda teslimi";
 const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
+
+/** A line as it was sold: it always says its goods, its name and its rate. */
+type SoldLine = DraftInput["lines"][number] &
+  Pick<SaleDocumentLine, "item" | "description" | "vatRate">;
 
 /** `billing`: the debts collected, and the invoices of the sales and of what came back. */
 const billingModule = (
@@ -67,6 +75,7 @@ const billingModule = (
     outputs,
     party: { ledger },
     program,
+    read,
     registry,
     treasury,
   } = world;
@@ -143,6 +152,14 @@ const billingModule = (
       : null;
   });
 
+  const codeOf = (variant: string): string | null =>
+    (
+      read.one<{ code: string | null }>(
+        `SELECT p.exemption_code AS code FROM product_variant v
+        JOIN product_product p ON p.id = v.product_id WHERE v.id = ?`,
+        variant
+      ) as { code: string | null }
+    ).code;
   /** What an invoice's draft takes of a cart whose lines are said as they were sold. */
   const draftOf = (
     cart: Cart,
@@ -150,7 +167,9 @@ const billingModule = (
     {
       lines,
       ...terms
-    }: Pick<DraftInput, "lines"> & Partial<Omit<DraftInput, "lines" | "type">>
+    }: { readonly lines: readonly SoldLine[] } & Partial<
+      Omit<DraftInput, "lines" | "type">
+    >
   ): { id: string; version: number } => {
     if (cart.customer === null)
       return refuse(
@@ -166,11 +185,17 @@ const billingModule = (
       origin: { type: SALE_SOURCE, id: cart.id },
       pricesIncludeVat: true,
       ...terms,
-      lines: lines.map((line) =>
-        line.vatRate === 0 && (line.exemptionCode ?? null) === null
-          ? { ...line, exemptionCode: NO_VAT_REASON }
-          : line
-      ),
+      lines: lines.map((line) => ({
+        ...line,
+        // A card that got its reason after the sale answers for what was sold before.
+        exemptionCode:
+          line.exemptionCode ??
+          reasonOf({
+            code: codeOf((line.item as RecordRef).id),
+            name: line.description,
+            rate: line.vatRate,
+          }),
+      })),
     });
     return { id, version };
   };

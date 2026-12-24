@@ -398,4 +398,35 @@ describe("the catalogue's operations", () => {
     expect(kinds("yıldız").sort()).toEqual(["contact", "product", "supplier"]);
     expect(kinds("T000001")).toEqual(["unit"]);
   });
+
+  it("sold without VAT takes its reason from its group until its card says another", () => {
+    const shop = openShop();
+    const group = shop.save("catalog.group", {
+      name: "Külçe",
+      vat_rate: 0,
+      exemption: "230",
+    });
+    expect(group).toMatchObject({ vat_rate: 0, exemption: "230" });
+    const inside = shop.save("catalog.group", {
+      name: "Gram",
+      parent: group.id,
+    });
+    const card = shop.product({
+      name: "Külçe 10 g",
+      group: inside.id,
+      vat_rate: null,
+    });
+    expect(card).toMatchObject({ vat_rate: 0, exemption: "230" });
+    const own = shop.save("catalog.product", { exemption: "351" }, card);
+    expect(own).toMatchObject({ exemption: "351" });
+    // With VAT there is no reason to give.
+    const taxed = shop.save("catalog.product", { vat_rate: 2_000 }, own);
+    expect(taxed).toMatchObject({ vat_rate: 2_000, exemption: null });
+    expect(
+      shop.save("catalog.group", { vat_rate: 2_000 }, group)
+    ).toMatchObject({ vat_rate: 2_000, exemption: null });
+    expect(shop.product({ name: "Defter", vat_rate: 0 })).toMatchObject({
+      exemption: null,
+    });
+  });
 });

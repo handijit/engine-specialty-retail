@@ -17,6 +17,7 @@ import {
   COIN_PRICES,
   EXPIRY_KIND_OPTIONS,
   GOLD_KINDS,
+  NO_VAT_REASONS,
   movementLabel,
   PRODUCT_FLAGS,
   TRACKING_OPTIONS,
@@ -68,6 +69,7 @@ type Product = {
   readonly tracking: string;
   readonly expiry_kind: string | null;
   readonly vat_rate: number;
+  readonly exemption: string | null;
   readonly sale_price: number | null;
   readonly purchase_price: number | null;
   readonly brand: string | null;
@@ -543,6 +545,17 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       label="KDV oranı"
                       value={formatPercent(product.vat_rate / 100)}
                     />
+                    {product.vat_rate !== 0 ? null : (
+                      <Fact
+                        label="KDV'siz satış nedeni"
+                        value={
+                          product.exemption === null
+                            ? "Seçilmedi; faturadan önce seçin"
+                            : labelOf(NO_VAT_REASONS, product.exemption)
+                        }
+                        span={12}
+                      />
+                    )}
                   </FormGrid>
                 </ContentCard>
                 <TableCard

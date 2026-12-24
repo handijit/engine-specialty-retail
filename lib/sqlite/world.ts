@@ -121,6 +121,8 @@ type VariantHead = {
   readonly expiryKind: string;
   readonly groupId: string | null;
   readonly vatRate: number;
+  /** Why it is sold without VAT (GİB's code); null with VAT, and where the card does not say. */
+  readonly exemptionCode: string | null;
   readonly salePrice: number | null;
   readonly purchasePrice: number | null;
   /** What it is to a jeweller; null for what is not gold. */
@@ -235,7 +237,7 @@ type RetailWorld = EngineWorld & {
 
 const HEAD_SQL = `SELECT v.id AS variantId, p.id AS productId, p.code AS code, p.name AS name,
     u.symbol AS unit, u.decimals AS decimals, p.tracking AS tracking, p.kind AS kind, p.expiry_kind AS expiryKind, p.group_id AS groupId,
-    p.brand AS brand, p.vat_rate AS vatRate, v.sale_price AS salePrice, v.purchase_price AS purchasePrice,
+    p.brand AS brand, p.vat_rate AS vatRate, p.exemption_code AS exemptionCode, v.sale_price AS salePrice, v.purchase_price AS purchasePrice,
     json_extract(p.custom_json, '$.gold') AS gold,
     (SELECT b.code FROM product_barcode b WHERE b.variant_id = v.id AND b.deleted_at IS NULL
       ORDER BY b.product_unit_id IS NOT NULL, b.created_at, b.id LIMIT 1) AS barcode

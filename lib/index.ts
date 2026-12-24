@@ -4,6 +4,7 @@ export {
   RETAIL_OPERATIONS,
   RETAIL_OUTPUT_CHANNELS,
 } from "./shared/channels";
+export { NO_VAT_REASONS } from "./shared/exemptions";
 export {
   afterLoss,
   CARATS,

@@ -25,11 +25,16 @@ import { z } from "zod";
 
 import { approvalInput, completeInput, serialsOf } from "../claims";
 import type { ClaimRow, Claims, PeriodRow } from "../claims";
+import { reasonOf } from "../exemption";
 import { IN, refuse } from "../kit";
 import { boxesOf } from "../notices";
 import type { NoticeRow } from "../notices";
-import { NO_VAT_REASON } from "../purchase";
-import { movementDocuments, PERIOD_SOURCE } from "../sources";
+import {
+  DEDUCTION_SOURCE,
+  EXAM_SOURCE,
+  movementDocuments,
+  PERIOD_SOURCE,
+} from "../sources";
 import { RETAIL_TABLE } from "../schema";
 import type { Till } from "../till";
 import { usageInput } from "../usages";
@@ -38,8 +43,6 @@ import { hit } from "../world";
 import type { RetailWorld, StoredRow } from "../world";
 
 const ONE = 10_000;
-const DEDUCTION_SOURCE = "retail.claim_deduction";
-const EXAM_SOURCE = "retail.claim_exam_fee";
 const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
 
 /** What the pharmacist looks at before a month is closed. */
@@ -359,12 +362,19 @@ const claimsModule = (
   };
   /** The institution's shares by VAT rate, as the invoice says them. */
   const sharesByRate = (ids: readonly string[]) =>
-    read.all<{ rate: number; amount: number }>(
-      `SELECT p.vat_rate AS rate, SUM(l.institution_amount) AS amount
+    read.all<{
+      readonly rate: number;
+      readonly code: string | null;
+      readonly name: string;
+      readonly amount: number;
+    }>(
+      `SELECT p.vat_rate AS rate, p.exemption_code AS code, MIN(p.name) AS name,
+          SUM(l.institution_amount) AS amount
         FROM retail_claim_line l JOIN product_variant v ON v.id = l.variant_id
         JOIN product_product p ON p.id = v.product_id
         WHERE l.claim_id IN (SELECT value FROM json_each(?)) AND l.deleted_at IS NULL
-        GROUP BY p.vat_rate HAVING SUM(l.institution_amount) > 0 ORDER BY p.vat_rate DESC`,
+        GROUP BY p.vat_rate, p.exemption_code HAVING SUM(l.institution_amount) > 0
+        ORDER BY p.vat_rate DESC, p.exemption_code`,
       JSON.stringify(ids)
     );
   const accountOf = (row: PeriodRow): AccountId =>
@@ -697,13 +707,13 @@ const claimsModule = (
               origin: { type: PERIOD_SOURCE, id: period },
               pricesIncludeVat: true,
               lines: sharesByRate(inside.map(({ id }) => id)).map(
-                ({ amount, rate }) => ({
+                ({ amount, code, name: product, rate }) => ({
                   description: `${name} reçete bedeli (${String(inside.length)} reçete)`,
                   quantity: ONE as Qty4,
                   unitCode: "C62",
                   unitPrice: (amount * 100) as Price4,
                   vatRate: rate as Pct2,
-                  exemptionCode: rate === 0 ? NO_VAT_REASON : null,
+                  exemptionCode: reasonOf({ code, name: product, rate }),
                 })
               ),
             });
@@ -732,7 +742,6 @@ const claimsModule = (
               reference: issued.number as string,
               description: name,
             });
-            outputs.render({ output: OUTPUT.invoice, record: issued.id });
           }
           if (fees > 0) {
             // What the patients paid for the visit is the institution's: it comes off its debt.
@@ -748,6 +757,9 @@ const claimsModule = (
             });
             ledger.settle(account);
           }
+          // Printed after the fees are taken off: the invoice closes with what the summary asks for.
+          if (document !== null)
+            outputs.render({ output: OUTPUT.invoice, record: document });
           periodStore.update(period, version, {
             status: "finalized",
             finalize_ref: reference,

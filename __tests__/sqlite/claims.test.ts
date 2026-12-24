@@ -414,7 +414,6 @@ describe("an institution's month", () => {
     const shop = openMonth();
     shop.given("B1", { examFee: 0, group: "A" });
     shop.given("B2", { group: "A", seqNo: 4 });
-    // Sold at no VAT: the institution's invoice needs its reason, and nobody is asked for one.
     const cream = shop.stocked({ name: "Şurup", medicine: true, vat_rate: 0 });
     const bare = shop.claim();
     shop.call("claims.claim.addLine", { claim: bare.id, product: cream.id });
@@ -453,6 +452,15 @@ describe("an institution's month", () => {
     shop.given("B3", { examFee: tl(20), group: "A" }, {});
     expect(shop.month()).toMatchObject({ status: "open" });
     shop.run("check");
+    // The institution's invoice needs why the cream has no VAT; the program does not suppose it.
+    expect(shop.refusedStep("finalize", { reference: "S1" }).message).toContain(
+      "“Şurup” KDV'siz satılıyor."
+    );
+    shop.save(
+      "catalog.product",
+      { exemption: "351" },
+      shop.call<Row>("catalog.product:get", cream.id)
+    );
     shop.run("finalize", { reference: "S1" });
     expect(shop.view()).toMatchObject({
       issues: [],
@@ -548,6 +556,36 @@ describe("an institution's month", () => {
       deducted: tl(20),
       open: 0,
     });
+  });
+
+  it("closes its account with what the summary asks for: the invoice less the fees collected", () => {
+    const shop = openMonth();
+    shop.given("B1", { examFee: tl(20) });
+    shop.given("B2", { examFee: tl(20) });
+    shop.run("check");
+    shop.run("finalize", { reference: "S1" });
+    const month = shop.month();
+    expect(month).toMatchObject({ institution_total: tl(120) });
+    expect(shop.debt(shop.institution)).toBe(tl(120));
+    const htmlOf = (output: string, record: unknown): string =>
+      shop.call<{ html: string }>("outputs.render", { output, record }).html;
+    const invoice = htmlOf("invoice", shop.view().invoice?.id);
+    // 80 + 80 billed; the 40 the patients paid for the visit came off it.
+    expect(invoice).toMatch(/Ödenen<\/td><td class="num">40,00 TL/u);
+    expect(invoice).toContain("120,00 TL borçlu");
+    expect(htmlOf("period-summary", month.id)).toContain("120,00 TL");
+    const statement = htmlOf("account-statement", shop.institution.id);
+    expect(statement).toContain("Hastadan alınan muayene payı");
+    expect(htmlOf("reconciliation", shop.institution.id)).toContain(
+      "Hastadan alınan muayene payı"
+    );
+    shop.call("claims.period.markPaid", {
+      period: month.id,
+      amount: tl(120),
+      date: "2026-12-22",
+    });
+    expect(shop.debt(shop.institution)).toBe(0);
+    expect(shop.month()).toMatchObject({ status: "paid" });
   });
 
   it("without anything given has no invoice", () => {

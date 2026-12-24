@@ -222,7 +222,6 @@ const registerSlips = (
           title: isGiven ? "TESLİM FİŞİ" : "KABUL FİŞİ",
           subtitle: job.number,
         },
-        stamp: job.status === "cancelled" ? "İPTAL EDİLDİ" : "",
         number: job.number,
         day: isGiven ? clock.today() : job.opened_on,
         customer: job.customer,

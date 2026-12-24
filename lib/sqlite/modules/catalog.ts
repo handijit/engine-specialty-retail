@@ -116,9 +116,9 @@ const catalogModule = (
   const equivalentOf = (card: ProductDetail): string | null =>
     card.codes.find(({ kind }) => kind === EQUIVALENT)?.code ?? null;
 
-  /** The VAT of a group's new product: its own, else the nearest group's above it, else 1 %. */
-  const groupVat = (group: string | null): Pct2 => {
-    const rates = settings.read(SETTING.groupVat) as Record<string, number>;
+  /** What a group says of its new product: its own, else the nearest group's above it. */
+  const ofGroup = <T>(key: string, group: string | null): T | undefined => {
+    const said = settings.read(key) as Record<string, T>;
     // Only the group's own line of ancestors: an import asks this for every row.
     const nearest = read
       .all<{ id: string }>(
@@ -129,8 +129,8 @@ const catalogModule = (
          SELECT id FROM up ORDER BY depth`,
         group
       )
-      .find(({ id }) => rates[id] !== undefined);
-    return (nearest === undefined ? BASE_VAT : rates[nearest.id]) as Pct2;
+      .find(({ id }) => said[id] !== undefined);
+    return nearest === undefined ? undefined : said[nearest.id];
   };
 
   const withFields = (
@@ -150,11 +150,20 @@ const catalogModule = (
     }
     const [first, ...others] = draft.variants;
     const groupId = draft.groupId ?? inGroup(undefined);
+    const vatRate = (value("vat_rate") ??
+      ofGroup(SETTING.groupVat, groupId) ??
+      BASE_VAT) as Pct2;
     const codes = (card?.codes ?? []).filter(({ kind }) => kind !== EQUIVALENT);
     return {
       ...draft,
       groupId,
-      vatRate: (value("vat_rate") ?? groupVat(groupId)) as Pct2,
+      vatRate,
+      exemptionCode:
+        vatRate === 0
+          ? ((value("exemption") as string | null | undefined) ??
+            ofGroup<string>(SETTING.groupExemption, groupId) ??
+            null)
+          : null,
       tracking: (tracking === "box" ? "serial" : tracking) as never,
       expiryKind:
         tracking === "lot"
@@ -289,6 +298,7 @@ const catalogModule = (
         const critical = policy?.critical ?? null;
         return {
           tracking: trackingOf(card),
+          exemption: card.exemptionCode,
           // A card that does not say yet has the question open: it is asked when it is saved.
           expiry_kind:
             card.tracking === "lot" && card.expiryKind !== "none"
@@ -357,6 +367,10 @@ const catalogModule = (
     vat_rate:
       (settings.read(SETTING.groupVat) as Record<string, number>)[group.id] ??
       null,
+    exemption:
+      (settings.read(SETTING.groupExemption) as Record<string, string>)[
+        group.id
+      ] ?? null,
     product_count: group.productCount,
   });
   const groups: RecordService = {
@@ -380,13 +394,17 @@ const catalogModule = (
         name: value("name") as string,
         parentId: (value("parent") ?? null) as GroupId | null,
       });
-      if (Object.hasOwn(values, "vat_rate")) {
-        const { version: read, value: kept } = settings.entry(SETTING.groupVat);
-        const others = omit(kept as Record<string, number>, saved as string);
-        const rate = (values.vat_rate ?? null) as number | null;
+      for (const [field, key] of [
+        ["vat_rate", SETTING.groupVat],
+        ["exemption", SETTING.groupExemption],
+      ] as const) {
+        if (!Object.hasOwn(values, field)) continue;
+        const { version: read, value: kept } = settings.entry(key);
+        const others = omit(kept as Record<string, unknown>, saved as string);
+        const said = values[field] ?? null;
         settings.save(
-          SETTING.groupVat,
-          rate === null ? others : { ...others, [saved as string]: rate },
+          key,
+          said === null ? others : { ...others, [saved as string]: said },
           read ?? undefined
         );
       }
