@@ -69,4 +69,18 @@ type Route =
   | { readonly view: "import" }
   | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
+const WRITE_VIEWS: ReadonlySet<Route["view"]> = new Set([
+  "bulk-prices",
+  "new-count",
+  "new-job",
+  "new-product",
+  "new-receiving",
+  "official-prices",
+  "return",
+  "supplier-return",
+]);
+/** The pages that are a form from the start: a read-only program opens none of them. */
+const isWriteRoute = ({ view }: Route): boolean => WRITE_VIEWS.has(view);
+
 export type { Exchange, Route };
+export { isWriteRoute };

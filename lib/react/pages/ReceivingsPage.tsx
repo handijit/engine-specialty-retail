@@ -127,6 +127,7 @@ const ReceivingsPage: FC<{ readonly tab?: string }> = ({ tab }) => {
       {
         id: "return",
         label: "Tedarikçiye iade",
+        isWrite: true,
         onSelect: () => navigation.navigate({ view: "supplier-return" }),
       },
       {

@@ -55,6 +55,7 @@ import { DayEndPage, TillPage } from "./pages/TillPage";
 import { TodayPage } from "./pages/TodayPage";
 import { UnitPage, UnitsPage } from "./pages/UnitPages";
 import { ProgramContext } from "./program-context";
+import { isWriteRoute } from "./routes";
 import type { Route } from "./routes";
 import { BulkPriceRunProvider } from "./bulk-price-run";
 import { GlobalScan, ScannerProvider } from "./scan";
@@ -298,6 +299,7 @@ const RetailProgram: FC<RetailProgramProps> = ({
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
+      isWriteRoute={isWriteRoute}
       search={
         <ProgramSearch<Route>
           routeOf={routeOf}

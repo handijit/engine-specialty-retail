@@ -41,10 +41,21 @@ const every = <Value,>(of: (channel: string) => Value): object =>
     }
   );
 
-/** The whole program in a page, over the shop's file. */
-const show = (shop: Pick<Shop, "answer">): void => {
+/** A license that ended: the program reads, prints and exports, and writes nothing. */
+const ENDED = {
+  "license:get-state": {
+    ...(MAIN["license:get-state"] as object),
+    status: "expired",
+  },
+};
+
+/** The whole program in a page, over the shop's file; `own`: other answers of main's. */
+const show = (
+  shop: Pick<Shop, "answer">,
+  own: Readonly<Record<string, unknown>> = {}
+): void => {
   const invoke = async (channel: string, input?: unknown): Promise<unknown> => {
-    if (channel !== "program:invoke") return MAIN[channel];
+    if (channel !== "program:invoke") return { ...MAIN, ...own }[channel];
     const asked = input as { channel: string; input?: unknown };
     return shop.answer(asked.channel, asked.input);
   };
@@ -90,4 +101,4 @@ const type = async (
   await settled();
 };
 
-export { press, rowsIn, settled, show, type };
+export { ENDED, press, rowsIn, settled, show, type };
