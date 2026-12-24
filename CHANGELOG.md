@@ -21,7 +21,8 @@ First release: the whole Market, Kuyumcu and Eczane programs.
   day's end with several currencies and gold; debts, receipts, invoices with their e-document files,
   the statement and the reconciliation letter.
 - The jeweller's half: pieces with fine gold and labour, scrap bought and taken as payment, the
-  special VAT base, repairs and keepsakes, the identity rule and its records.
+  special VAT base, repairs and keepsakes, the identity rule and its records. A piece is handed over with or
+  without "Hazır"; a difference in its weight is said while it is weighed.
 - The pharmacy's half: prescriptions and their months, İTS notices, reports and refills that are
   reminded of, controlled medicines, what is kept for a patient, the coolers' log.
 - Ayarlar › Belge seçenekleri: the logo, the phone, a note, and the signature boxes where nobody outside the

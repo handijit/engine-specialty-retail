@@ -160,11 +160,52 @@ describe("a piece left for repair", () => {
     const shop = openBench();
     const job = shop.intake({ kind: "safekeeping" });
     shop.step("advance", job, { to: "ready" });
-    expect(shop.deliver(job)).toEqual({ sale: null, change: 0 });
+    expect(shop.deliver(job)).toMatchObject({ sale: null, change: 0 });
     shop.step("takeBack", job, { reason: "Yanlış kişi" });
     expect(shop.detail(job).job).toMatchObject({
       status: "completed",
       kind: "safekeeping",
+    });
+  });
+
+  it("is handed over at once: it was ready at that moment", () => {
+    const shop = openBench();
+    const straight = shop.intake();
+    const away = shop.intake();
+    shop.step("advance", away, { to: "workshop" });
+    // 12,40 g in, 12,10 g back: the difference is said here too.
+    for (const job of [straight, away]) {
+      const answer = shop.deliver(job, {
+        fee: tl(500),
+        payments: [cash(500)],
+      });
+      expect(answer).toMatchObject({ difference: g(-0.3), isOver: true });
+      const { history, job: row } = shop.detail(job);
+      expect(row.status).toBe("delivered");
+      expect(history.map(({ status }) => status).slice(-3)).toEqual([
+        "in_progress",
+        "completed",
+        "delivered",
+      ]);
+    }
+    expect(
+      shop.asked("deliver", away, { requestId: request(), quantity: g(1) })
+        .message
+    ).toContain("zaten teslim edilmiş");
+    // All or nothing: a payment that does not fit leaves the piece where it was.
+    const kept = shop.intake();
+    expect(
+      shop.asked("deliver", kept, {
+        requestId: request(),
+        quantity: g(12.4),
+        fee: tl(500),
+        payments: [cash(1)],
+      }).code
+    ).toBeTruthy();
+    expect(shop.detail(kept)).toMatchObject({
+      job: { status: "open" },
+      measures: [{ phase: "intake" }],
+      sale: null,
     });
   });
 
@@ -174,10 +215,6 @@ describe("a piece left for repair", () => {
     expect(shop.asked("takeBack", job, { reason: "x" }).code).toBe(
       "WRONG_STATUS"
     );
-    expect(
-      shop.asked("deliver", job, { requestId: request(), quantity: g(1) })
-        .message
-    ).toContain("hazır olan");
     shop.step("advance", job, { to: "workshop", workshop: shop.workshop.id });
     expect(shop.asked("advance", job, { to: "workshop" }).code).toBe(
       "WRONG_STATUS"

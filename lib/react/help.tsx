@@ -176,8 +176,9 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
       <p>
         {menu("repairs")} &gt; Yeni kayıt ile kişiyi, ürünü, istenen işi ve
         gramı yazın; ücret ve atölye alttaki kapalı bölümdedir. Atölyeden
-        dönünce yeniden tartın: fark tartı payını aşarsa program uyarır. Hazır
-        olunca Mesaj yaz ile haber verin, Teslim et ile ücreti alın.
+        dönünce yeniden tartın: fark tartı payını aşarsa program uyarır. Müşteri
+        gelince Teslim et ile ücreti alın. Haber verecekseniz önce Hazır&apos;a
+        basın, sonra Mesaj yaz&apos;a.
       </p>
     ),
     keywords: ["tamir", "atölye", "gram farkı", "teslim"],

@@ -99,6 +99,8 @@ type Detail = {
   }[];
   readonly difference: number;
   readonly isOver: boolean;
+  /** The difference in weight the scale may make by itself. */
+  readonly tolerance: number;
   readonly history: readonly {
     readonly status: string;
     readonly at: string;
@@ -466,13 +468,19 @@ const NewJobPage: FC = () => {
   );
 };
 
+const saidDifference = (what: string, difference: number): string =>
+  `${what} kabuldekinden ${quantity(Math.abs(difference), "g")} ${difference < 0 ? "eksik" : "fazla"}.`;
+
 /** Teslim et: the weight given back, the fee and how it is paid. */
 const DeliverDialog = ({
   job,
   onClose,
   onDone,
+  tolerance,
 }: {
   readonly job: Job;
+  /** The difference in weight the scale may make by itself. */
+  readonly tolerance: number;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): ReactElement => {
@@ -483,6 +491,8 @@ const DeliverDialog = ({
   });
   const [fee, setFee] = useState<number | null>(job.fee);
   const [staff, setStaff] = useState<string | null>(null);
+  const difference =
+    weighed.quantity === null ? 0 : weighed.quantity - job.quantity;
   return (
     <PayDialog
       title={`Teslim et · ${job.number}`}
@@ -522,6 +532,13 @@ const DeliverDialog = ({
               error={problem("quantity")}
             />
           </FormGridItem>
+          {Math.abs(difference) > tolerance ? (
+            <FormGridItem span={12}>
+              <Alert tone="danger" title="Gram farkı">
+                {saidDifference("Tartı", difference)}
+              </Alert>
+            </FormGridItem>
+          ) : null}
           <FormGridItem span={6}>
             <Field label="Ücret" hint="KDV dahil" error={problem("fee")}>
               {(props) => (
@@ -631,8 +648,16 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
         tabs={[]}
       />
     );
-  const { difference, history, isOver, job, measures, person, sale } =
-    load.data;
+  const {
+    difference,
+    history,
+    isOver,
+    job,
+    measures,
+    person,
+    sale,
+    tolerance,
+  } = load.data;
   const { status } = job;
   const isRepair = job.kind === "repair";
   const close = (): void => setDialog(null);
@@ -649,17 +674,6 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
         { done }
       ).then(load.reload),
   });
-  const ready = { label: "Hazır", ...advance("ready", "Hazır yazıldı.") };
-  const nextStep =
-    status === "completed"
-      ? {
-          label: "Teslim et",
-          isWrite: true,
-          onClick: () => setDialog("deliver"),
-        }
-      : status === "open" || status === "in_progress"
-        ? ready
-        : undefined;
   const isUnderway = status === "open" || status === "in_progress";
   return (
     <>
@@ -669,7 +683,27 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
         status={statusOf(JOB_STATUSES, status)}
         meta={`${job.piece} · ${job.contact_name}`}
         back={back}
-        {...(nextStep === undefined ? {} : { nextStep })}
+        {...(isUnderway || status === "completed"
+          ? {
+              nextStep: {
+                label: "Teslim et",
+                isWrite: true,
+                onClick: () => setDialog("deliver"),
+              },
+            }
+          : {})}
+        {...(isUnderway
+          ? {
+              secondaryActions: [
+                {
+                  id: "ready",
+                  label: "Hazır",
+                  isWrite: true,
+                  onSelect: advance("ready", "Hazır yazıldı.").onClick,
+                },
+              ],
+            }
+          : {})}
         {...(status === "completed"
           ? {
               secondaryActions: [
@@ -739,7 +773,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
               <>
                 {isOver ? (
                   <Alert tone="danger" title="Gram farkı">
-                    {`Son tartı kabuldekinden ${quantity(Math.abs(difference), "g")} ${difference < 0 ? "eksik" : "fazla"}.`}
+                    {saidDifference("Son tartı", difference)}
                   </Alert>
                 ) : null}
                 <ContentCard
@@ -918,7 +952,12 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
         />
       ) : null}
       {dialog === "deliver" ? (
-        <DeliverDialog job={job} onClose={close} onDone={changed} />
+        <DeliverDialog
+          tolerance={tolerance}
+          job={job}
+          onClose={close}
+          onDone={changed}
+        />
       ) : null}
       {dialog === "measure" ? (
         <MeasureDialog job={job} onClose={close} onDone={changed} />

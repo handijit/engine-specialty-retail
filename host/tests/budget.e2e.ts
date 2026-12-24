@@ -239,7 +239,7 @@ const TASKS: readonly Task[] = [
   },
   {
     id: "K3",
-    budget: 8,
+    budget: 7,
     run: async ({ page }) => {
       await menu(page, "Tamir ve emanet");
       await button(page, "Yeni kayıt").click();
@@ -248,8 +248,6 @@ const TASKS: readonly Task[] = [
       await field(page, /^Tartı/).fill("3,2");
       await button(page, "Kaydet").click();
       await said(page, /^Kaydedildi/);
-      await button(page, "Hazır").click();
-      await said(page, "Hazır yazıldı.");
       await button(page, "Teslim et").click();
       await field(dialog(page), /^Tartı/).fill("3,2");
       await button(dialog(page), "Teslim et").click();

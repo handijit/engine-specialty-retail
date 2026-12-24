@@ -266,17 +266,14 @@ const repairsModule = (
       measured_at: clock.now(),
     });
   };
+  const tolerance = (): number =>
+    world.settings.read(SETTING.repairTolerance) as number;
   /** What came back against what was handed in, and whether it is more than the scale's play. */
   const differenceOf = (order: string) => {
     const rows = measuresOf(order);
     const last = rows.at(-1) as MeasureRow;
     const difference = last.qty - (rows[0] as MeasureRow).qty;
-    return {
-      difference,
-      isOver:
-        Math.abs(difference) >
-        (world.settings.read(SETTING.repairTolerance) as number),
-    };
+    return { difference, isOver: Math.abs(difference) > tolerance() };
   };
 
   const changeOf = (cart: string): number =>
@@ -343,6 +340,7 @@ const repairsModule = (
               })
             ),
             ...differenceOf(order),
+            tolerance: tolerance(),
             history: read.all(
               `SELECT to_state AS status, occurred_at AS at, reason FROM workflow_transition
                 WHERE subject_type = ? AND subject_id = ? ORDER BY seq`,
@@ -423,8 +421,8 @@ const repairsModule = (
         }) => {
           const order = needStatus(
             job,
-            ["completed"],
-            "Yalnız hazır olan kayıt teslim edilir."
+            ["open", "in_progress", "completed"],
+            "Bu kayıt zaten teslim edilmiş ya da iptal edilmiş."
           );
           const row = get(job) as StoredRow;
           const cart =
@@ -454,11 +452,15 @@ const repairsModule = (
             cart_id: cart?.id ?? null,
           });
           measure(order.id, "delivery", weighed);
+          // Handed over without "Hazır": it was ready at this moment.
+          if (order.status === "open") move(order.id, "start");
+          if (order.status !== "completed") move(order.id, "complete");
           move(order.id, "deliver");
           slip(job);
           return {
             sale: cart?.id ?? null,
             change: cart === null ? 0 : changeOf(cart.id),
+            ...differenceOf(order.id),
           };
         },
       }),
