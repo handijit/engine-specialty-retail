@@ -6,7 +6,7 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-24
+## [1.0.0] - 2026-12-25
 
 First release: the whole Market, Kuyumcu and Eczane programs.
 
