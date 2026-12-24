@@ -214,7 +214,7 @@ describe("a person's account", () => {
     expect(
       shop.refused("party.duplicates.merge", { ...merge, merge: ayse.id }).code
     ).toBe("INVALID");
-    // The window says what goes over before it is asked: a merge cannot be taken back.
+    // The window says what goes over before it is asked.
     const weigh = (contact: string) =>
       shop.call("party.duplicates.weigh", { contact });
     expect(weigh(twin.id)).toEqual({
@@ -232,6 +232,26 @@ describe("a person's account", () => {
     expect(shop.call("party.sales", { contact: ayse.id })).toMatchObject({
       total: 1,
     });
+    // Taken back, each has what was theirs.
+    const merged = () =>
+      shop.call("party.duplicates.merged", { contact: ayse.id });
+    expect(merged()).toMatchObject({ id: twin.id, name: "Ayşe Karaa" });
+    expect(
+      shop.call("party.duplicates.unmerge", { merge: twin.id })
+    ).toMatchObject({ id: twin.id, name: "Ayşe Karaa" });
+    expect(merged()).toBeNull();
+    expect(weigh(twin.id)).toMatchObject({ sales: 1, movements: 1 });
+    expect(shop.debt(twin)).toBe(tl(100));
+    expect(shop.debt(ayse)).toBe(0);
+    // Not once something was written for the card that stayed.
+    const { version } = shop.call<Row>("party.contact:get", twin.id);
+    shop.call("party.duplicates.merge", { ...merge, version });
+    shop.sale(tea, 1, [{ method: "account", amount: tl(100) }], {
+      customer: ayse.id,
+    });
+    expect(
+      shop.refused("party.duplicates.unmerge", { merge: twin.id }).code
+    ).toBe("BLOCKED");
   });
 });
 

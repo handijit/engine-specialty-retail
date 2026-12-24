@@ -93,5 +93,23 @@ describe("a merge of two cards", () => {
       ])
     );
     expect(periods.require(closed.id)["institution_contact_id"]).toBe(kept.id);
+    shop.engine.party.contacts.unmerge({ mergeId: gone.id } as never);
+    expect(
+      periods
+        .list({})
+        .map((row) => [
+          row["institution_contact_id"],
+          row["period"],
+          row["status"],
+        ])
+        .sort()
+    ).toEqual(
+      [
+        [kept.id, "2026-11", "checked"],
+        [gone.id, "2026-10", "finalized"],
+        [gone.id, "2026-11", "checked"],
+        [gone.id, "2026-12", "checked"],
+      ].sort()
+    );
   });
 });

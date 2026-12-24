@@ -33,7 +33,7 @@ import { useState } from "react";
 import { readColumns, useRecordColumns } from "../cells";
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
 import { Fact, listFooter, price, tableFooter, useRun } from "../kit";
-import { MergeDialog } from "../merge-dialog";
+import { MergeDialog, useMergeBack } from "../merge-dialog";
 import { useKinds, useOpeningFields } from "../people";
 import { useProgram, useSector } from "../program-context";
 import type { Route } from "../routes";
@@ -410,6 +410,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   });
   const papers = usePages<Paper>("purchase.documents", { supplier: id }, round);
   const { accounts, balances } = useAccounts(id, round);
+  const mergeBack = useMergeBack(id, round, () => setRound((now) => now + 1));
   // A goldsmith's wholesalers are on Cariler with everybody else.
   const isAmongPeople = hasGold && menu.includes("people");
   const list: Route = isAmongPeople
@@ -500,6 +501,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             isWrite: true,
             onSelect: () => setDialog("merge"),
           },
+          ...mergeBack.actions,
           {
             id: "remove",
             label: "Sil",
@@ -710,6 +712,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           }}
         />
       ) : null}
+      {mergeBack.dialog}
       {dialog === "merge" ? (
         <MergeDialog person={supplier} onClose={close} onMerged={changed} />
       ) : null}

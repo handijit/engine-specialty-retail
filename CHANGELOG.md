@@ -82,9 +82,11 @@ First release: the whole Market, Kuyumcu and Eczane programs.
 - Gold sold under its bullion's worth asks for its VAT base at the payment, not on the line.
 - A statement names the shop's own movements in words ("Hastadan alınan muayene payı", "Has borç"), and a
   supplier's says "Ödenen" and "Alacak". A pharmacy month's invoice shows the exam fees taken off it.
-- Requires @handijitcom/engine-kit ^2.26.0, @handijitcom/app-kit ^8.21.0, @handijitcom/ui ^4.25.0,
+- A person or a supplier written twice becomes one, and "Birleştirmeyi geri al" makes them two again until something new
+  is written for the one that stayed.
+- Requires @handijitcom/engine-kit ^2.27.0, @handijitcom/app-kit ^8.21.0, @handijitcom/ui ^4.25.0,
   @handijitcom/electron ^2.7.0, @handijitcom/print ^1.6.0, @handijitcom/document-theme ^1.8.1,
   @handijitcom/doc-template ^1.8.0, @handijitcom/data ^2.19.0, @handijitcom/report ^1.8.0,
   @handijitcom/tr-codes ^1.5.0, @handijitcom/devices ^1.1.0, @handijitcom/domain-commercial-document ^2.25.0,
-  @handijitcom/domain-party ^1.17.1, @handijitcom/domain-product ^4.0.0, @handijitcom/domain-stock ^2.8.0
+  @handijitcom/domain-party ^1.20.0, @handijitcom/domain-attachment ^2.0.0, @handijitcom/domain-product ^4.0.0, @handijitcom/domain-stock ^2.8.0
   and @handijitcom/domain-treasury ^3.14.1.

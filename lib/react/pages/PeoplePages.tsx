@@ -44,7 +44,7 @@ import {
   useRun,
 } from "../kit";
 import type { Frame } from "../kit";
-import { MergeDialog } from "../merge-dialog";
+import { MergeDialog, useMergeBack } from "../merge-dialog";
 import { personPage, useKinds, useOpeningFields } from "../people";
 import { useSector } from "../program-context";
 import type { Route } from "../routes";
@@ -608,6 +608,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     [id, round]
   );
   const { accounts, balances } = useAccounts(id, round);
+  const mergeBack = useMergeBack(id, round, () => setRound((now) => now + 1));
   const back = {
     label: term("peopleMenu"),
     onClick: () => navigation.navigate({ view: "people" }),
@@ -693,6 +694,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             isWrite: true,
             onSelect: () => setDialog("merge"),
           },
+          ...mergeBack.actions,
           {
             id: "remove",
             label: "Sil",
@@ -818,6 +820,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           onSaved={changed}
         />
       ) : null}
+      {mergeBack.dialog}
       {dialog === "merge" ? (
         <MergeDialog person={person} onClose={close} onMerged={changed} />
       ) : null}

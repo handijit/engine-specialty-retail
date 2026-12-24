@@ -259,7 +259,7 @@ const partyModule = (
               return row === null ? [] : [{ ...row, reasons }];
             }),
       }),
-      /** What a card would hand over if it were merged into another: it cannot be taken back. */
+      /** What a card would hand over if it were merged into another. */
       "party.duplicates.weigh": operation({
         input: z.object({ contact: IN.id }),
         run: ({ contact }) => ({
@@ -295,6 +295,19 @@ const partyModule = (
             mergeVersion: version,
           });
           return need(keep);
+        },
+      }),
+      /** The last card merged into this one, which can still come back. */
+      "party.duplicates.merged": operation({
+        input: z.object({ contact: IN.id }),
+        run: ({ contact }) => cards.lastMerged(contact as ContactId),
+      }),
+      "party.duplicates.unmerge": operation({
+        input: z.object({ merge: IN.id }),
+        write: true,
+        run: ({ merge }) => {
+          cards.unmerge({ mergeId: merge as ContactId });
+          return need(merge);
         },
       }),
       "party.sales": operation({

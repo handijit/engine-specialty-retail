@@ -22,11 +22,19 @@ test("a person written twice becomes one", async () => {
   await said(page, "Aynı kişi olabilecek kayıtlar");
   // The one found is taken with a press; nothing is typed.
   await button(dialog(page), /Bunu kullan|Kullan|Seç/).click();
-  // What goes over is said before it is asked: a merge cannot be taken back.
-  await said(page, /0 satış, 0 hesap hareketi ve 0 belge.*geri alınamaz/);
+  // What goes over is said before it is asked.
+  await said(page, /0 satış, 0 hesap hareketi ve 0 belge/);
   await button(dialog(page), "Birleştir").click();
   await said(page, "İki kayıt birleştirildi.");
   await menu(page, "Kişiler");
   await expect(page.getByRole("row", { name: /Kara/ })).toHaveCount(1);
+  // The wrong two were chosen: the card that closed opens again.
+  await openRow(page, /Ayşe Kara/);
+  await button(page, "Diğer işlemler").click();
+  await page.getByRole("menuitem", { name: "Birleştirmeyi geri al" }).click();
+  await button(dialog(page), "Birleştirmeyi geri al").click();
+  await said(page, /yeniden açıldı/);
+  await menu(page, "Kişiler");
+  await expect(page.getByRole("row", { name: /Kara/ })).toHaveCount(2);
   await app.close();
 });

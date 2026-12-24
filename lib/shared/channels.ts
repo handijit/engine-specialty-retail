@@ -115,6 +115,8 @@ const RETAIL_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "party.duplicates.find": "read",
     "party.duplicates.weigh": "read",
     "party.duplicates.merge": "write",
+    "party.duplicates.merged": "read",
+    "party.duplicates.unmerge": "write",
     "party.sales": "read",
     "treasury.session.read": "write",
     "treasury.session.close": "write",

@@ -1,11 +1,21 @@
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  useTakenBack,
+} from "@handijitcom/app-kit/program-react";
 import { DuplicateNotice, useNavigation } from "@handijitcom/app-kit/react";
-import { Alert, FormGridItem, formatPhone, toast } from "@handijitcom/ui";
+import {
+  Alert,
+  ConfirmDialog,
+  FormGridItem,
+  formatPhone,
+  toast,
+} from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { ActionDialog } from "./action-dialog";
-import { moneyOf, RecordPicker } from "./kit";
+import { moneyOf, RecordPicker, useRun } from "./kit";
 import { personPage, useKinds } from "./people";
 import type { Route } from "./routes";
 
@@ -47,6 +57,72 @@ const handedOver = ({
   return `${name} kapanır; ${String(sales)} satış, ${String(movements)} hesap hareketi ve ${String(papers)} belge bu kayda geçer. Bakiyesi: ${owed.length === 0 ? "yok" : owed.join(", ")}.`;
 };
 
+/** Takes a merge back: the card that closed opens again with what was its own. */
+const useUnmerge = (
+  onDone: () => void
+): ((merge: string | null) => Promise<void>) => {
+  const { run } = useRun();
+  const takenBack = useTakenBack();
+  return async (merge) => {
+    const back = await run<Card>("party.duplicates.unmerge", { merge });
+    if (back === undefined) return;
+    toast.success(`Birleştirme geri alındı, ${back.name} yeniden açıldı.`);
+    onDone();
+    takenBack();
+  };
+};
+
+/** "Birleştirmeyi geri al" of a card's ⋯ menu, there while another card is merged into it. */
+const useMergeBack = (
+  id: string,
+  round: number,
+  onDone: () => void
+): {
+  readonly actions: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly isWrite: boolean;
+    readonly onSelect: () => void;
+  }[];
+  readonly dialog: ReactElement | null;
+} => {
+  const { call } = useEngine();
+  const unmerge = useUnmerge(onDone);
+  const [isAsked, setAsked] = useState(false);
+  const { data: merged } = useLoad(
+    () =>
+      call<{ readonly id: string; readonly name: string } | null>(
+        "party.duplicates.merged",
+        { contact: id }
+      ),
+    [id, round]
+  );
+  if (merged === null) return { actions: [], dialog: null };
+  return {
+    actions: [
+      {
+        id: "unmerge",
+        label: "Birleştirmeyi geri al",
+        isWrite: true,
+        onSelect: () => setAsked(true),
+      },
+    ],
+    dialog: (
+      <ConfirmDialog
+        isOpen={isAsked}
+        title="Birleştirme geri alınsın mı?"
+        description={`${merged.name} yeniden açılır; kendi satışları, belgeleri ve hesabı ona döner.`}
+        confirmLabel="Birleştirmeyi geri al"
+        onClose={() => setAsked(false)}
+        onConfirm={async () => {
+          await unmerge(merged.id);
+          setAsked(false);
+        }}
+      />
+    ),
+  };
+};
+
 /** Birleştir: the same person written twice becomes one, their accounts and papers together. */
 const MergeDialog = ({
   onClose,
@@ -60,6 +136,7 @@ const MergeDialog = ({
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
   const { customers, suppliers } = useKinds();
+  const unmerge = useUnmerge(onMerged);
   const [other, setOther] = useState<string | null>(null);
   const found = useLoad(
     () =>
@@ -102,7 +179,9 @@ const MergeDialog = ({
           merge: other,
           version,
         });
-        toast.success("İki kayıt birleştirildi.");
+        toast.success("İki kayıt birleştirildi.", {
+          action: { label: "Geri al", onClick: () => void unmerge(other) },
+        });
         onMerged();
       }}
     >
@@ -141,7 +220,8 @@ const MergeDialog = ({
           <FormGridItem span={12}>
             <Alert tone="warning">
               {weighed === null ? "" : `${handedOver(weighed)} `}
-              Bu işlem geri alınamaz.
+              Yanlış kaydı seçtiyseniz, bu kayda yeni bir işlem yazılana kadar
+              “Birleştirmeyi geri al” ile dönersiniz.
             </Alert>
           </FormGridItem>
         </>
@@ -150,4 +230,4 @@ const MergeDialog = ({
   );
 };
 
-export { MergeDialog };
+export { MergeDialog, useMergeBack };
