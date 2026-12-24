@@ -434,5 +434,8 @@ describe("the catalogue's operations", () => {
     expect(shop.product({ name: "Defter", vat_rate: 0 })).toMatchObject({
       exemption: null,
     });
+    expect(
+      shop.save("catalog.group", { name: "Kitap", vat_rate: 0 })
+    ).toMatchObject({ vat_rate: 0, exemption: null });
   });
 });

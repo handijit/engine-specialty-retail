@@ -488,7 +488,7 @@ const billingModule = (
         input: z.object({ invoice: IN.id }),
         write: true,
         run: ({ invoice }) => {
-          const { cancelledAt, date, finalizedAt, id, origin, type } =
+          const { cancelledAt, finalizedAt, id, origin, type } =
             needInvoice(invoice);
           if (cancelledAt !== null)
             refuse("WRONG_STATUS", "Bu fatura zaten iptal edilmiş.");
@@ -506,8 +506,7 @@ const billingModule = (
             );
           const { number } = documents.cancel(id, {
             reason: "Yanlış kesildi",
-            // One dated ahead is taken back on its own day.
-            date: date > clock.today() ? date : clock.today(),
+            date: clock.today(),
           });
           return { id, number };
         },

@@ -410,6 +410,43 @@ describe("an institution's month", () => {
     };
   };
 
+  it("is invoiced a line for each reason of a sale without VAT", () => {
+    const shop = openMonth();
+    const cards = ["351", null, "350"].map((exemption, n) =>
+      shop.stocked({
+        name: `Krem ${String(n + 1)}`,
+        medicine: true,
+        vat_rate: 0,
+        exemption,
+      })
+    );
+    const row = shop.claim();
+    for (const { id } of cards)
+      shop.call("claims.claim.addLine", { claim: row.id, product: id });
+    shop.call(
+      "claims.claim.complete",
+      shop.finish(row, { approval: answer(0, 300) })
+    );
+    shop.run("check");
+    expect(shop.refusedStep("finalize", { reference: "S1" }).message).toContain(
+      "“Krem 2” KDV'siz satılıyor."
+    );
+    shop.save(
+      "catalog.product",
+      { exemption: "351" },
+      shop.call<Row>("catalog.product:get", cards[1]?.id)
+    );
+    shop.run("finalize", { reference: "S1" });
+    expect(
+      shop.call<{ document: { lines: object[] } }>("billing.invoice.detail", {
+        invoice: shop.view().invoice?.id,
+      }).document.lines
+    ).toMatchObject([
+      { exemptionCode: "350", unitPrice: 100 * ONE },
+      { exemptionCode: "351", unitPrice: 200 * ONE },
+    ]);
+  });
+
   it("lists what is wrong, is billed once, takes a deduction and is paid", () => {
     const shop = openMonth();
     shop.given("B1", { examFee: 0, group: "A" });

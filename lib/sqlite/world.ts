@@ -442,8 +442,8 @@ const createWorld = (
     table: SETTING_TABLE,
     defaults: { ...SETTING_DEFAULTS, [VAT_RATE_SETTING]: program.vatRate },
   });
-  const companyRate = (): Pct2 | null =>
-    companyVatRate(settings) as Pct2 | null;
+  // The program's own rate is its default, so there is always one.
+  const companyRate = (): Pct2 => companyVatRate(settings) as Pct2;
   const product = createProductService(data, {
     companyRate,
     flags: PRODUCT_FLAGS.map(({ value }) => value),
@@ -576,7 +576,7 @@ const createWorld = (
     item,
     documents,
     settings,
-    companyRate: () => companyRate() ?? 0,
+    companyRate,
     outputs: {
       ...outputs,
       register: (provider) =>

@@ -405,6 +405,18 @@ describe("a return list", () => {
         reason: "Miat",
       })
     ).toMatchObject([{ quantity: 5 * ONE }, {}, {}, {}]);
+    // The reason is changed alone too, in its cell.
+    const [last] = shop.call<ListLine[]>("expiry.returnList.lines", {
+      list: made.id,
+    });
+    expect(
+      shop.call(change, {
+        list: made.id,
+        line: last?.line,
+        version: last?.version,
+        reason: "Kırık",
+      })
+    ).toMatchObject([{ quantity: 5 * ONE, reason: "Kırık" }, {}, {}, {}]);
     expect(
       shop.call("expiry.returnList.remove", {
         list: made.id,

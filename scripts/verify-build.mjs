@@ -25,6 +25,8 @@ const RULES = {
     allow: [
       PURE,
       /^@handijitcom\/[a-z][a-z-]*\/(browser|react|program-react|records|calendar)$/,
+      // The cells edited in place are page code, so only this entry loads them.
+      "@handijitcom/ui/table-cells",
       "react",
       "react/jsx-runtime",
       "react-bootstrap-icons",
