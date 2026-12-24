@@ -612,6 +612,37 @@ const expiryModule = (
           return shownLines(id);
         },
       }),
+      "expiry.returnList.change": operation({
+        input: z.object({
+          list: IN.id,
+          line: IN.id,
+          version: IN.version,
+          quantity: IN.quantity.optional(),
+          reason: z.string().trim().max(200).optional(),
+        }),
+        undo: "İade listesi satırı",
+        run: ({ line: id, list, quantity, reason, version }) => {
+          openList(list);
+          const line = lines.require(id);
+          if (line.list_id !== list) refuse("NOT_FOUND", "Satır bulunamadı.");
+          if (quantity !== undefined) {
+            const { name } = world.headOf(line.variant_id);
+            if (line.serial_id !== null)
+              refuse("INVALID", `${name}: her kutu tek tek yazılır.`, {
+                field: "quantity",
+              });
+            if (line.lot_id !== null && quantity > lotOf(line.lot_id).quantity)
+              refuse("INVALID", `${name}: bu lotta o kadar ürün yok.`, {
+                field: "quantity",
+              });
+          }
+          lines.update(id, version, {
+            ...(quantity === undefined ? {} : { qty: quantity }),
+            ...(reason === undefined ? {} : { reason }),
+          });
+          return shownLines(list);
+        },
+      }),
       "expiry.returnList.remove": operation({
         input: z.object({ list: IN.id, line: IN.id }),
         undo: "İade listesinden çıkarıldı",

@@ -42,6 +42,8 @@ import { today } from "@handijitcom/date";
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns, useRecordColumns } from "../cells";
+import { Link } from "../links";
 import { ActionDialog } from "../action-dialog";
 import {
   Badge,
@@ -162,6 +164,10 @@ const JobList = ({
     search,
     filters: tab.status === undefined ? {} : { status: tab.status },
   });
+  const inCells = useRecordColumns<Job>("job", {
+    canEdit: ({ status }) => status !== "delivered" && status !== "cancelled",
+    onChanged: list.reload,
+  });
   const add = {
     label: "Yeni kayıt",
     isWrite: true,
@@ -199,40 +205,49 @@ const JobList = ({
         rows={[...list.rows]}
         getRowKey={({ id }) => id}
         onRowActivate={({ id }) => navigation.navigate({ view: "job", id })}
-        columns={[
-          {
-            key: "number",
-            label: "Fiş no",
-            isAlwaysVisible: true,
-            render: ({ number }) => number,
-          },
-          {
-            key: "contact",
-            label: "Müşteri",
-            isAlwaysVisible: true,
-            render: ({ contact_name }) => contact_name,
-          },
-          { key: "piece", label: "Ürün", render: ({ piece }) => piece },
-          {
-            key: "due",
-            label: "Teslim günü",
-            render: ({ due_on, is_late }) =>
-              due_on === null
-                ? "–"
-                : `${formatDate(due_on)}${is_late ? " (geçti)" : ""}`,
-          },
-          {
-            key: "workshop",
-            label: "Atölye",
-            render: ({ workshop_name }) => workshop_name ?? "–",
-          },
-          {
-            key: "status",
-            label: "Durum",
-            isAlwaysVisible: true,
-            render: ({ status }) => <Badge of={JOB_STATUSES} value={status} />,
-          },
-        ]}
+        columns={inCells(
+          [
+            {
+              key: "number",
+              label: "Fiş no",
+              isAlwaysVisible: true,
+              render: ({ number }) => number,
+            },
+            {
+              key: "contact",
+              label: "Müşteri",
+              isAlwaysVisible: true,
+              render: ({ contact, contact_name }) => (
+                <Link view="person" id={contact} text={contact_name} />
+              ),
+            },
+            { key: "piece", label: "Ürün", render: ({ piece }) => piece },
+            {
+              key: "due_on",
+              label: "Teslim günü",
+              render: ({ due_on, is_late }) =>
+                due_on === null
+                  ? "–"
+                  : `${formatDate(due_on)}${is_late ? " (geçti)" : ""}`,
+            },
+            {
+              key: "workshop",
+              label: "Atölye",
+              render: ({ workshop, workshop_name }) => (
+                <Link view="supplier" id={workshop} text={workshop_name} />
+              ),
+            },
+            {
+              key: "status",
+              label: "Durum",
+              isAlwaysVisible: true,
+              render: ({ status }) => (
+                <Badge of={JOB_STATUSES} value={status} />
+              ),
+            },
+          ],
+          { number: "page", contact: "page", workshop: "page" }
+        )}
       />
     </ListPage>
   );
@@ -800,7 +815,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
                     label="Tartılar"
                     rows={[...measures]}
                     getRowKey={(row) => row.id}
-                    columns={[
+                    columns={readColumns<Detail["measures"][number]>("log", [
                       {
                         key: "phase",
                         label: "Ne zaman",
@@ -814,7 +829,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
                       },
                       {
                         key: "source",
-                        label: "Kaynak",
+                        label: "Nasıl tartıldı",
                         render: ({ source }) =>
                           source === "scale" ? "Terazi" : "Elle yazıldı",
                       },
@@ -825,7 +840,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
                         isAlwaysVisible: true,
                         render: (row) => quantity(row.quantity, "g"),
                       },
-                    ]}
+                    ])}
                   />
                 </TableCard>
               </>
@@ -849,7 +864,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
                   label="Geçmiş"
                   rows={[...history]}
                   getRowKey={({ at, status: state }) => `${at}-${state}`}
-                  columns={[
+                  columns={readColumns<Detail["history"][number]>("log", [
                     {
                       key: "at",
                       label: "Tarih",
@@ -869,7 +884,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
                       label: "Neden",
                       render: ({ reason }) => reason || "–",
                     },
-                  ]}
+                  ])}
                 />
               </TableCard>
             ),

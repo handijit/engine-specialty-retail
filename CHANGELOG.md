@@ -35,6 +35,8 @@ First release: the whole Market, Kuyumcu and Eczane programs.
 - An invoice made by mistake is cancelled on its page and stays in the list; the sale, its payment and its goods do not
   change and it is issued anew, to somebody else if need be. An institution's month is invoiced again from its page.
 - A return and a repair's intake are one screen each; a return's reason may be left out.
+- A value typed by hand is changed in its cell in every list; a column that is worked out, printed or changed on the
+  record's page is read only, and a name in a list leads to its page.
 - Help topics and guided tours of the shared tasks; a sample shop with a till's history.
 - A bulk price change is written a slice at a time: it shows how far it is, leaves the other screens
   free, is finished after the program was cut off and is taken back the same way.

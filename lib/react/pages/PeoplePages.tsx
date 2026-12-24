@@ -30,6 +30,8 @@ import {
 import type { ComponentProps, FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns, useRecordColumns } from "../cells";
+import { Link } from "../links";
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
 import { CollectFor } from "../collect";
 import {
@@ -160,6 +162,9 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
     search,
     filters: tab.filters,
   });
+  const inCells = useRecordColumns<Person>("contact", {
+    onChanged: list.reload,
+  });
   const isSuppliers = tab.id === "suppliers";
   const word = isSuppliers ? "Toptancı ya da atölye" : term("customer");
   const add = {
@@ -263,7 +268,7 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
           onRowActivate={({ id, kind }) =>
             navigation.navigate(personPage(id, kind, suppliers))
           }
-          columns={columns}
+          columns={inCells(columns, { name: "page", kind: "page" })}
         />
       </ListPage>
       {isAdding ? (
@@ -305,6 +310,9 @@ const ReportList = ({ frame }: { readonly frame: Frame }): ReactElement => {
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const list = useRows<Report>("claims.report", { search });
+  const inCells = useRecordColumns<Report>("patient_report", {
+    onChanged: list.reload,
+  });
   return (
     <ListPage
       {...frame}
@@ -332,32 +340,37 @@ const ReportList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         onRowActivate={({ patient }) =>
           navigation.navigate({ view: "person", id: patient, tab: "reports" })
         }
-        columns={[
-          {
-            key: "patient",
-            label: "Hasta",
-            isAlwaysVisible: true,
-            render: ({ patient_name }) => patient_name,
-          },
-          {
-            key: "no",
-            label: "Rapor no",
-            render: ({ report_no }) => report_no,
-          },
-          {
-            key: "ends",
-            label: "Bitiş",
-            isAlwaysVisible: true,
-            render: ({ ends_on }) => formatDate(ends_on),
-          },
-          {
-            key: "left",
-            label: "Kalan",
-            isNumeric: true,
-            render: ({ days_left }) =>
-              days_left < 0 ? "Bitti" : `${String(days_left)} gün`,
-          },
-        ]}
+        columns={inCells(
+          [
+            {
+              key: "patient",
+              label: "Hasta",
+              isAlwaysVisible: true,
+              render: ({ patient, patient_name }) => (
+                <Link view="person" id={patient} text={patient_name} />
+              ),
+            },
+            {
+              key: "report_no",
+              label: "Rapor no",
+              render: ({ report_no }) => report_no,
+            },
+            {
+              key: "ends_on",
+              label: "Bitiş",
+              isAlwaysVisible: true,
+              render: ({ ends_on }) => formatDate(ends_on),
+            },
+            {
+              key: "left",
+              label: "Kalan",
+              isNumeric: true,
+              render: ({ days_left }) =>
+                days_left < 0 ? "Bitti" : `${String(days_left)} gün`,
+            },
+          ],
+          { patient: "page" }
+        )}
       />
     </ListPage>
   );
@@ -409,7 +422,7 @@ const SalesTab = ({ person }: { readonly person: string }): ReactElement => {
         isLoading={list.isLoading}
         emptyMessage={list.error ?? "Henüz satış yok."}
         onRowActivate={({ id }) => navigation.navigate({ view: "sale", id })}
-        columns={[
+        columns={readColumns<PersonSale>("final", [
           {
             key: "date",
             label: "Tarih",
@@ -439,7 +452,7 @@ const SalesTab = ({ person }: { readonly person: string }): ReactElement => {
             isAlwaysVisible: true,
             render: ({ total }) => formatMoney(total),
           },
-        ]}
+        ])}
       />
     </TableCard>
   );
@@ -449,6 +462,7 @@ type PatientClaim = {
   readonly id: string;
   readonly number: string;
   readonly claim_on: string;
+  readonly institution: string | null;
   readonly institution_name: string | null;
   readonly status: string;
 };
@@ -468,7 +482,7 @@ const ClaimsTab = ({ person }: { readonly person: string }): ReactElement => {
         isLoading={list.isLoading}
         emptyMessage={list.error ?? "Henüz reçete yok."}
         onRowActivate={({ id }) => navigation.navigate({ view: "claim", id })}
-        columns={[
+        columns={readColumns<PatientClaim>("page", [
           {
             key: "number",
             label: "No",
@@ -483,9 +497,15 @@ const ClaimsTab = ({ person }: { readonly person: string }): ReactElement => {
           {
             key: "institution",
             label: "Kurum",
-            render: ({ institution_name }) => institution_name ?? "–",
+            render: ({ institution, institution_name }) => (
+              <Link
+                view="institution"
+                id={institution}
+                text={institution_name}
+              />
+            ),
           },
-        ]}
+        ])}
       />
     </TableCard>
   );
@@ -503,6 +523,9 @@ const ReportsTab = ({ person }: { readonly person: string }): ReactElement => {
   const [edited, setEdited] = useState<Report | "new" | null>(null);
   const list = useRows<Report>("claims.report", {
     filters: { patient: [person] },
+  });
+  const inCells = useRecordColumns<Report>("patient_report", {
+    onChanged: list.reload,
   });
   return (
     <TableCard
@@ -525,15 +548,15 @@ const ReportsTab = ({ person }: { readonly person: string }): ReactElement => {
         isLoading={list.isLoading}
         emptyMessage={list.error ?? "Henüz rapor yok."}
         onRowActivate={setEdited}
-        columns={[
+        columns={inCells([
           {
-            key: "no",
+            key: "report_no",
             label: "Rapor no",
             isAlwaysVisible: true,
             render: ({ report_no }) => report_no,
           },
           {
-            key: "ends",
+            key: "ends_on",
             label: "Bitiş",
             isAlwaysVisible: true,
             render: ({ ends_on }) => formatDate(ends_on),
@@ -545,7 +568,7 @@ const ReportsTab = ({ person }: { readonly person: string }): ReactElement => {
             render: ({ days_left }) =>
               days_left < 0 ? "Bitti" : `${String(days_left)} gün`,
           },
-        ]}
+        ])}
       />
       {edited === null ? null : (
         <ProgramRecordDialog

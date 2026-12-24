@@ -31,6 +31,8 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns } from "../cells";
+import { Link } from "../links";
 import {
   Badge,
   Fact,
@@ -50,6 +52,7 @@ type Receiving = {
   readonly id: string;
   readonly number: string | null;
   readonly date: string;
+  readonly supplier: string;
   readonly supplier_name: string;
   readonly payable: number;
   readonly status: string;
@@ -215,12 +218,14 @@ const Deliveries = ({
         onRowActivate={({ id }) =>
           navigation.navigate({ view: "receiving", id })
         }
-        columns={[
+        columns={readColumns<Receiving>("final", [
           {
             key: "supplier",
             label: term("supplier"),
             isAlwaysVisible: true,
-            render: ({ supplier_name }) => supplier_name,
+            render: ({ supplier, supplier_name }) => (
+              <Link view="supplier" id={supplier} text={supplier_name} />
+            ),
           },
           {
             key: "number",
@@ -247,7 +252,7 @@ const Deliveries = ({
             isMoney: true,
             render: ({ payable }) => formatMoney(payable),
           },
-        ]}
+        ])}
       />
     </ListPage>
   );

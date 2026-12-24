@@ -145,7 +145,7 @@ describe("an older card that does not say which day it is", () => {
     expect(notices()).toEqual([]);
     at(10);
     expect(notices()).toEqual([
-      "Yoğurt: ambalajdaki tarih geçti. Son tüketim tarihiyse satmayın; tarihin türünü ürün kartından seçin.",
+      "Yoğurt: ambalajdaki tarih geçti. Son tüketim tarihiyse satmayın; tarihin türünü ürünün sayfasından seçin.",
     ]);
     expect(
       shop.call("pos.cart.scan", { cart: shop.cart().id, text: CODE })

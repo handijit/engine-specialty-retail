@@ -18,6 +18,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { useRecordColumns } from "../cells";
 import { listFooter, useRun } from "../kit";
 import type { Frame } from "../kit";
 import type { Route } from "../routes";
@@ -60,6 +61,9 @@ const EmployeeList = ({
     search,
     filters: FILTERS[tab] ?? {},
   });
+  const inCells = useRecordColumns<Employee>("employee", {
+    onChanged: list.reload,
+  });
   const add = {
     label: "Yeni personel",
     isWrite: true,
@@ -98,66 +102,69 @@ const EmployeeList = ({
           rows={[...list.rows]}
           getRowKey={({ id }) => id}
           onRowActivate={setEdited}
-          columns={[
-            {
-              key: "name",
-              label: "Ad",
-              isAlwaysVisible: true,
-              render: ({ name }) => name,
-            },
-            {
-              key: "title",
-              label: "Görev",
-              render: ({ title }) => title ?? "–",
-            },
-            {
-              key: "phone",
-              label: "Telefon",
-              render: ({ phone }) =>
-                phone === null ? "–" : formatPhone(phone),
-            },
-            {
-              key: "limit",
-              label: "İndirim sınırı",
-              isNumeric: true,
-              render: ({ discount_limit }) =>
-                discount_limit === null
-                  ? "Genel sınır"
-                  : formatPercent(discount_limit / 100),
-            },
-            {
-              key: "active",
-              label: "Durum",
-              render: ({ active }) => (
-                <StatusBadge tone={active ? "success" : "neutral"}>
-                  {active ? "Çalışıyor" : "Ayrıldı"}
-                </StatusBadge>
-              ),
-            },
-            {
-              key: "remove",
-              srLabel: "Sil",
-              align: "end",
-              render: ({ id, name, version }) => (
-                <WriteButton
-                  type="button"
-                  size={UISize.SMALL}
-                  variant={UIVariant.GHOST}
-                  aria-label={`Personeli sil: ${name}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void run(
-                      "staff.employee:remove",
-                      { id, version },
-                      { done: "Personel silindi.", onUndone: list.reload }
-                    ).then(list.reload);
-                  }}
-                >
-                  Sil
-                </WriteButton>
-              ),
-            },
-          ]}
+          columns={inCells(
+            [
+              {
+                key: "name",
+                label: "Ad",
+                isAlwaysVisible: true,
+                render: ({ name }) => name,
+              },
+              {
+                key: "title",
+                label: "Görev",
+                render: ({ title }) => title ?? "–",
+              },
+              {
+                key: "phone",
+                label: "Telefon",
+                render: ({ phone }) =>
+                  phone === null ? "–" : formatPhone(phone),
+              },
+              {
+                key: "discount_limit",
+                label: "İndirim sınırı",
+                isNumeric: true,
+                render: ({ discount_limit }) =>
+                  discount_limit === null
+                    ? "Genel sınır"
+                    : formatPercent(discount_limit / 100),
+              },
+              {
+                key: "active",
+                label: "Çalışıyor",
+                render: ({ active }) => (
+                  <StatusBadge tone={active ? "success" : "neutral"}>
+                    {active ? "Çalışıyor" : "Ayrıldı"}
+                  </StatusBadge>
+                ),
+              },
+              {
+                key: "remove",
+                srLabel: "Sil",
+                align: "end",
+                render: ({ id, name, version }) => (
+                  <WriteButton
+                    type="button"
+                    size={UISize.SMALL}
+                    variant={UIVariant.GHOST}
+                    aria-label={`Personeli sil: ${name}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void run(
+                        "staff.employee:remove",
+                        { id, version },
+                        { done: "Personel silindi.", onUndone: list.reload }
+                      ).then(list.reload);
+                    }}
+                  >
+                    Sil
+                  </WriteButton>
+                ),
+              },
+            ],
+            { name: "page" }
+          )}
         />
       </ListPage>
       {edited === null ? null : (

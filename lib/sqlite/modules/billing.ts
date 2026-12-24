@@ -361,7 +361,7 @@ const billingModule = (
             source: "manual",
           });
           if (gold.cardOf(head)?.kind !== "scrap")
-            refuse("INVALID", "Hurda kartı seçin.", { field: "product" });
+            refuse("INVALID", "Hurda ürününü seçin.", { field: "product" });
           const source = { type: SCRAP_SOURCE, id: newId() };
           goods.leave(source, [
             {

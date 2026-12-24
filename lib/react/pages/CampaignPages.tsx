@@ -28,6 +28,7 @@ import {
 import type { ComponentProps, FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns } from "../cells";
 import { Fact, labelOf, listFooter, quantity, useRun } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
@@ -168,26 +169,30 @@ const CampaignsPage: FC<{ readonly tab?: string }> = ({ tab = "active" }) => {
           onRowActivate={({ id }) =>
             navigation.navigate({ view: "campaign", id })
           }
-          columns={[
-            {
-              key: "name",
-              label: "Kampanya",
-              isAlwaysVisible: true,
-              render: ({ name }) => name,
-            },
-            {
-              key: "summary",
-              label: "İndirim",
-              isAlwaysVisible: true,
-              render: ({ summary }) => summary,
-            },
-            { key: "when", label: "Süre", render: whenOf },
-            {
-              key: "status",
-              label: "Durum",
-              render: ({ status }) => <State status={status} />,
-            },
-          ]}
+          columns={readColumns<Campaign>(
+            "page",
+            [
+              {
+                key: "name",
+                label: "Kampanya",
+                isAlwaysVisible: true,
+                render: ({ name }) => name,
+              },
+              {
+                key: "summary",
+                label: "İndirim",
+                isAlwaysVisible: true,
+                render: ({ summary }) => summary,
+              },
+              { key: "when", label: "Süre", render: whenOf },
+              {
+                key: "status",
+                label: "Durum",
+                render: ({ status }) => <State status={status} />,
+              },
+            ],
+            { status: "computed" }
+          )}
         />
       </ListPage>
       {isAdding ? (

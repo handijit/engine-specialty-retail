@@ -459,7 +459,7 @@ const RECEIVING = defineRecord({
     },
     source: {
       kind: "choice",
-      label: "Kaynak",
+      label: "Nasıl girildi",
       options: [
         { value: "file", label: "Dosyadan" },
         { value: "order", label: "Siparişten" },

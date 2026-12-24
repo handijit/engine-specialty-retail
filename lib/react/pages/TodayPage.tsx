@@ -27,6 +27,7 @@ import type { ComponentProps, FC, ReactElement } from "react";
 import { useState } from "react";
 import { CashCoin, FileMedical, UpcScan } from "react-bootstrap-icons";
 
+import { readColumns } from "../cells";
 import { cutFooter, moneyOf, statusOf } from "../kit";
 import { useProgram, useSector } from "../program-context";
 import type { Route } from "../routes";
@@ -137,7 +138,7 @@ const Reminders = (): ReactElement | null => {
         onRowActivate={({ contact }) =>
           navigation.navigate({ view: "person", id: contact })
         }
-        columns={[
+        columns={readColumns<Reminder>("computed", [
           {
             key: "name",
             label: "Hasta",
@@ -151,7 +152,7 @@ const Reminders = (): ReactElement | null => {
             align: "end",
             render: (row) => <MessageButton onClick={() => setWritten(row)} />,
           },
-        ]}
+        ])}
       />
       {written === null ? null : (
         <MessageDialog

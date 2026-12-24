@@ -15,6 +15,7 @@ import {
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 
+import { readColumns } from "../cells";
 import {
   countText,
   listFooter,
@@ -261,7 +262,7 @@ const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         onRowActivate={({ id }) =>
           void print({ output: "cash-close", record: id })
         }
-        columns={[
+        columns={readColumns<DayEnd>("final", [
           {
             key: "day",
             label: "Gün",
@@ -296,7 +297,7 @@ const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
                     )
                     .join(", "),
           },
-        ]}
+        ])}
       />
     </ListPage>
   );

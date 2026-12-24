@@ -35,6 +35,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns } from "../cells";
 import { ActionDialog } from "../action-dialog";
 import { useProgram } from "../program-context";
 import { Fact, labelOf, moneyOf, tableFooter } from "../kit";
@@ -241,27 +242,31 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
           onRowActivate={({ id }) =>
             navigation.navigate({ view: "account", id })
           }
-          columns={[
-            {
-              key: "name",
-              label: "Hesap",
-              isAlwaysVisible: true,
-              render: ({ name }) => name,
-            },
-            {
-              key: "kind",
-              label: "Tür",
-              render: ({ is_active, kind }) =>
-                `${labelOf(KINDS, kind)}${is_active ? "" : " (kapalı)"}`,
-            },
-            {
-              key: "balance",
-              label: "Bakiye",
-              isMoney: true,
-              isAlwaysVisible: true,
-              render: ({ balance, currency }) => moneyOf(balance, currency),
-            },
-          ]}
+          columns={readColumns<Account>(
+            "computed",
+            [
+              {
+                key: "name",
+                label: "Hesap",
+                isAlwaysVisible: true,
+                render: ({ name }) => name,
+              },
+              {
+                key: "kind",
+                label: "Tür",
+                render: ({ is_active, kind }) =>
+                  `${labelOf(KINDS, kind)}${is_active ? "" : " (kapalı)"}`,
+              },
+              {
+                key: "balance",
+                label: "Bakiye",
+                isMoney: true,
+                isAlwaysVisible: true,
+                render: ({ balance, currency }) => moneyOf(balance, currency),
+              },
+            ],
+            { name: "page", kind: "page" }
+          )}
         />
       </ListPage>
       {dialog === "new" ? (
@@ -415,7 +420,7 @@ const PendingTable = ({
             </ChosenBar>
           )
         }
-        columns={[
+        columns={readColumns<Pending>("log", [
           selection.column,
           {
             key: "date",
@@ -447,7 +452,7 @@ const PendingTable = ({
             isAlwaysVisible: true,
             render: ({ amount }) => formatMoney(amount),
           },
-        ]}
+        ])}
       />
       {isSettling ? (
         <SettleDialog
@@ -582,7 +587,7 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
                     rows={movements.rows}
                     getRowKey={(row) => row.id}
                     emptyMessage="Henüz hareket yok."
-                    columns={[
+                    columns={readColumns<Movement>("log", [
                       {
                         key: "date",
                         label: "Tarih",
@@ -626,7 +631,7 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
                             </WriteButton>
                           ),
                       },
-                    ]}
+                    ])}
                   />
                 </TableCard>
               </>

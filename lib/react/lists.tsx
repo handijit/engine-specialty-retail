@@ -52,13 +52,14 @@ const GroupList = (): ReactElement => (
         render: ({ name }) => name,
       },
       {
-        key: "vat",
+        key: "vat_rate",
         label: "KDV",
         isNumeric: true,
         render: ({ vat }) => vatText(vat),
       },
       {
         key: "count",
+        readOnly: "computed",
         label: "Ürün",
         isNumeric: true,
         render: ({ product_count }) => formatNumber(product_count),
@@ -233,6 +234,7 @@ const PriceRuleList = (): ReactElement => (
       },
       {
         key: "scopes",
+        readOnly: "page",
         label: "Ürün ve grup",
         isNumeric: true,
         render: ({ scopes }) => formatNumber(scopes.length),
@@ -295,6 +297,7 @@ const QuickKeyList = (): ReactElement => (
     columns={[
       {
         key: "place",
+        readOnly: "page",
         label: "Yeri",
         render: ({ page, position }) =>
           `${String(page)}. sayfa, ${String(position)}. tuş`,
@@ -345,6 +348,7 @@ const SeriesList = (): ReactElement => (
       },
       {
         key: "use",
+        readOnly: "page",
         label: "Kullanımı",
         render: ({ is_active, is_default, is_e_invoice }) =>
           !is_active
@@ -404,6 +408,20 @@ const RestrictionList = (): ReactElement => (
     label="Satış kısıtları"
     addLabel="Yeni satış kısıtı"
     emptyMessage="Kısıt yoksa her ürün her saatte satılır."
+    fields={[
+      "code",
+      "name",
+      "kind",
+      "scope",
+      "flag",
+      "group",
+      "product",
+      "time_from",
+      "time_to",
+      "required_fields",
+      "message",
+    ]}
+    more={["days", "valid_from", "valid_to", "active"]}
     columns={[
       {
         key: "name",
@@ -486,9 +504,18 @@ const IdRuleList = (): ReactElement => (
     label="Kimlik kuralları"
     addLabel="Yeni kimlik kuralı"
     emptyMessage="Kural yoksa hiçbir işlemde kimlik sorulmaz."
+    fields={[
+      "valid_from",
+      "operation",
+      "threshold",
+      "national_id",
+      "image",
+      "source_note",
+    ]}
+    more={["address", "phone"]}
     columns={[
       {
-        key: "from",
+        key: "valid_from",
         label: "Başlangıç",
         isAlwaysVisible: true,
         render: ({ valid_from }) => formatDate(valid_from),
@@ -506,7 +533,7 @@ const IdRuleList = (): ReactElement => (
         render: ({ threshold }) => formatMoney(threshold),
       },
       {
-        key: "source",
+        key: "source_note",
         label: "Dayanak",
         render: ({ source_note }) => source_note,
       },

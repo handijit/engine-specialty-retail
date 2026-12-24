@@ -370,6 +370,41 @@ describe("a return list", () => {
     expect(
       shop.refused("expiry.returnList.add", add({ quantity: ONE })).code
     ).toBe("INVALID");
+    type ListLine = { line: string; version: number };
+    const changed = (index: number, values: object, listId = made.id) => {
+      const { line, version } = lines[index] as unknown as ListLine;
+      return { list: listId, line, version, ...values };
+    };
+    const change = "expiry.returnList.change";
+    // A batch has only so many, a box is one, and a line belongs to its own list.
+    expect(
+      shop.refused(change, changed(0, { quantity: 500 * ONE })).fields
+    ).toMatchObject([{ field: "quantity" }]);
+    expect(
+      shop.refused(change, changed(1, { quantity: 2 * ONE })).fields
+    ).toMatchObject([{ field: "quantity" }]);
+    const other = shop.save("expiry.return-list", { supplier: supplier.id });
+    expect(
+      shop.refused(change, changed(0, { reason: "x" }, other.id)).code
+    ).toBe("NOT_FOUND");
+    expect(shop.call(change, changed(0, { quantity: 4 * ONE }))).toMatchObject([
+      { quantity: 4 * ONE, reason: "Miat" },
+      {},
+      {},
+      {},
+    ]);
+    const [again] = shop.call<ListLine[]>("expiry.returnList.lines", {
+      list: made.id,
+    });
+    expect(
+      shop.call(change, {
+        list: made.id,
+        line: again?.line,
+        version: again?.version,
+        quantity: 5 * ONE,
+        reason: "Miat",
+      })
+    ).toMatchObject([{ quantity: 5 * ONE }, {}, {}, {}]);
     expect(
       shop.call("expiry.returnList.remove", {
         list: made.id,

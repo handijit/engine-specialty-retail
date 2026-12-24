@@ -87,6 +87,7 @@ const RETAIL_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "expiry.scrap": "write",
     "expiry.returnList.lines": "read",
     "expiry.returnList.add": "write",
+    "expiry.returnList.change": "write",
     "expiry.returnList.remove": "write",
     "expiry.returnList.status": "write",
     "expiry.returnList.convert": "write",

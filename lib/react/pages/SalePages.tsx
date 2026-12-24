@@ -38,6 +38,7 @@ import {
 import type { ComponentProps, FC, ReactElement } from "react";
 import { useRef, useState } from "react";
 
+import { readColumns } from "../cells";
 import {
   Badge,
   Fact,
@@ -208,7 +209,7 @@ const SaleList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         rows={list.rows}
         getRowKey={({ id }) => id}
         onRowActivate={({ id }) => navigation.navigate({ view: "sale", id })}
-        columns={columns}
+        columns={readColumns("final", columns)}
       />
     </ListPage>
   );
@@ -460,7 +461,7 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
                     label="Ürünler"
                     rows={cart.lines}
                     getRowKey={(line) => line.id}
-                    columns={lineColumns}
+                    columns={readColumns("final", lineColumns)}
                   />
                 </TableCard>
                 <ContentCard title="Ödeme">
@@ -518,25 +519,28 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
                       onRowActivate={(row) =>
                         navigation.navigate({ view: "sale", id: row.id })
                       }
-                      columns={[
-                        {
-                          key: "number",
-                          label: "No",
-                          isAlwaysVisible: true,
-                          render: ({ number }) => number,
-                        },
-                        {
-                          key: "day",
-                          label: "Tarih",
-                          render: ({ day }) => formatDate(day),
-                        },
-                        {
-                          key: "total",
-                          label: "Tutar",
-                          isMoney: true,
-                          render: ({ total }) => formatMoney(total),
-                        },
-                      ]}
+                      columns={readColumns<SaleDetail["returns"][number]>(
+                        "final",
+                        [
+                          {
+                            key: "number",
+                            label: "No",
+                            isAlwaysVisible: true,
+                            render: ({ number }) => number,
+                          },
+                          {
+                            key: "day",
+                            label: "Tarih",
+                            render: ({ day }) => formatDate(day),
+                          },
+                          {
+                            key: "total",
+                            label: "Tutar",
+                            isMoney: true,
+                            render: ({ total }) => formatMoney(total),
+                          },
+                        ]
+                      )}
                     />
                   </TableCard>
                 )}
@@ -768,7 +772,7 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
           rows={found}
           getRowKey={({ id }) => id}
           onRowActivate={({ id }) => choose(id)}
-          columns={[
+          columns={readColumns<CartSummary>("final", [
             {
               key: "number",
               label: "No",
@@ -792,7 +796,7 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
               isMoney: true,
               render: ({ total }) => formatMoney(total),
             },
-          ]}
+          ])}
         />
       )}
       {chosen.error === null ? null : (

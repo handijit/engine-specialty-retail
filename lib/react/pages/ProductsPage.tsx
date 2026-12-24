@@ -28,6 +28,8 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns, useRecordColumns } from "../cells";
+import { Link } from "../links";
 import { useBulkPriceRun } from "../bulk-price-run";
 import { usePrintLabels } from "../devices";
 import { labelOf, listFooter, price, quantity, useRun } from "../kit";
@@ -70,6 +72,7 @@ type Label = {
 type Debt = {
   readonly id: string;
   readonly version: number;
+  readonly contact: string;
   readonly contact_name: string;
   readonly product: string;
   readonly product_name: string;
@@ -103,6 +106,9 @@ const ProductList = ({
   const list = useRows<Product>("catalog.product", {
     search,
     filters: isCritical ? CRITICAL : NONE,
+  });
+  const inCells = useRecordColumns<Product>("product", {
+    onChanged: list.reload,
   });
   const groups = useLoad(
     () =>
@@ -155,59 +161,62 @@ const ProductList = ({
         rows={list.rows}
         getRowKey={({ id }) => id}
         onRowActivate={({ id }) => navigation.navigate({ view: "product", id })}
-        columns={[
-          {
-            key: "name",
-            label: "Ürün",
-            isAlwaysVisible: true,
-            render: ({ name }) => name,
-          },
-          { key: "code", label: "Kod", render: ({ code }) => code },
-          {
-            key: "group",
-            label: "Grup",
-            render: ({ group }) => groups.data?.get(group) ?? "–",
-          },
-          { key: "shelf", label: "Raf", render: ({ shelf }) => shelf ?? "–" },
-          {
-            key: "on_hand",
-            label: "Stok",
-            isNumeric: true,
-            isAlwaysVisible: true,
-            render: ({ on_hand, unit }) => quantity(on_hand, unit),
-          },
-          ...(isCritical
-            ? [
-                {
-                  key: "critical",
-                  label: "Kritik seviye",
-                  isNumeric: true,
-                  render: ({ critical, unit }: Product) =>
-                    quantity(critical ?? 0, unit),
-                },
-              ]
-            : [
-                {
-                  key: "state",
-                  label: "Durum",
-                  render: ({ is_critical, on_hand }: Product) =>
-                    on_hand <= 0 ? (
-                      <StatusBadge tone="danger">Bitti</StatusBadge>
-                    ) : is_critical ? (
-                      <StatusBadge tone="warning">Kritik stok</StatusBadge>
-                    ) : (
-                      <StatusBadge tone="success">Var</StatusBadge>
-                    ),
-                },
-              ]),
-          {
-            key: "price",
-            label: "Satış fiyatı",
-            isMoney: true,
-            isAlwaysVisible: true,
-            render: ({ sale_price }) => price(sale_price),
-          },
-        ]}
+        columns={inCells(
+          [
+            {
+              key: "name",
+              label: "Ürün",
+              isAlwaysVisible: true,
+              render: ({ name }) => name,
+            },
+            { key: "code", label: "Kod", render: ({ code }) => code },
+            {
+              key: "group",
+              label: "Grup",
+              render: ({ group }) => groups.data?.get(group) ?? "–",
+            },
+            { key: "shelf", label: "Raf", render: ({ shelf }) => shelf ?? "–" },
+            {
+              key: "on_hand",
+              label: "Stok",
+              isNumeric: true,
+              isAlwaysVisible: true,
+              render: ({ on_hand, unit }) => quantity(on_hand, unit),
+            },
+            ...(isCritical
+              ? [
+                  {
+                    key: "critical",
+                    label: "Kritik seviye",
+                    isNumeric: true,
+                    render: ({ critical, unit }: Product) =>
+                      quantity(critical ?? 0, unit),
+                  },
+                ]
+              : [
+                  {
+                    key: "state",
+                    label: "Durum",
+                    render: ({ is_critical, on_hand }: Product) =>
+                      on_hand <= 0 ? (
+                        <StatusBadge tone="danger">Bitti</StatusBadge>
+                      ) : is_critical ? (
+                        <StatusBadge tone="warning">Kritik stok</StatusBadge>
+                      ) : (
+                        <StatusBadge tone="success">Var</StatusBadge>
+                      ),
+                  },
+                ]),
+            {
+              key: "sale_price",
+              label: "Satış fiyatı",
+              isMoney: true,
+              isAlwaysVisible: true,
+              render: ({ sale_price }) => price(sale_price),
+            },
+          ],
+          { name: "page", state: "computed" }
+        )}
       />
     </ListPage>
   );
@@ -220,7 +229,7 @@ const LabelList = ({ frame, onChanged }: TabProps): ReactElement => {
   const print = usePrintLabels();
   const { isBusy, run } = useRun();
   const list = useRows<Label>("labels.queue", { search, filters: WAITING });
-  const [counted, setCounted] = useState<Label | null>(null);
+  const inCells = useRecordColumns<Label>("label", { onChanged: list.reload });
   const selection = useSelection(
     list.rows,
     ({ id }) => id,
@@ -293,80 +302,54 @@ const LabelList = ({ frame, onChanged }: TabProps): ReactElement => {
             </ChosenBar>
           )
         }
-        columns={[
-          selection.column,
-          {
-            key: "product",
-            label: "Ürün",
-            isAlwaysVisible: true,
-            render: ({ product, product_name }) => (
-              <Reference
-                text={product_name}
-                onOpen={open("product", product)}
-              />
-            ),
-          },
-          { key: "code", label: "Kod", render: (row) => row.product_code },
-          {
-            key: "kind",
-            label: "Etiket",
-            render: ({ kind }) => labelOf(LABEL_KINDS, kind),
-          },
-          {
-            key: "reason",
-            label: "Neden",
-            render: ({ reason }) => labelOf(LABEL_REASONS, reason),
-          },
-          {
-            key: "old",
-            label: "Eski fiyat",
-            isMoney: true,
-            render: ({ old_price }) => price(old_price),
-          },
-          {
-            key: "new",
-            label: "Yeni fiyat",
-            isMoney: true,
-            isAlwaysVisible: true,
-            render: ({ new_price }) => price(new_price),
-          },
-          {
-            key: "copies",
-            label: "Adet",
-            isNumeric: true,
-            render: ({ copies }) => String(copies),
-          },
-          {
-            key: "edit",
-            srLabel: "Adedi değiştir",
-            align: "end",
-            render: (label) => (
-              <WriteButton
-                type="button"
-                size={UISize.SMALL}
-                variant={UIVariant.GHOST}
-                aria-label={`Etiket adedini değiştir: ${label.product_name}`}
-                onClick={() => setCounted(label)}
-              >
-                Değiştir
-              </WriteButton>
-            ),
-          },
-        ]}
+        columns={inCells(
+          [
+            selection.column,
+            {
+              key: "product",
+              label: "Ürün",
+              isAlwaysVisible: true,
+              render: ({ product, product_name }) => (
+                <Reference
+                  text={product_name}
+                  onOpen={open("product", product)}
+                />
+              ),
+            },
+            { key: "code", label: "Kod", render: (row) => row.product_code },
+            {
+              key: "kind",
+              label: "Etiket",
+              render: ({ kind }) => labelOf(LABEL_KINDS, kind),
+            },
+            {
+              key: "reason",
+              label: "Neden",
+              render: ({ reason }) => labelOf(LABEL_REASONS, reason),
+            },
+            {
+              key: "old",
+              label: "Eski fiyat",
+              isMoney: true,
+              render: ({ old_price }) => price(old_price),
+            },
+            {
+              key: "new",
+              label: "Yeni fiyat",
+              isMoney: true,
+              isAlwaysVisible: true,
+              render: ({ new_price }) => price(new_price),
+            },
+            {
+              key: "copies",
+              label: "Adet",
+              isNumeric: true,
+              render: ({ copies }) => String(copies),
+            },
+          ],
+          { product: "page" }
+        )}
       />
-      {counted === null ? null : (
-        <ProgramRecordDialog
-          record="label"
-          title={`Etiket adedi · ${counted.product_name}`}
-          fields={["copies"]}
-          row={counted}
-          onClose={() => setCounted(null)}
-          onSaved={() => {
-            setCounted(null);
-            list.reload();
-          }}
-        />
-      )}
     </ListPage>
   );
 };
@@ -489,7 +472,7 @@ const ExpiringList = ({ frame, onChanged }: TabProps): ReactElement => {
               </ChosenBar>
             )
           }
-          columns={[
+          columns={readColumns<ExpiringLot>("computed", [
             selection.column,
             {
               key: "product",
@@ -533,7 +516,7 @@ const ExpiringList = ({ frame, onChanged }: TabProps): ReactElement => {
               isAlwaysVisible: true,
               render: ({ discounted }) => price(discounted),
             },
-          ]}
+          ])}
         />
       </ListPage>
       {dialog === "discount" ? (
@@ -584,6 +567,9 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
   const [isAdding, setAdding] = useState(false);
   const [closing, setClosing] = useState<Debt | null>(null);
   const list = useRows<Debt>("stock.item-debt", { search, filters: OPEN });
+  const inCells = useRecordColumns<Debt>("item_debt", {
+    onChanged: list.reload,
+  });
   const close = async (row: Debt, returned: boolean): Promise<void> => {
     await run(
       "stock.item-debt.close",
@@ -623,75 +609,85 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
           label="Emanet ve borç"
           rows={list.rows}
           getRowKey={({ id }) => id}
-          columns={[
-            {
-              key: "contact",
-              label: term("customer"),
-              isAlwaysVisible: true,
-              render: ({ contact_name }) => contact_name,
-            },
-            {
-              key: "product",
-              label: "Ürün",
-              isAlwaysVisible: true,
-              render: ({ product, product_name }) => (
-                <Reference
-                  text={product_name}
-                  onOpen={open("product", product)}
-                />
-              ),
-            },
-            {
-              key: "kind",
-              label: "Tür",
-              render: ({ kind }) => labelOf(ITEM_DEBT_KINDS, kind),
-            },
-            {
-              key: "quantity",
-              label: "Miktar",
-              isNumeric: true,
-              render: (row) => quantity(row.quantity),
-            },
-            {
-              key: "opened",
-              label: "Tarih",
-              render: ({ opened_on }) => formatDate(opened_on),
-            },
-            { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
-            {
-              key: "slip",
-              srLabel: "Emanet fişi",
-              align: "end",
-              render: ({ id, kind }) =>
-                kind === "held_for_customer" ? (
-                  <Button
+          columns={inCells(
+            [
+              {
+                key: "contact",
+                label: term("customer"),
+                isAlwaysVisible: true,
+                render: ({ contact, contact_name }) => (
+                  <Link view="person" id={contact} text={contact_name} />
+                ),
+              },
+              {
+                key: "product",
+                label: "Ürün",
+                isAlwaysVisible: true,
+                render: ({ product, product_name }) => (
+                  <Reference
+                    text={product_name}
+                    onOpen={open("product", product)}
+                  />
+                ),
+              },
+              {
+                key: "kind",
+                label: "Tür",
+                render: ({ kind }) => labelOf(ITEM_DEBT_KINDS, kind),
+              },
+              {
+                key: "quantity",
+                label: "Miktar",
+                isNumeric: true,
+                render: (row) => quantity(row.quantity),
+              },
+              {
+                key: "opened",
+                label: "Tarih",
+                render: ({ opened_on }) => formatDate(opened_on),
+              },
+              { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
+              {
+                key: "slip",
+                srLabel: "Emanet fişi",
+                align: "end",
+                render: ({ id, kind }) =>
+                  kind === "held_for_customer" ? (
+                    <Button
+                      type="button"
+                      size={UISize.SMALL}
+                      variant={UIVariant.SECONDARY}
+                      onClick={() =>
+                        void print({ output: OUTPUT.depositSlip, record: id })
+                      }
+                    >
+                      Fiş yazdır
+                    </Button>
+                  ) : null,
+              },
+              {
+                key: "close",
+                srLabel: "Kaydı kapat",
+                align: "end",
+                render: (row) => (
+                  <WriteButton
                     type="button"
                     size={UISize.SMALL}
                     variant={UIVariant.SECONDARY}
-                    onClick={() =>
-                      void print({ output: OUTPUT.depositSlip, record: id })
-                    }
+                    onClick={() => setClosing(row)}
                   >
-                    Fiş yazdır
-                  </Button>
-                ) : null,
-            },
+                    Kapat
+                  </WriteButton>
+                ),
+              },
+            ],
             {
-              key: "close",
-              srLabel: "Kaydı kapat",
-              align: "end",
-              render: (row) => (
-                <WriteButton
-                  type="button"
-                  size={UISize.SMALL}
-                  variant={UIVariant.SECONDARY}
-                  onClick={() => setClosing(row)}
-                >
-                  Kapat
-                </WriteButton>
-              ),
-            },
-          ]}
+              contact: "page",
+              product: "page",
+              kind: "final",
+              opened: "computed",
+            }
+          )}
         />
       </ListPage>
       {isAdding ? (

@@ -228,7 +228,7 @@ const labelsModule = (
           if (rows.length === 0)
             refuse(
               "NOT_FOUND",
-              "Tartı ürünü yok. Ürün kartında tartı numarası verin."
+              "Tartı ürünü yok. Ürünün sayfasında tartı numarası verin."
             );
           return {
             fileName: `terazi-urunleri-${world.clock.today()}.csv`,

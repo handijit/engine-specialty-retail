@@ -5,13 +5,10 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import {
   AccountState,
-  AppKitProvider,
   ContentCard,
   StatementTable,
   TableCard,
-  useAppKit,
   useNavigation,
-  WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { StatementRange } from "@handijitcom/app-kit/react";
 import { today } from "@handijitcom/date";
@@ -20,18 +17,16 @@ import {
   Button,
   ChipGroup,
   DataTable,
-  DateField,
-  Field,
-  FormGridItem,
   formatDate,
   toast,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import { dateCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { ActionDialog } from "./action-dialog";
+import { readColumns, useCellSave } from "./cells";
 import { moneyOf } from "./kit";
 import type { Route } from "./routes";
 import type { Balances } from "./settle";
@@ -115,60 +110,6 @@ const BalanceCard = ({
   </ContentCard>
 );
 
-/** Ödeme tarihi: when an open debt is to be paid; blank leaves it without a day. */
-const DueDialog = ({
-  debt,
-  onClose,
-  onDone,
-}: {
-  readonly debt: Debt;
-  readonly onClose: () => void;
-  readonly onDone: () => void;
-}): ReactElement => {
-  const { call } = useEngine();
-  const [dueOn, setDueOn] = useState(debt.dueOn ?? "");
-  return (
-    <ActionDialog
-      testId="due-dialog"
-      title={`Ödeme tarihi · ${debt.label}`}
-      submitLabel="Kaydet"
-      isDirty={dueOn !== (debt.dueOn ?? "")}
-      fields={["dueOn"]}
-      onClose={onClose}
-      onSubmit={async () => {
-        await call("party.account.due", {
-          movement: debt.movement,
-          dueOn: dueOn === "" ? null : dueOn,
-        });
-        toast.success("Ödeme tarihi kaydedildi.");
-        onDone();
-      }}
-    >
-      {(problem) => (
-        <FormGridItem span={12}>
-          <Field label="Ödeme tarihi" error={problem("dueOn")}>
-            {(props) => (
-              <DateField
-                {...props}
-                min={today()}
-                value={dueOn}
-                onChange={(event) => setDueOn(event.target.value)}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-      )}
-    </ActionDialog>
-  );
-};
-
-/** A supplier's account in their own words: what they billed us is theirs, never "Ödenen". */
-const SUPPLIER_LABELS = {
-  templates: {
-    account: { debit: "Ödenen", credit: "Alacak", balance: "Kalan" },
-  },
-};
-
 const startOfYear = (): StatementRange => ({
   from: `${today().slice(0, 4)}-01-01`,
   to: today(),
@@ -187,11 +128,10 @@ const AccountTab = ({
   readonly onChanged: () => void;
 }): ReactElement => {
   const { call, excel, print } = useEngine();
-  const { locale, reloadAll } = useAppKit();
   const navigation = useNavigation<Route>();
   const [chosen, setChosen] = useState<string | null>(null);
   const [range, setRange] = useState(startOfYear);
-  const [due, setDue] = useState<Debt | null>(null);
+  const saveCell = useCellSave(onChanged);
   const [undone, setUndone] = useState<StatementLine | null>(null);
   // The account that has something on it is shown first.
   const currency =
@@ -252,112 +192,91 @@ const AccountTab = ({
             label="Açık borçlar"
             rows={[...debts]}
             getRowKey={({ movement }) => movement}
-            columns={[
-              {
-                key: "date",
-                label: "Tarih",
-                render: ({ date }) => formatDate(date),
-              },
-              {
-                key: "label",
-                label: "Belge",
-                isAlwaysVisible: true,
-                render: ({ label }) => label,
-              },
-              {
-                key: "due",
-                label: "Ödeme tarihi",
-                isAlwaysVisible: true,
-                render: ({ dueOn, isOverdue }) =>
-                  dueOn === null
-                    ? "–"
-                    : `${formatDate(dueOn)}${isOverdue ? " (geçti)" : ""}`,
-              },
-              {
-                key: "open",
-                label: "Kalan",
-                isMoney: true,
-                isAlwaysVisible: true,
-                render: ({ open }) => moneyOf(open, currency),
-              },
-              {
-                key: "change",
-                srLabel: "Ödeme tarihini değiştir",
-                align: "end",
-                render: (row) => (
-                  <WriteButton
-                    type="button"
-                    size={UISize.SMALL}
-                    variant={UIVariant.GHOST}
-                    aria-label={`Ödeme tarihini değiştir: ${row.label}`}
-                    onClick={() => setDue(row)}
-                  >
-                    Tarih
-                  </WriteButton>
-                ),
-              },
-            ]}
+            columns={readColumns<Debt>(
+              "computed",
+              [
+                {
+                  key: "date",
+                  label: "Tarih",
+                  render: ({ date }) => formatDate(date),
+                },
+                {
+                  key: "label",
+                  label: "Belge",
+                  isAlwaysVisible: true,
+                  render: ({ label }) => label,
+                },
+                {
+                  key: "due",
+                  label: "Ödeme tarihi",
+                  isAlwaysVisible: true,
+                  render: ({ dueOn, isOverdue }) =>
+                    dueOn === null
+                      ? "–"
+                      : `${formatDate(dueOn)}${isOverdue ? " (geçti)" : ""}`,
+                  edit: dateCell<Debt>({
+                    min: today(),
+                    value: ({ dueOn }) => dueOn,
+                    onSave: ({ movement }, dueOn) =>
+                      saveCell("party.account.due", { movement, dueOn }),
+                  }),
+                },
+                {
+                  key: "open",
+                  label: "Kalan",
+                  isMoney: true,
+                  isAlwaysVisible: true,
+                  render: ({ open }) => moneyOf(open, currency),
+                },
+              ],
+              { date: "final", label: "final" }
+            )}
           />
         </TableCard>
       )}
-      <AppKitProvider
-        locale={locale}
-        {...(isSupplier ? { labels: SUPPLIER_LABELS } : {})}
-        {...(reloadAll === undefined ? {} : { reloadAll })}
-      >
-        <StatementTable
-          currency={currency}
-          rows={(statement.data?.rows ?? []).map((line) => {
-            const onOpen = openerOf(line);
-            return {
-              id: line.id,
-              date: line.date,
-              debit: line.debit,
-              credit: line.credit,
-              balance: line.balance,
-              document: {
-                label: line.label,
-                ...(onOpen === undefined ? {} : { onOpen }),
-              },
-            };
-          })}
-          range={range}
-          onRangeChange={setRange}
-          onPrint={() => void print(paper)}
-          onExport={() => void excel(paper)}
-          isLoading={statement.isLoading && statement.data === null}
-          error={statement.error}
-          onRetry={statement.reload}
-          emptyText="Bu tarihler arasında hareket yok."
-          footer={
-            <Button
-              type="button"
-              size={UISize.SMALL}
-              variant={UIVariant.GHOST}
-              disabled={account === undefined}
-              onClick={() =>
-                void print({
-                  output: "reconciliation",
-                  record: contact,
-                  params: { currency, ...range },
-                })
-              }
-            >
-              Mutabakat mektubu
-            </Button>
-          }
-        />
-      </AppKitProvider>
-      {due === null ? null : (
-        <DueDialog
-          debt={due}
-          onClose={() => setDue(null)}
-          onDone={() => {
-            setDue(null);
-            onChanged();
-          }}
-        />
-      )}
+      <StatementTable
+        isSupplier={isSupplier}
+        currency={currency}
+        rows={(statement.data?.rows ?? []).map((line) => {
+          const onOpen = openerOf(line);
+          return {
+            id: line.id,
+            date: line.date,
+            debit: line.debit,
+            credit: line.credit,
+            balance: line.balance,
+            document: {
+              label: line.label,
+              ...(onOpen === undefined ? {} : { onOpen }),
+            },
+          };
+        })}
+        range={range}
+        onRangeChange={setRange}
+        onPrint={() => void print(paper)}
+        onExport={() => void excel(paper)}
+        isLoading={statement.isLoading && statement.data === null}
+        error={statement.error}
+        onRetry={statement.reload}
+        emptyText="Bu tarihler arasında hareket yok."
+        footer={
+          <Button
+            type="button"
+            size={UISize.SMALL}
+            variant={UIVariant.GHOST}
+            disabled={account === undefined}
+            onClick={() =>
+              void print({
+                output: "reconciliation",
+                record: contact,
+                params: { currency, ...range },
+              })
+            }
+          >
+            Mutabakat mektubu
+          </Button>
+        }
+      />
       {undone === null ? null : (
         <ReasonDialog
           title={`Hareketi geri al · ${undone.label}`}

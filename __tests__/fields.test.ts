@@ -23,6 +23,9 @@ it("asks for every field a record keeps", () => {
     ...["alcohol", "tobacco", "medicine", "controlled", "cold_chain"].map(
       (flag) => `product.${flag}`
     ),
+    // Typed in their own column of the list.
+    "lot.ref_no",
+    "label.copies",
   ];
   expect(
     auditRecordFields({ records: ALL_RECORDS, pages: PAGES, elsewhere })

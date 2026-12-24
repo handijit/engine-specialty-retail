@@ -439,7 +439,7 @@ const purchaseModule = (
           unit,
           variant
         )?.factor ??
-        refuse("INVALID", "Bu birim ürünün kartında yok.", {
+        refuse("INVALID", "Bu birim ürünün sayfasında yok.", {
           field: "productUnit",
         }));
 
@@ -653,7 +653,7 @@ const purchaseModule = (
       if (head.expiryKind === "none")
         refuse(
           "INVALID",
-          `${head.name} tek tek izleniyor: parçayı stoğa kendi kartıyla ekleyin.`,
+          `${head.name} tek tek izleniyor: parçayı stoğa tek tek ekleyin.`,
           { field: "code" }
         );
       if (serial === "")

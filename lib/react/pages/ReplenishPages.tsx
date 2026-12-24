@@ -40,6 +40,8 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns, useRecordColumns } from "../cells";
+import { Link } from "../links";
 import { ActionDialog } from "../action-dialog";
 import { cellText, parseCell } from "../grid-cells";
 import { GroupField, Outcome } from "../groups-field";
@@ -510,6 +512,10 @@ const Shortages = ({ frame, onChanged }: TabProps): ReactElement => {
     list.reload();
     onChanged();
   };
+  const inCells = useRecordColumns<Shortage>("shortage", {
+    canEdit: ({ status }) => status === "open",
+    onChanged: changed,
+  });
   const add = {
     label: "Yeni eksik notu",
     isWrite: true,
@@ -542,59 +548,62 @@ const Shortages = ({ frame, onChanged }: TabProps): ReactElement => {
           onRowActivate={(row) => {
             if (row.status === "open") setEdited(row);
           }}
-          columns={[
-            {
-              key: "product",
-              label: "Ürün",
-              isAlwaysVisible: true,
-              render: ({ product, product_name }) => (
-                <Reference
-                  text={product_name}
-                  onOpen={open("product", product)}
-                />
-              ),
-            },
-            {
-              key: "quantity",
-              label: "Miktar",
-              isNumeric: true,
-              isAlwaysVisible: true,
-              render: (row) => quantity(row.quantity),
-            },
-            { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
-            {
-              key: "status",
-              label: "Durum",
-              isAlwaysVisible: true,
-              render: ({ status }) => (
-                <Badge of={SHORTAGE_STATUSES} value={status} />
-              ),
-            },
-            {
-              key: "close",
-              srLabel: "Notu kapat",
-              align: "end",
-              render: ({ id, product_name, status, version }) =>
-                status === "open" ? (
-                  <WriteButton
-                    type="button"
-                    size={UISize.SMALL}
-                    variant={UIVariant.GHOST}
-                    aria-label={`Notu kapat: ${product_name}`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void run(
-                        "replenish.shortage.close",
-                        { id, version },
-                        { done: "Eksik notu kapandı.", onUndone: changed }
-                      ).then(changed);
-                    }}
-                  >
-                    Kapat
-                  </WriteButton>
-                ) : null,
-            },
-          ]}
+          columns={inCells(
+            [
+              {
+                key: "product",
+                label: "Ürün",
+                isAlwaysVisible: true,
+                render: ({ product, product_name }) => (
+                  <Reference
+                    text={product_name}
+                    onOpen={open("product", product)}
+                  />
+                ),
+              },
+              {
+                key: "quantity",
+                label: "Miktar",
+                isNumeric: true,
+                isAlwaysVisible: true,
+                render: (row) => quantity(row.quantity),
+              },
+              { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
+              {
+                key: "status",
+                label: "Durum",
+                isAlwaysVisible: true,
+                render: ({ status }) => (
+                  <Badge of={SHORTAGE_STATUSES} value={status} />
+                ),
+              },
+              {
+                key: "close",
+                srLabel: "Notu kapat",
+                align: "end",
+                render: ({ id, product_name, status, version }) =>
+                  status === "open" ? (
+                    <WriteButton
+                      type="button"
+                      size={UISize.SMALL}
+                      variant={UIVariant.GHOST}
+                      aria-label={`Notu kapat: ${product_name}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void run(
+                          "replenish.shortage.close",
+                          { id, version },
+                          { done: "Eksik notu kapandı.", onUndone: changed }
+                        ).then(changed);
+                      }}
+                    >
+                      Kapat
+                    </WriteButton>
+                  ) : null,
+              },
+            ],
+            { product: "page" }
+          )}
         />
       </ListPage>
       {edited === null ? null : (
@@ -666,12 +675,14 @@ const Orders = ({
         rows={list.rows}
         getRowKey={({ id }) => id}
         onRowActivate={({ id }) => navigation.navigate({ view: "order", id })}
-        columns={[
+        columns={readColumns<Order>("final", [
           {
             key: "supplier",
             label: term("supplier"),
             isAlwaysVisible: true,
-            render: ({ party_name }) => party_name,
+            render: ({ party_name, supplier }) => (
+              <Link view="supplier" id={supplier} text={party_name} />
+            ),
           },
           {
             key: "number",
@@ -703,7 +714,7 @@ const Orders = ({
             isMoney: true,
             render: ({ payable }) => formatMoney(payable),
           },
-        ]}
+        ])}
       />
     </ListPage>
   );

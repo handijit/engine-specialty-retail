@@ -40,9 +40,12 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import { textCell } from "@handijitcom/ui/table-cells";
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns, quantityCell, useCellSave } from "../cells";
+import { Link } from "../links";
 import { ActionDialog } from "../action-dialog";
 import { useDrawer } from "../devices";
 import {
@@ -212,49 +215,63 @@ const ClaimList = ({
           rows={[...list.rows]}
           getRowKey={({ id }) => id}
           onRowActivate={({ id }) => navigation.navigate({ view: "claim", id })}
-          columns={[
-            {
-              key: "number",
-              label: "No",
-              isAlwaysVisible: true,
-              render: ({ number }) => number,
-            },
-            {
-              key: "date",
-              label: "Tarih",
-              render: ({ claim_on }) => formatDate(claim_on),
-            },
-            {
-              key: "patient",
-              label: "Hasta",
-              isAlwaysVisible: true,
-              render: ({ patient_name }) => patient_name,
-            },
-            {
-              key: "institution",
-              label: "Kurum",
-              render: ({ institution_name }) => institution_name,
-            },
-            {
-              key: "auth",
-              label: "Takip no",
-              render: ({ auth_no }) => auth_no ?? "–",
-            },
-            {
-              key: "share",
-              label: "Kurum payı",
-              isMoney: true,
-              render: ({ institution_share }) =>
-                institution_share === 0 ? "–" : formatMoney(institution_share),
-            },
-            {
-              key: "status",
-              label: "Durum",
-              render: (row) => (
-                <Badge of={CLAIM_STAGES} value={claimStageOf(row)} />
-              ),
-            },
-          ]}
+          columns={readColumns<Claim>(
+            "page",
+            [
+              {
+                key: "number",
+                label: "No",
+                isAlwaysVisible: true,
+                render: ({ number }) => number,
+              },
+              {
+                key: "date",
+                label: "Tarih",
+                render: ({ claim_on }) => formatDate(claim_on),
+              },
+              {
+                key: "patient",
+                label: "Hasta",
+                isAlwaysVisible: true,
+                render: ({ patient, patient_name }) => (
+                  <Link view="person" id={patient} text={patient_name} />
+                ),
+              },
+              {
+                key: "institution",
+                label: "Kurum",
+                render: ({ institution, institution_name }) => (
+                  <Link
+                    view="institution"
+                    id={institution}
+                    text={institution_name}
+                  />
+                ),
+              },
+              {
+                key: "auth",
+                label: "Takip no",
+                render: ({ auth_no }) => auth_no ?? "–",
+              },
+              {
+                key: "share",
+                label: "Kurum payı",
+                isMoney: true,
+                render: ({ institution_share }) =>
+                  institution_share === 0
+                    ? "–"
+                    : formatMoney(institution_share),
+              },
+              {
+                key: "status",
+                label: "Durum",
+                render: (row) => (
+                  <Badge of={CLAIM_STAGES} value={claimStageOf(row)} />
+                ),
+              },
+            ],
+            { number: "computed", share: "computed", status: "computed" }
+          )}
         />
       </ListPage>
       {isAdding ? (
@@ -342,7 +359,7 @@ const NoticeList = ({ frame }: { readonly frame: Frame }): ReactElement => {
               )
             }
             onRowActivate={(row) => openSource(row)?.()}
-            columns={[
+            columns={readColumns<Notice>("log", [
               column,
               {
                 key: "at",
@@ -357,7 +374,7 @@ const NoticeList = ({ frame }: { readonly frame: Frame }): ReactElement => {
               },
               {
                 key: "source",
-                label: "Kaynak",
+                label: "Belge",
                 isAlwaysVisible: true,
                 render: ({ source }) => source,
               },
@@ -374,7 +391,7 @@ const NoticeList = ({ frame }: { readonly frame: Frame }): ReactElement => {
                   <Badge of={NOTICE_STATUSES} value={status} />
                 ),
               },
-            ]}
+            ])}
           />
           {list.more === undefined ? null : (
             <Button
@@ -848,6 +865,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
     () => call<Detail>("claims.claim.detail", { claim: id }),
     [id]
   );
+  const saveCell = useCellSave(load.reload);
   const back = {
     label: term("claimsMenu"),
     onClick: () => navigation.navigate({ view: "claims" }),
@@ -879,6 +897,15 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
   const line = lines.find((each) => each.id === lineId);
   const isAnswered = claim.auth_no !== null;
   const owed = claim.patient_share + claim.exam_fee;
+  const saveLine = (
+    { id: key, version: held }: Line,
+    values: object
+  ): Promise<string | null> =>
+    saveCell("claims.claim.updateLine", {
+      line: key,
+      version: held,
+      ...values,
+    });
   return (
     <>
       <RecordPage
@@ -1021,80 +1048,105 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
                     {...(isOpen
                       ? { onRowActivate: (row: Line) => setLineId(row.id) }
                       : {})}
-                    columns={[
-                      {
-                        key: "name",
-                        label: "İlaç",
-                        isAlwaysVisible: true,
-                        render: ({ isEquivalent, name }) =>
-                          isEquivalent ? `${name} (eşdeğer)` : name,
-                      },
-                      {
-                        key: "quantity",
-                        label: "Miktar",
-                        isNumeric: true,
-                        isAlwaysVisible: true,
-                        render: (row) => quantity(row.quantity, row.unit),
-                      },
-                      {
-                        key: "dosage",
-                        label: "Doz",
-                        render: ({ dosage }) => dosage || "–",
-                      },
-                      {
-                        key: "report",
-                        label: "Rapor no",
-                        render: ({ reportNo }) => reportNo || "–",
-                      },
-                      ...(isAnswered
-                        ? [
-                            {
-                              key: "institution",
-                              label: "Kurum",
-                              isMoney: true,
-                              render: ({ institution }: Line) =>
-                                formatMoney(institution),
-                            },
-                            {
-                              key: "patient",
-                              label: "Hasta",
-                              isMoney: true,
-                              render: ({ patient }: Line) =>
-                                formatMoney(patient),
-                            },
-                          ]
-                        : []),
-                      ...(isDraft
-                        ? [
-                            {
-                              key: "remove",
-                              srLabel: "Çıkar",
-                              align: "end" as const,
-                              render: (row: Line) => (
-                                <WriteButton
-                                  type="button"
-                                  size={UISize.SMALL}
-                                  variant={UIVariant.GHOST}
-                                  aria-label={`Reçeteden çıkar: ${row.name}`}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    void run(
-                                      "claims.claim.removeLine",
-                                      { line: row.id, version: row.version },
-                                      {
-                                        done: "İlaç çıkarıldı.",
-                                        onUndone: load.reload,
-                                      }
-                                    ).then(load.reload);
-                                  }}
-                                >
-                                  Çıkar
-                                </WriteButton>
-                              ),
-                            },
-                          ]
-                        : []),
-                    ]}
+                    columns={readColumns<Line>(
+                      "computed",
+                      [
+                        {
+                          key: "name",
+                          label: "İlaç",
+                          isAlwaysVisible: true,
+                          render: ({ isEquivalent, name }) =>
+                            isEquivalent ? `${name} (eşdeğer)` : name,
+                        },
+                        {
+                          key: "quantity",
+                          label: "Miktar",
+                          isNumeric: true,
+                          isAlwaysVisible: true,
+                          render: (row) => quantity(row.quantity, row.unit),
+                          // A medicine read box by box has as many as were read.
+                          edit: quantityCell<Line>({
+                            canEdit: ({ boxes }) => isDraft && boxes === 0,
+                            value: (row) => row.quantity,
+                            onSave: (row, value) =>
+                              saveLine(row, { quantity: value }),
+                          }),
+                        },
+                        {
+                          key: "dosage",
+                          label: "Doz",
+                          render: ({ dosage }) => dosage || "–",
+                          edit: textCell<Line>({
+                            canEdit: () => isOpen,
+                            maxLength: 120,
+                            value: ({ dosage }) => dosage,
+                            onSave: (row, value) =>
+                              saveLine(row, { dosage: value }),
+                          }),
+                        },
+                        {
+                          key: "report",
+                          label: "Rapor no",
+                          render: ({ reportNo }) => reportNo || "–",
+                          edit: textCell<Line>({
+                            canEdit: () => isOpen,
+                            maxLength: 60,
+                            value: ({ reportNo }) => reportNo,
+                            onSave: (row, value) =>
+                              saveLine(row, { reportNo: value }),
+                          }),
+                        },
+                        ...(isAnswered
+                          ? [
+                              {
+                                key: "institution",
+                                label: "Kurum",
+                                isMoney: true,
+                                render: ({ institution }: Line) =>
+                                  formatMoney(institution),
+                              },
+                              {
+                                key: "patient",
+                                label: "Hasta",
+                                isMoney: true,
+                                render: ({ patient }: Line) =>
+                                  formatMoney(patient),
+                              },
+                            ]
+                          : []),
+                        ...(isDraft
+                          ? [
+                              {
+                                key: "remove",
+                                srLabel: "Çıkar",
+                                align: "end" as const,
+                                render: (row: Line) => (
+                                  <WriteButton
+                                    type="button"
+                                    size={UISize.SMALL}
+                                    variant={UIVariant.GHOST}
+                                    aria-label={`Reçeteden çıkar: ${row.name}`}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      void run(
+                                        "claims.claim.removeLine",
+                                        { line: row.id, version: row.version },
+                                        {
+                                          done: "İlaç çıkarıldı.",
+                                          onUndone: load.reload,
+                                        }
+                                      ).then(load.reload);
+                                    }}
+                                  >
+                                    Çıkar
+                                  </WriteButton>
+                                ),
+                              },
+                            ]
+                          : []),
+                      ],
+                      { name: isOpen ? "page" : "final" }
+                    )}
                   />
                 </TableCard>
                 {isAnswered ? (

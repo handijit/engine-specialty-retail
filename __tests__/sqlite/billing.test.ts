@@ -229,7 +229,7 @@ describe("an invoice", () => {
     expect(
       shop.refused("billing.invoice.draft", { sale: sale.id }).message
     ).toBe(
-      "“Külçe altın” KDV'siz satılıyor. Fatura için ürün kartında “KDV'siz satış nedeni”ni seçin."
+      "“Külçe altın” KDV'siz satılıyor. Fatura için ürünün sayfasında “KDV'siz satış nedeni”ni seçin."
     );
     // The reason written after the sale answers for it.
     shop.save("catalog.product", { exemption: "230" }, bullion);

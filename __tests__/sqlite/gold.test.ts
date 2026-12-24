@@ -411,7 +411,7 @@ describe("what the shop owes its maker", () => {
         ...given,
         product: shop.gold("coin").id,
       }).fields
-    ).toMatchObject([{ field: "product", message: "Hurda kartı seçin." }]);
+    ).toMatchObject([{ field: "product", message: "Hurda ürününü seçin." }]);
   });
 
   it("is paid in lira and in the maker's own currency at the day's rate", () => {

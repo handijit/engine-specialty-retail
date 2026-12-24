@@ -72,26 +72,6 @@ test("every field a dialog asks for is kept", async () => {
     await said(page, "Kapıda teslim");
   });
 
-  await test.step("a batch: its künye", async () => {
-    await menu(page, "Ürünler");
-    await tab(page, /^Tümü/);
-    await openRow(page, /Beyaz peynir/);
-    await tab(page, /^Stok/);
-    await keeps(page, () => button(page, /^Künyeyi yaz/).click(), {
-      "Künye no": "3401200000000000017",
-      Menşe: "Edirne",
-    });
-    await said(page, "3401200000000000017");
-  });
-
-  await test.step("a waiting label: how many", async () => {
-    await menu(page, "Ürünler");
-    await tab(page, /^Etiket bekleyen/);
-    await keeps(page, () => button(page, /^Etiket adedini değiştir/).click(), {
-      Adet: "12",
-    });
-  });
-
   await test.step("an accepted piece: its day and what is wanted", async () => {
     await menu(page, "Tamir ve emanet");
     await openRow(page, /Tektaş yüzük/);

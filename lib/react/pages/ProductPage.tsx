@@ -36,6 +36,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns, useRecordColumns } from "../cells";
 import { useBulkPriceRun } from "../bulk-price-run";
 import { usePrintLabels } from "../devices";
 import { renderGroup } from "../groups-field";
@@ -209,7 +210,7 @@ const PriceHistory: FC<{ readonly product: string }> = ({ product }) => {
         `${at}|${source}|${lot ?? ""}|${String(after)}`
       }
       emptyMessage={load.error ?? "Bu ürüne henüz fiyat girilmemiş."}
-      columns={[
+      columns={readColumns<PriceChange>("log", [
         {
           key: "at",
           label: "Tarih",
@@ -241,7 +242,7 @@ const PriceHistory: FC<{ readonly product: string }> = ({ product }) => {
               ? "İndirim bitti"
               : price(after),
         },
-      ]}
+      ])}
     />
   );
 };
@@ -262,7 +263,7 @@ const Movements = ({
       rows={[...rows]}
       getRowKey={({ id }) => id}
       emptyMessage="Henüz stok hareketi yok. Mal kabulle ya da stok girişiyle başlar."
-      columns={[
+      columns={readColumns<Movement>("log", [
         {
           key: "date",
           label: "Tarih",
@@ -308,7 +309,7 @@ const Movements = ({
           ),
         },
         { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
-      ]}
+      ])}
     />
   );
 };
@@ -328,9 +329,9 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const print = usePrintLabels();
   const [current, setCurrent] = useState(tab);
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [tagged, setTagged] = useState<Lot | null>(null);
   const movements = usePages<Movement>("stock.item.movements", { product: id });
   const lots = useRows<Lot>("stock.lot", { filters: { product: [id] } });
+  const inCells = useRecordColumns<Lot>("lot", { onChanged: lots.reload });
   const { round } = useBulkPriceRun();
   const load = useLoad(async () => {
     const [product, stock, barcodes, equivalents, warehouses] =
@@ -580,7 +581,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                     rows={[...barcodes]}
                     getRowKey={({ code }) => code}
                     emptyMessage="Barkodu yok. Barkod ekleyince okutularak bulunur."
-                    columns={[
+                    columns={readColumns<Barcode>("page", [
                       {
                         key: "code",
                         label: "Barkod",
@@ -612,7 +613,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                           </WriteButton>
                         ),
                       },
-                    ]}
+                    ])}
                   />
                 </TableCard>
                 {fields.gold.length === 0 ? null : (
@@ -704,7 +705,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       label="Eşdeğer ürünler"
                       rows={[...equivalents]}
                       getRowKey={({ productId }) => productId}
-                      columns={[
+                      columns={readColumns<Equivalent>("computed", [
                         {
                           key: "name",
                           label: "Ürün",
@@ -728,7 +729,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                           isMoney: true,
                           render: ({ salePrice }) => price(salePrice),
                         },
-                      ]}
+                      ])}
                     />
                   </TableCard>
                 )}
@@ -787,26 +788,29 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       `${warehouse}|${shelf ?? ""}`
                     }
                     emptyMessage="Stokta yok."
-                    columns={[
-                      {
-                        key: "warehouse",
-                        label: "Depo",
-                        isAlwaysVisible: true,
-                        render: ({ warehouse }) => warehouse,
-                      },
-                      {
-                        key: "shelf",
-                        label: "Raf",
-                        render: ({ shelf }) => shelf ?? "–",
-                      },
-                      {
-                        key: "quantity",
-                        label: "Miktar",
-                        isNumeric: true,
-                        isAlwaysVisible: true,
-                        render: (row) => quantity(row.onHand, unit),
-                      },
-                    ]}
+                    columns={readColumns<Stock["locations"][number]>(
+                      "computed",
+                      [
+                        {
+                          key: "warehouse",
+                          label: "Depo",
+                          isAlwaysVisible: true,
+                          render: ({ warehouse }) => warehouse,
+                        },
+                        {
+                          key: "shelf",
+                          label: "Raf",
+                          render: ({ shelf }) => shelf ?? "–",
+                        },
+                        {
+                          key: "quantity",
+                          label: "Miktar",
+                          isNumeric: true,
+                          isAlwaysVisible: true,
+                          render: (row) => quantity(row.onHand, unit),
+                        },
+                      ]
+                    )}
                   />
                 </TableCard>
                 {product.tracking === "lot" || product.tracking === "box" ? (
@@ -816,7 +820,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       rows={[...lots.rows]}
                       getRowKey={(lot) => lot.id}
                       emptyMessage="Stokta lot yok."
-                      columns={[
+                      columns={inCells([
                         {
                           key: "lot",
                           label: "Lot no",
@@ -833,7 +837,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                         ...(isLoose
                           ? [
                               {
-                                key: "ref",
+                                key: "ref_no",
                                 label: "Künye no",
                                 render: ({ ref_no }: Lot) => ref_no ?? "–",
                               },
@@ -851,27 +855,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                           isAlwaysVisible: true,
                           render: (lot) => quantity(lot.quantity, unit),
                         },
-                        ...(isLoose
-                          ? [
-                              {
-                                key: "edit",
-                                srLabel: "Künyeyi yaz",
-                                align: "end" as const,
-                                render: (lot: Lot) => (
-                                  <WriteButton
-                                    type="button"
-                                    size={UISize.SMALL}
-                                    variant={UIVariant.GHOST}
-                                    aria-label={`Künyeyi yaz: ${lot.lot_no}`}
-                                    onClick={() => setTagged(lot)}
-                                  >
-                                    Künye
-                                  </WriteButton>
-                                ),
-                              },
-                            ]
-                          : []),
-                      ]}
+                      ])}
                     />
                   </TableCard>
                 ) : null}
@@ -917,19 +901,6 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           onSaved={changed}
         />
       ) : null}
-      {tagged === null ? null : (
-        <ProgramRecordDialog
-          record="lot"
-          title={`Künye · ${tagged.lot_no}`}
-          fields={["ref_no", "origin"]}
-          row={tagged}
-          onClose={() => setTagged(null)}
-          onSaved={() => {
-            setTagged(null);
-            lots.reload();
-          }}
-        />
-      )}
       {dialog === "enter" ? (
         <EnterStockDialog product={product} onClose={close} onDone={changed} />
       ) : null}

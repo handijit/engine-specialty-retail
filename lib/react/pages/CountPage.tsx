@@ -32,6 +32,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns } from "../cells";
 import { ActionDialog } from "../action-dialog";
 import {
   Fact,
@@ -129,7 +130,7 @@ const LineTable = ({
         `${variantId}|${lotId ?? ""}|${serialId ?? ""}`
       }
       emptyMessage={emptyMessage}
-      columns={[
+      columns={readColumns<Line>("computed", [
         {
           key: "name",
           label: "Ürün",
@@ -169,7 +170,7 @@ const LineTable = ({
           isNumeric: true,
           render: valueOf,
         },
-      ]}
+      ])}
     />
   );
 };
@@ -461,7 +462,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             rows={[...readings]}
             getRowKey={({ entry }) => entry}
             emptyMessage="Henüz ürün okutulmadı."
-            columns={[
+            columns={readColumns<Reading>("log", [
               {
                 key: "name",
                 label: "Ürün",
@@ -507,7 +508,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                     </WriteButton>
                   ),
               },
-            ]}
+            ])}
           />
         </TableCard>
       </>

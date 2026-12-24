@@ -31,6 +31,7 @@ import type { FC } from "react";
 import { useState } from "react";
 import { X } from "react-bootstrap-icons";
 
+import { readColumns } from "../cells";
 import { GroupField } from "../groups-field";
 import { Badge, listFooter, ProductPicker } from "../kit";
 import type { Page } from "../kit";
@@ -83,7 +84,7 @@ const CountsPage: FC = () => {
         rows={list.rows}
         getRowKey={({ id }) => id}
         onRowActivate={({ id }) => navigation.navigate({ view: "count", id })}
-        columns={[
+        columns={readColumns<Session>("final", [
           {
             key: "no",
             label: "No",
@@ -120,7 +121,7 @@ const CountsPage: FC = () => {
               <Badge of={COUNT_STATUSES} value={status} />
             ),
           },
-        ]}
+        ])}
       />
     </ListPage>
   );

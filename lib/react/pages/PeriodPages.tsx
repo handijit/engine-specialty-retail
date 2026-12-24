@@ -30,6 +30,8 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns } from "../cells";
+import { Link } from "../links";
 import { ActionDialog } from "../action-dialog";
 import { Badge, Fact, listFooter, statusOf, useRun } from "../kit";
 import type { Frame, Page } from "../kit";
@@ -112,7 +114,7 @@ const PeriodTable = ({
       getRowKey={({ id }) => id}
       emptyMessage="Henüz dönem yok."
       onRowActivate={({ id }) => navigation.navigate({ view: "period", id })}
-      columns={[
+      columns={readColumns<Period>("computed", [
         {
           key: "period",
           label: "Dönem",
@@ -125,7 +127,9 @@ const PeriodTable = ({
                 key: "institution",
                 label: "Kurum",
                 isAlwaysVisible: true,
-                render: ({ institution_name }: Period) => institution_name,
+                render: ({ institution: id, institution_name }: Period) => (
+                  <Link view="institution" id={id} text={institution_name} />
+                ),
               },
             ]
           : []),
@@ -154,7 +158,7 @@ const PeriodTable = ({
           isAlwaysVisible: true,
           render: ({ status }) => <Badge of={PERIOD_STATUSES} value={status} />,
         },
-      ]}
+      ])}
     />
   );
 };
@@ -581,14 +585,14 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                         if (claim !== null)
                           navigation.navigate({ view: "claim", id: claim });
                       }}
-                      columns={[
+                      columns={readColumns<Detail["issues"][number]>("log", [
                         {
                           key: "text",
                           label: "Ne eksik",
                           isAlwaysVisible: true,
                           render: ({ text }) => text,
                         },
-                      ]}
+                      ])}
                     />
                   </TableCard>
                 )}
@@ -631,31 +635,34 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                       label="Kesintiler"
                       rows={[...deductions]}
                       getRowKey={(row) => row.id}
-                      columns={[
-                        {
-                          key: "at",
-                          label: "Tarih",
-                          render: ({ at }) => formatDate(at.slice(0, 10)),
-                        },
-                        {
-                          key: "claim",
-                          label: "Reçete",
-                          render: ({ claim }) => claim ?? "Dönemin tamamı",
-                        },
-                        {
-                          key: "reason",
-                          label: "Neden",
-                          isAlwaysVisible: true,
-                          render: ({ reason }) => reason,
-                        },
-                        {
-                          key: "amount",
-                          label: "Tutar",
-                          isMoney: true,
-                          isAlwaysVisible: true,
-                          render: ({ amount }) => formatMoney(amount),
-                        },
-                      ]}
+                      columns={readColumns<Detail["deductions"][number]>(
+                        "log",
+                        [
+                          {
+                            key: "at",
+                            label: "Tarih",
+                            render: ({ at }) => formatDate(at.slice(0, 10)),
+                          },
+                          {
+                            key: "claim",
+                            label: "Reçete",
+                            render: ({ claim }) => claim ?? "Dönemin tamamı",
+                          },
+                          {
+                            key: "reason",
+                            label: "Neden",
+                            isAlwaysVisible: true,
+                            render: ({ reason }) => reason,
+                          },
+                          {
+                            key: "amount",
+                            label: "Tutar",
+                            isMoney: true,
+                            isAlwaysVisible: true,
+                            render: ({ amount }) => formatMoney(amount),
+                          },
+                        ]
+                      )}
                     />
                   </TableCard>
                 )}
@@ -677,7 +684,7 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                   onRowActivate={(row) =>
                     navigation.navigate({ view: "claim", id: row.id })
                   }
-                  columns={[
+                  columns={readColumns<Claim>("computed", [
                     {
                       key: "seq",
                       label: "Sıra no",
@@ -715,7 +722,7 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                         <Badge of={CLAIM_STAGES} value={claimStageOf(row)} />
                       ),
                     },
-                  ]}
+                  ])}
                 />
               </TableCard>
             ),

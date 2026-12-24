@@ -261,7 +261,7 @@ const NOTICE = defineRecord({
       options: NOTICE_KINDS,
       readOnly: true,
     },
-    source: { kind: "text", label: "Kaynak", readOnly: true },
+    source: { kind: "text", label: "Belge", readOnly: true },
     box_count: { kind: "integer", label: "Kutu", readOnly: true },
     status: {
       kind: "choice",

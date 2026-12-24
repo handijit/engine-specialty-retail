@@ -35,9 +35,12 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import { textCell } from "@handijitcom/ui/table-cells";
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns, priceCell, quantityCell, useCellSave } from "../cells";
+import { Link } from "../links";
 import { ActionDialog } from "../action-dialog";
 import {
   Badge,
@@ -241,6 +244,15 @@ const SupplierReturnPage: FC = () => {
   const [lines, setLines] = useState<readonly Picked[]>([]);
   const [isAdding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const change = (
+    row: Picked,
+    values: Partial<Pick<Picked, "quantity" | "unitPrice">>
+  ): Promise<null> => {
+    setLines(
+      lines.map((line) => (line === row ? { ...row, ...values } : line))
+    );
+    return Promise.resolve(null);
+  };
   const save = async (): Promise<void> => {
     setError(
       supplier === null
@@ -344,7 +356,7 @@ const SupplierReturnPage: FC = () => {
                       `${product}|${lot ?? ""}|${code}`
                     }
                     emptyMessage="Henüz ürün eklenmedi."
-                    columns={[
+                    columns={readColumns<Picked>("page", [
                       {
                         key: "name",
                         label: "Ürün",
@@ -362,6 +374,13 @@ const SupplierReturnPage: FC = () => {
                         isNumeric: true,
                         isAlwaysVisible: true,
                         render: (row) => quantity(row.quantity, row.unit),
+                        // A piece read by its own code goes back as one.
+                        edit: quantityCell<Picked>({
+                          canEdit: ({ code }) => code === "",
+                          value: (row) => row.quantity,
+                          onSave: (row, value) =>
+                            change(row, { quantity: value }),
+                        }),
                       },
                       {
                         key: "price",
@@ -369,6 +388,11 @@ const SupplierReturnPage: FC = () => {
                         isMoney: true,
                         render: ({ unitPrice }) =>
                           unitPrice === null ? "Son maliyet" : price(unitPrice),
+                        edit: priceCell<Picked>({
+                          value: ({ unitPrice }) => unitPrice,
+                          onSave: (row, unitPrice) =>
+                            change(row, { unitPrice }),
+                        }),
                       },
                       {
                         key: "remove",
@@ -388,7 +412,7 @@ const SupplierReturnPage: FC = () => {
                           </WriteButton>
                         ),
                       },
-                    ]}
+                    ])}
                   />
                 </TableCard>
               </>
@@ -534,39 +558,45 @@ const ReturnListsPage: FC = () => {
           onRowActivate={({ id }) =>
             navigation.navigate({ view: "return-list", id })
           }
-          columns={[
-            {
-              key: "no",
-              label: "No",
-              isAlwaysVisible: true,
-              render: ({ no }) => no,
-            },
-            {
-              key: "supplier",
-              label: term("supplier"),
-              isAlwaysVisible: true,
-              render: ({ supplier_name }) => supplier_name,
-            },
-            {
-              key: "kind",
-              label: "Tür",
-              render: ({ kind }) => labelOf(RETURN_LIST_KINDS, kind),
-            },
-            {
-              key: "count",
-              label: "Ürün",
-              isNumeric: true,
-              render: ({ line_count }) => formatNumber(line_count),
-            },
-            {
-              key: "status",
-              label: "Durum",
-              isAlwaysVisible: true,
-              render: ({ status }) => (
-                <Badge of={RETURN_LIST_STATUSES} value={status} />
-              ),
-            },
-          ]}
+          columns={readColumns<ReturnList>(
+            "final",
+            [
+              {
+                key: "no",
+                label: "No",
+                isAlwaysVisible: true,
+                render: ({ no }) => no,
+              },
+              {
+                key: "supplier",
+                label: term("supplier"),
+                isAlwaysVisible: true,
+                render: ({ supplier, supplier_name }) => (
+                  <Link view="supplier" id={supplier} text={supplier_name} />
+                ),
+              },
+              {
+                key: "kind",
+                label: "Tür",
+                render: ({ kind }) => labelOf(RETURN_LIST_KINDS, kind),
+              },
+              {
+                key: "count",
+                label: "Ürün",
+                isNumeric: true,
+                render: ({ line_count }) => formatNumber(line_count),
+              },
+              {
+                key: "status",
+                label: "Durum",
+                isAlwaysVisible: true,
+                render: ({ status }) => (
+                  <Badge of={RETURN_LIST_STATUSES} value={status} />
+                ),
+              },
+            ],
+            { count: "computed" }
+          )}
         />
       </ListPage>
       {isOpening ? (
@@ -581,6 +611,7 @@ const ReturnListsPage: FC = () => {
 
 type ListLine = {
   readonly line: string;
+  readonly version: number;
   readonly product: string;
   readonly name: string;
   readonly unit: string;
@@ -610,6 +641,17 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
       ]).then(([list, lines]) => ({ list, lines })),
     [id]
   );
+  const saveCell = useCellSave(load.reload);
+  const saveLine = (
+    { line, version }: ListLine,
+    values: object
+  ): Promise<string | null> =>
+    saveCell("expiry.returnList.change", {
+      list: id,
+      line,
+      version,
+      ...values,
+    });
   const back = {
     label: "İade listeleri",
     onClick: () => navigation.navigate({ view: "return-lists" }),
@@ -737,78 +779,96 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
                     rows={[...lines]}
                     getRowKey={({ line }) => line}
                     emptyMessage="Henüz ürün yok. Ürünler sayfasının Miadı yaklaşan sekmesinden de eklenir."
-                    columns={[
-                      {
-                        key: "name",
-                        label: "Ürün",
-                        isAlwaysVisible: true,
-                        render: ({ name, product }) => (
-                          <Reference
-                            text={name}
-                            onOpen={open("product", product)}
-                          />
-                        ),
-                      },
-                      {
-                        key: "lot",
-                        label: "Lot",
-                        render: ({ lotNo, serialNo }) =>
-                          serialNo ?? lotNo ?? "–",
-                      },
-                      {
-                        key: "expires",
-                        label: "Son tarih",
-                        render: ({ expiresOn }) =>
-                          expiresOn === null ? "–" : formatDate(expiresOn),
-                      },
-                      {
-                        key: "reason",
-                        label: "Neden",
-                        render: ({ reason }) => (reason === "" ? "–" : reason),
-                      },
-                      {
-                        key: "quantity",
-                        label: "Miktar",
-                        isNumeric: true,
-                        isAlwaysVisible: true,
-                        render: (row) => quantity(row.quantity, row.unit),
-                      },
-                      {
-                        key: "amount",
-                        label: "Tutar",
-                        isMoney: true,
-                        render: ({ amount }) => formatMoney(amount),
-                      },
-                      ...(isDraft
-                        ? [
-                            {
-                              key: "remove",
-                              srLabel: "Çıkar",
-                              align: "end" as const,
-                              render: ({ line, name }: ListLine) => (
-                                <WriteButton
-                                  type="button"
-                                  size={UISize.SMALL}
-                                  variant={UIVariant.GHOST}
-                                  aria-label={`Çıkar: ${name}`}
-                                  onClick={() =>
-                                    void run(
-                                      "expiry.returnList.remove",
-                                      { list: id, line },
-                                      {
-                                        done: "Ürün listeden çıktı.",
-                                        onUndone: load.reload,
-                                      }
-                                    ).then(load.reload)
-                                  }
-                                >
-                                  Çıkar
-                                </WriteButton>
-                              ),
-                            },
-                          ]
-                        : []),
-                    ]}
+                    columns={readColumns<ListLine>(
+                      "computed",
+                      [
+                        {
+                          key: "name",
+                          label: "Ürün",
+                          isAlwaysVisible: true,
+                          render: ({ name, product }) => (
+                            <Reference
+                              text={name}
+                              onOpen={open("product", product)}
+                            />
+                          ),
+                        },
+                        {
+                          key: "lot",
+                          label: "Lot",
+                          render: ({ lotNo, serialNo }) =>
+                            serialNo ?? lotNo ?? "–",
+                        },
+                        {
+                          key: "expires",
+                          label: "Son tarih",
+                          render: ({ expiresOn }) =>
+                            expiresOn === null ? "–" : formatDate(expiresOn),
+                        },
+                        {
+                          key: "reason",
+                          label: "Neden",
+                          render: ({ reason }) =>
+                            reason === "" ? "–" : reason,
+                          edit: textCell<ListLine>({
+                            canEdit: () => isDraft,
+                            maxLength: 200,
+                            value: ({ reason }) => reason,
+                            onSave: (row, reason) => saveLine(row, { reason }),
+                          }),
+                        },
+                        {
+                          key: "quantity",
+                          label: "Miktar",
+                          isNumeric: true,
+                          isAlwaysVisible: true,
+                          render: (row) => quantity(row.quantity, row.unit),
+                          edit: quantityCell<ListLine>({
+                            canEdit: ({ serialNo }) =>
+                              isDraft && serialNo === null,
+                            value: (row) => row.quantity,
+                            onSave: (row, value) =>
+                              saveLine(row, { quantity: value }),
+                          }),
+                        },
+                        {
+                          key: "amount",
+                          label: "Tutar",
+                          isMoney: true,
+                          render: ({ amount }) => formatMoney(amount),
+                        },
+                        ...(isDraft
+                          ? [
+                              {
+                                key: "remove",
+                                srLabel: "Çıkar",
+                                align: "end" as const,
+                                render: ({ line, name }: ListLine) => (
+                                  <WriteButton
+                                    type="button"
+                                    size={UISize.SMALL}
+                                    variant={UIVariant.GHOST}
+                                    aria-label={`Çıkar: ${name}`}
+                                    onClick={() =>
+                                      void run(
+                                        "expiry.returnList.remove",
+                                        { list: id, line },
+                                        {
+                                          done: "Ürün listeden çıktı.",
+                                          onUndone: load.reload,
+                                        }
+                                      ).then(load.reload)
+                                    }
+                                  >
+                                    Çıkar
+                                  </WriteButton>
+                                ),
+                              },
+                            ]
+                          : []),
+                      ],
+                      { name: "page" }
+                    )}
                   />
                 </TableCard>
               </>

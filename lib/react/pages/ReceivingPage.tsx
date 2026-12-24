@@ -45,6 +45,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns, priceCell, quantityCell, useCellSave } from "../cells";
 import { ActionDialog } from "../action-dialog";
 import { usePrintLabels } from "../devices";
 import { GroupField } from "../groups-field";
@@ -706,6 +707,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
       })),
     [id]
   );
+  const saveCell = useCellSave(load.reload);
   const { data } = load;
   const changed = (): void => {
     close();
@@ -826,7 +828,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
             rows={[...readings]}
             getRowKey={({ scan }) => scan}
             emptyMessage="Henüz ürün okutulmadı."
-            columns={[
+            columns={readColumns<Reading>("log", [
               {
                 key: "name",
                 label: "Ürün",
@@ -873,7 +875,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                     </WriteButton>
                   ),
               },
-            ]}
+            ])}
           />
         </TableCard>
       </>
@@ -965,100 +967,132 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                         ? "Okutulan ürünler kesinleşince buraya yazılır."
                         : "Belgede ürün yok."
                     }
-                    columns={[
-                      {
-                        key: "name",
-                        label: "Ürün",
-                        isAlwaysVisible: true,
-                        render: ({ name, product }) => (
-                          <Reference
-                            text={name}
-                            onOpen={open("product", product)}
-                          />
-                        ),
-                      },
-                      {
-                        key: "expected",
-                        label: isOfOrder && isOpen ? "Siparişte" : "Belgede",
-                        isNumeric: true,
-                        render: (row) => quantity(row.expected, row.unit),
-                      },
-                      {
-                        key: "received",
-                        label: "Gelen",
-                        isNumeric: true,
-                        isAlwaysVisible: true,
-                        render: (row) => quantity(row.received, row.unit),
-                      },
-                      {
-                        key: "state",
-                        label: "Durum",
-                        isAlwaysVisible: true,
-                        render: ({ state }) => (
-                          <StatusBadge tone={STATES[state].tone}>
-                            {STATES[state].label}
-                          </StatusBadge>
-                        ),
-                      },
-                      {
-                        key: "price",
-                        label: "Birim fiyat",
-                        isMoney: true,
-                        render: ({ unitPrice }) => price(unitPrice),
-                      },
-                      {
-                        key: "amount",
-                        label: "Tutar",
-                        isMoney: true,
-                        render: ({ amount }) => formatMoney(amount),
-                      },
-                      ...(isOpen
-                        ? [
-                            {
-                              key: "actions",
-                              srLabel: "Satır işlemleri",
-                              align: "end" as const,
-                              render: (line: Line) => (
-                                <div className="retail-row__actions">
-                                  {line.supplierName === null ? null : (
+                    columns={readColumns<Line>(
+                      "computed",
+                      [
+                        {
+                          key: "name",
+                          label: "Ürün",
+                          isAlwaysVisible: true,
+                          render: ({ name, product }) => (
+                            <Reference
+                              text={name}
+                              onOpen={open("product", product)}
+                            />
+                          ),
+                        },
+                        {
+                          key: "expected",
+                          label: isOfOrder && isOpen ? "Siparişte" : "Belgede",
+                          isNumeric: true,
+                          render: (row) => quantity(row.expected, row.unit),
+                          // Written by the supplier's document, in the product's own unit.
+                          edit: quantityCell<Line>({
+                            canEdit: (row) =>
+                              isOpen &&
+                              receiving.source === "file" &&
+                              row.quantity === row.expected,
+                            value: (row) => row.quantity,
+                            onSave: ({ line }, value) =>
+                              saveCell("purchase.receiving.line", {
+                                id,
+                                line,
+                                quantity: value,
+                              }),
+                          }),
+                        },
+                        {
+                          key: "received",
+                          label: "Gelen",
+                          isNumeric: true,
+                          isAlwaysVisible: true,
+                          render: (row) => quantity(row.received, row.unit),
+                        },
+                        {
+                          key: "state",
+                          label: "Durum",
+                          isAlwaysVisible: true,
+                          render: ({ state }) => (
+                            <StatusBadge tone={STATES[state].tone}>
+                              {STATES[state].label}
+                            </StatusBadge>
+                          ),
+                        },
+                        {
+                          key: "price",
+                          label: "Birim fiyat",
+                          isMoney: true,
+                          render: ({ unitPrice }) => price(unitPrice),
+                          edit: priceCell<Line>({
+                            canEdit: () => isOpen,
+                            value: ({ unitPrice }) => unitPrice,
+                            onSave: ({ line }, unitPrice) =>
+                              saveCell("purchase.receiving.line", {
+                                id,
+                                line,
+                                unitPrice,
+                              }),
+                          }),
+                        },
+                        {
+                          key: "amount",
+                          label: "Tutar",
+                          isMoney: true,
+                          render: ({ amount }) => formatMoney(amount),
+                        },
+                        ...(isOpen
+                          ? [
+                              {
+                                key: "actions",
+                                srLabel: "Satır işlemleri",
+                                align: "end" as const,
+                                render: (line: Line) => (
+                                  <div className="retail-row__actions">
+                                    {line.supplierName === null ? null : (
+                                      <WriteButton
+                                        type="button"
+                                        size={UISize.SMALL}
+                                        variant={
+                                          line.state === "unmapped"
+                                            ? UIVariant.SECONDARY
+                                            : UIVariant.GHOST
+                                        }
+                                        aria-label={`Ürünü seç: ${line.name}`}
+                                        onClick={() =>
+                                          ask({ kind: "map", line })
+                                        }
+                                      >
+                                        Ürünü seç
+                                      </WriteButton>
+                                    )}
                                     <WriteButton
                                       type="button"
                                       size={UISize.SMALL}
-                                      variant={
-                                        line.state === "unmapped"
-                                          ? UIVariant.SECONDARY
-                                          : UIVariant.GHOST
+                                      variant={UIVariant.GHOST}
+                                      aria-label={`Düzenle: ${line.name}`}
+                                      onClick={() =>
+                                        ask({ kind: "line", line })
                                       }
-                                      aria-label={`Ürünü seç: ${line.name}`}
-                                      onClick={() => ask({ kind: "map", line })}
                                     >
-                                      Ürünü seç
+                                      Düzenle
                                     </WriteButton>
-                                  )}
-                                  <WriteButton
-                                    type="button"
-                                    size={UISize.SMALL}
-                                    variant={UIVariant.GHOST}
-                                    aria-label={`Düzenle: ${line.name}`}
-                                    onClick={() => ask({ kind: "line", line })}
-                                  >
-                                    Düzenle
-                                  </WriteButton>
-                                  <WriteButton
-                                    type="button"
-                                    size={UISize.SMALL}
-                                    variant={UIVariant.GHOST}
-                                    aria-label={`Çıkar: ${line.name}`}
-                                    onClick={() => void removeLine(line.line)}
-                                  >
-                                    Çıkar
-                                  </WriteButton>
-                                </div>
-                              ),
-                            },
-                          ]
-                        : []),
-                    ]}
+                                    <WriteButton
+                                      type="button"
+                                      size={UISize.SMALL}
+                                      variant={UIVariant.GHOST}
+                                      aria-label={`Çıkar: ${line.name}`}
+                                      onClick={() => void removeLine(line.line)}
+                                    >
+                                      Çıkar
+                                    </WriteButton>
+                                  </div>
+                                ),
+                              },
+                            ]
+                          : []),
+                      ],
+                      { name: "page" }
+                    )}
                   />
                 </TableCard>
                 {compared.extras.length === 0 ? null : (
@@ -1075,7 +1109,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                       label="Belgede olmayan ürünler"
                       rows={[...compared.extras]}
                       getRowKey={({ product }) => product}
-                      columns={[
+                      columns={readColumns<Extra>("computed", [
                         {
                           key: "name",
                           label: "Ürün",
@@ -1122,7 +1156,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                               },
                             ]
                           : []),
-                      ]}
+                      ])}
                     />
                   </TableCard>
                 )}

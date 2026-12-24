@@ -10,6 +10,7 @@ import { ITEM_DEBT_KINDS } from "@handijitcom/engine-specialty-retail";
 import { DataTable, formatDate } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
+import { readColumns } from "../cells";
 import { labelOf, quantity, tableFooter } from "../kit";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
@@ -62,7 +63,7 @@ const HeldTab = ({ person }: { readonly person: string }): ReactElement => {
         getRowKey={({ id }) => id}
         isLoading={list.isLoading}
         emptyMessage={list.error ?? "Henüz emanet ya da borç yok."}
-        columns={[
+        columns={readColumns<HeldItem>("final", [
           {
             key: "product",
             label: "Ürün",
@@ -98,7 +99,7 @@ const HeldTab = ({ person }: { readonly person: string }): ReactElement => {
               closed_on === null ? "Açık" : `Kapandı, ${formatDate(closed_on)}`,
           },
           { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
-        ]}
+        ])}
       />
     </TableCard>
   );

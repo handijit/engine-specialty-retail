@@ -22,9 +22,12 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import type { DataTableCellEdit } from "@handijitcom/ui";
+import { numberCell } from "@handijitcom/ui/table-cells";
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns, useCellSave } from "../cells";
 import { ActionDialog } from "../action-dialog";
 import { listFooter, useRun } from "../kit";
 import type { Frame } from "../kit";
@@ -270,6 +273,21 @@ const CoolerDialog = ({
   );
 };
 
+/** A limit in its cell, kept in tenths of a degree. */
+const degreesCell = (
+  value: (row: State) => number,
+  onSave: (row: State, value: number) => Promise<string | null> | string
+): DataTableCellEdit<State> =>
+  numberCell<State>({
+    value,
+    scaleDigits: 1,
+    min: -400,
+    max: 600,
+    suffix: "°C",
+    onSave: (row, next) =>
+      next === null ? "Sıcaklığı yazın." : onSave(row, next),
+  });
+
 const plain = ({ max, min, name }: Cooler): Cooler => ({ name, min, max });
 
 /** Buzdolapları: the list the readings choose from. */
@@ -283,6 +301,17 @@ const CoolerList = ({
   const { run } = useRun();
   const [edited, setEdited] = useState<number | "new" | null>(null);
   const all = coolers.map(plain);
+  const saveCell = useCellSave(onChanged);
+  const change = (
+    row: State,
+    values: Partial<Cooler>
+  ): Promise<string | null> =>
+    saveCell(SETTINGS_CHANNELS.save, {
+      key: SETTING.coolers,
+      value: coolers.map((each) =>
+        each === row ? { ...plain(each), ...values } : plain(each)
+      ),
+    });
   return (
     <TableCard
       title="Buzdolapları"
@@ -302,64 +331,92 @@ const CoolerList = ({
         getRowKey={({ name }) => name}
         emptyMessage="Henüz buzdolabı yok."
         onRowActivate={(row) => setEdited(coolers.indexOf(row))}
-        columns={[
-          {
-            key: "name",
-            label: "Ad",
-            isAlwaysVisible: true,
-            render: ({ name }) => name,
-          },
-          {
-            key: "limits",
-            label: "Sınır",
-            isAlwaysVisible: true,
-            render: ({ max, min }) => `${degrees(min)} – ${degrees(max)}`,
-          },
-          {
-            key: "last",
-            label: "Son ölçüm",
-            render: ({ last }) =>
-              last === null ? "–" : `${last.text}, ${formatDateTime(last.at)}`,
-          },
-          {
-            key: "today",
-            label: "Bugün",
-            render: ({ isMissing }) => (
-              <StatusBadge tone={isMissing ? "warning" : "success"}>
-                {isMissing ? "Girilmedi" : "Girildi"}
-              </StatusBadge>
-            ),
-          },
-          {
-            key: "remove",
-            srLabel: "Sil",
-            align: "end",
-            render: (row) => (
-              <WriteButton
-                type="button"
-                size={UISize.SMALL}
-                variant={UIVariant.GHOST}
-                aria-label={`Buzdolabını sil: ${row.name}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void run(
-                    SETTINGS_CHANNELS.save,
-                    {
-                      key: SETTING.coolers,
-                      value: all.filter(({ name }) => name !== row.name),
-                    },
-                    {
-                      done: "Buzdolabı silindi; ölçümleri duruyor.",
-                      onUndone: onChanged,
-                    }
-                  ).then(onChanged);
-                }}
-              >
-                Sil
-              </WriteButton>
-            ),
-          },
-        ]}
+        columns={readColumns<State>(
+          "computed",
+          [
+            {
+              key: "name",
+              label: "Ad",
+              isAlwaysVisible: true,
+              render: ({ name }) => name,
+            },
+            {
+              key: "min",
+              label: "En düşük",
+              isNumeric: true,
+              isAlwaysVisible: true,
+              render: ({ min }) => degrees(min),
+              edit: degreesCell(
+                ({ min }) => min,
+                (row, min) =>
+                  min < row.max
+                    ? change(row, { min })
+                    : "En yüksekten küçük olmalı."
+              ),
+            },
+            {
+              key: "max",
+              label: "En yüksek",
+              isNumeric: true,
+              isAlwaysVisible: true,
+              render: ({ max }) => degrees(max),
+              edit: degreesCell(
+                ({ max }) => max,
+                (row, max) =>
+                  max > row.min
+                    ? change(row, { max })
+                    : "En düşükten büyük olmalı."
+              ),
+            },
+            {
+              key: "last",
+              label: "Son ölçüm",
+              render: ({ last }) =>
+                last === null
+                  ? "–"
+                  : `${last.text}, ${formatDateTime(last.at)}`,
+            },
+            {
+              key: "today",
+              label: "Bugün",
+              render: ({ isMissing }) => (
+                <StatusBadge tone={isMissing ? "warning" : "success"}>
+                  {isMissing ? "Girilmedi" : "Girildi"}
+                </StatusBadge>
+              ),
+            },
+            {
+              key: "remove",
+              srLabel: "Sil",
+              align: "end",
+              render: (row) => (
+                <WriteButton
+                  type="button"
+                  size={UISize.SMALL}
+                  variant={UIVariant.GHOST}
+                  aria-label={`Buzdolabını sil: ${row.name}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void run(
+                      SETTINGS_CHANNELS.save,
+                      {
+                        key: SETTING.coolers,
+                        value: all.filter(({ name }) => name !== row.name),
+                      },
+                      {
+                        done: "Buzdolabı silindi; ölçümleri duruyor.",
+                        onUndone: onChanged,
+                      }
+                    ).then(onChanged);
+                  }}
+                >
+                  Sil
+                </WriteButton>
+              ),
+            },
+          ],
+          { name: "page" }
+        )}
       />
       {edited === null ? null : (
         <CoolerDialog
@@ -439,7 +496,7 @@ const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
             label="Sıcaklık kayıtları"
             rows={[...list.rows]}
             getRowKey={({ id }) => id}
-            columns={[
+            columns={readColumns<Reading>("log", [
               {
                 key: "at",
                 label: "Ölçüm",
@@ -469,7 +526,7 @@ const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
                 render: ({ staff_name }) => staff_name ?? "–",
               },
               { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
-            ]}
+            ])}
           />
         </ListPage>
       )}

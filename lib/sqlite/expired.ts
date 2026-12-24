@@ -95,7 +95,7 @@ const createExpired = ({
         return null;
       return head.expiryKind === "best_before"
         ? `${head.name}: ${nameOf(head)} geçti. Satmadan önce ürüne bakın ve müşteriye söyleyin.`
-        : `${head.name}: ${nameOf(head)} geçti. Son tüketim tarihiyse satmayın; tarihin türünü ürün kartından seçin.`;
+        : `${head.name}: ${nameOf(head)} geçti. Son tüketim tarihiyse satmayın; tarihin türünü ürünün sayfasından seçin.`;
     },
   };
 };

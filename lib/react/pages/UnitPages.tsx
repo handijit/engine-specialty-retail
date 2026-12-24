@@ -30,6 +30,7 @@ import {
 import type { ComponentProps, FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns, useRecordColumns } from "../cells";
 import { usePrintLabels } from "../devices";
 import { Fact, labelOf, listFooter, ONE, price, useRun } from "../kit";
 import type { Frame, Page } from "../kit";
@@ -117,6 +118,7 @@ const UnitList = ({
     search,
     filters: TABS[current].filters,
   });
+  const inCells = useRecordColumns<Unit>("unit", { onChanged: list.reload });
   const add = {
     label: `Yeni ${term("unit").toLocaleLowerCase("tr-TR")}`,
     isWrite: true,
@@ -155,51 +157,54 @@ const UnitList = ({
           rows={list.rows}
           getRowKey={({ id }) => id}
           onRowActivate={({ id }) => navigation.navigate({ view: "unit", id })}
-          columns={[
-            {
-              key: "code",
-              label: "Kod",
-              isAlwaysVisible: true,
-              render: ({ code }) => code,
-            },
-            {
-              key: "product",
-              label: "Ürün",
-              isAlwaysVisible: true,
-              render: ({ product, product_name }) => (
-                <Reference
-                  text={product_name}
-                  onOpen={open("product", product)}
-                />
-              ),
-            },
-            {
-              key: "gross",
-              label: "Brüt",
-              isNumeric: true,
-              render: ({ gross }) => grams(gross),
-            },
-            {
-              key: "net",
-              label: "Net",
-              isNumeric: true,
-              render: ({ net }) => grams(net),
-            },
-            {
-              key: "shelf",
-              label: "Raf",
-              render: ({ shelf }) => shelf ?? "–",
-            },
-            {
-              key: "status",
-              label: "Durum",
-              isAlwaysVisible: true,
-              render: (row) => {
-                const { label, tone } = stateOf(row);
-                return <StatusBadge tone={tone}>{label}</StatusBadge>;
+          columns={inCells(
+            [
+              {
+                key: "code",
+                label: "Kod",
+                isAlwaysVisible: true,
+                render: ({ code }) => code,
               },
-            },
-          ]}
+              {
+                key: "product",
+                label: "Ürün",
+                isAlwaysVisible: true,
+                render: ({ product, product_name }) => (
+                  <Reference
+                    text={product_name}
+                    onOpen={open("product", product)}
+                  />
+                ),
+              },
+              {
+                key: "gross",
+                label: "Brüt",
+                isNumeric: true,
+                render: ({ gross }) => grams(gross),
+              },
+              {
+                key: "net",
+                label: "Net",
+                isNumeric: true,
+                render: ({ net }) => grams(net),
+              },
+              {
+                key: "shelf",
+                label: "Raf",
+                render: ({ shelf }) => shelf ?? "–",
+              },
+              {
+                key: "status",
+                label: "Durum",
+                isAlwaysVisible: true,
+                render: (row) => {
+                  const { label, tone } = stateOf(row);
+                  return <StatusBadge tone={tone}>{label}</StatusBadge>;
+                },
+              },
+            ],
+            { code: "page", product: "page", gross: "page", net: "page" }
+          )}
         />
       </ListPage>
       {isAdding ? (
@@ -403,7 +408,7 @@ const UnitPage: FC<{ readonly id: string }> = ({ id }) => {
                   rows={[...movements]}
                   getRowKey={({ id: key }) => key}
                   emptyMessage="Henüz hareket yok."
-                  columns={[
+                  columns={readColumns<Movement>("log", [
                     {
                       key: "date",
                       label: "Tarih",
@@ -437,7 +442,7 @@ const UnitPage: FC<{ readonly id: string }> = ({ id }) => {
                         />
                       ),
                     },
-                  ]}
+                  ])}
                 />
               </TableCard>
             ),

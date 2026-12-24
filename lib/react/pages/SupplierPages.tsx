@@ -30,6 +30,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns, useRecordColumns } from "../cells";
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
 import { Fact, listFooter, price, tableFooter, useRun } from "../kit";
 import { MergeDialog } from "../merge-dialog";
@@ -80,6 +81,9 @@ const SuppliersPage: FC = () => {
     search,
     filters: { kind: suppliers },
   });
+  const inCells = useRecordColumns<Supplier>("contact", {
+    onChanged: list.reload,
+  });
   const add = {
     label: `Yeni ${term("supplier").toLocaleLowerCase("tr-TR")}`,
     isWrite: true,
@@ -117,7 +121,7 @@ const SuppliersPage: FC = () => {
           onRowActivate={({ id }) =>
             navigation.navigate({ view: "supplier", id })
           }
-          columns={[
+          columns={inCells([
             {
               key: "name",
               label: term("supplier"),
@@ -132,7 +136,7 @@ const SuppliersPage: FC = () => {
                 phone === null ? "–" : formatPhone(phone),
             },
             {
-              key: "tax",
+              key: "tax_number",
               label: "Vergi no",
               render: ({ tax_number }) => tax_number ?? "–",
             },
@@ -153,7 +157,7 @@ const SuppliersPage: FC = () => {
                     ? `${formatMoney(balance)} alacağımız`
                     : "–",
             },
-          ]}
+          ])}
         />
       </ListPage>
       {isAdding ? (
@@ -190,12 +194,10 @@ const TERM_FIELDS = [
   "supplier",
   "list_price",
   "discount",
-  "bonus_base",
-  "bonus",
   "due_days",
   "valid_from",
-  "valid_to",
 ] as const;
+const TERM_MORE = ["bonus_base", "bonus", "valid_to"] as const;
 
 /** Alış koşulları: what a product is bought for, of one supplier or of all. */
 const TermsTable = ({
@@ -212,6 +214,7 @@ const TermsTable = ({
   const open = useOpen<Route>();
   const { run } = useRun();
   const [edited, setEdited] = useState<Term | null>(null);
+  const inCells = useRecordColumns<Term>("supplier_term", { onChanged });
   return (
     <>
       <DataTable<Term>
@@ -220,90 +223,96 @@ const TermsTable = ({
         getRowKey={({ id }) => id}
         onRowActivate={setEdited}
         emptyMessage="Henüz alış koşulu yok. Sipariş önerisi en ucuz koşulu seçer."
-        columns={[
-          {
-            key: "product",
-            label: "Ürün",
-            isAlwaysVisible: true,
-            render: ({ product, product_name }) => (
-              <Reference
-                text={product_name}
-                onOpen={open("product", product)}
-              />
-            ),
-          },
-          ...(supplier === undefined
-            ? [
-                {
-                  key: "supplier",
-                  label: term("supplier"),
-                  render: ({ supplier: id, supplier_name }: Term) => (
-                    <Reference
-                      text={supplier_name}
-                      onOpen={open("supplier", id)}
-                    />
-                  ),
-                },
-              ]
-            : []),
-          {
-            key: "list",
-            label: "Liste fiyatı",
-            isMoney: true,
-            render: ({ list_price }) => price(list_price),
-          },
-          {
-            key: "discount",
-            label: "İskonto",
-            isNumeric: true,
-            render: ({ discount }) => formatPercent(discount / 100),
-          },
-          {
-            key: "net",
-            label: "Net maliyet",
-            isMoney: true,
-            isAlwaysVisible: true,
-            render: ({ net_cost }) => price(net_cost),
-          },
-          {
-            key: "due",
-            label: "Vade",
-            isNumeric: true,
-            render: ({ due_days }) =>
-              due_days === 0 ? "Peşin" : `${String(due_days)} gün`,
-          },
-          {
-            key: "valid",
-            label: "Geçerlilik",
-            render: ({ valid_from, valid_to }) =>
-              valid_to === null
-                ? `${formatDate(valid_from)} sonrası`
-                : `${formatDate(valid_from)} – ${formatDate(valid_to)}`,
-          },
-          {
-            key: "remove",
-            srLabel: "Sil",
-            align: "end",
-            render: ({ id, product_name, version }) => (
-              <WriteButton
-                type="button"
-                size={UISize.SMALL}
-                variant={UIVariant.GHOST}
-                aria-label={`Alış koşulunu sil: ${product_name}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void run(
-                    "replenish.supplier-term:remove",
-                    { id, version },
-                    { done: "Alış koşulu silindi.", onUndone: onChanged }
-                  ).then(onChanged);
-                }}
-              >
-                Sil
-              </WriteButton>
-            ),
-          },
-        ]}
+        columns={inCells(
+          [
+            {
+              key: "product",
+              label: "Ürün",
+              isAlwaysVisible: true,
+              render: ({ product, product_name }) => (
+                <Reference
+                  text={product_name}
+                  onOpen={open("product", product)}
+                />
+              ),
+            },
+            ...(supplier === undefined
+              ? [
+                  {
+                    key: "supplier",
+                    label: term("supplier"),
+                    render: ({ supplier: id, supplier_name }: Term) => (
+                      <Reference
+                        text={supplier_name}
+                        onOpen={open("supplier", id)}
+                      />
+                    ),
+                  },
+                ]
+              : []),
+            {
+              key: "list_price",
+              label: "Liste fiyatı",
+              isMoney: true,
+              render: ({ list_price }) => price(list_price),
+            },
+            {
+              key: "discount",
+              label: "İskonto",
+              isNumeric: true,
+              render: ({ discount }) => formatPercent(discount / 100),
+            },
+            {
+              key: "net_cost",
+              label: "Net maliyet",
+              isMoney: true,
+              isAlwaysVisible: true,
+              render: ({ net_cost }) => price(net_cost),
+            },
+            {
+              key: "due_days",
+              label: "Vade",
+              isNumeric: true,
+              render: ({ due_days }) =>
+                due_days === 0 ? "Peşin" : `${String(due_days)} gün`,
+            },
+            {
+              key: "valid_from",
+              label: "Başlangıç",
+              render: ({ valid_from }) => formatDate(valid_from),
+            },
+            {
+              key: "valid_to",
+              label: "Bitiş",
+              render: ({ valid_to }) =>
+                valid_to === null ? "–" : formatDate(valid_to),
+            },
+            {
+              key: "remove",
+              srLabel: "Sil",
+              align: "end",
+              render: ({ id, product_name, version }) => (
+                <WriteButton
+                  type="button"
+                  size={UISize.SMALL}
+                  variant={UIVariant.GHOST}
+                  aria-label={`Alış koşulunu sil: ${product_name}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void run(
+                      "replenish.supplier-term:remove",
+                      { id, version },
+                      { done: "Alış koşulu silindi.", onUndone: onChanged }
+                    ).then(onChanged);
+                  }}
+                >
+                  Sil
+                </WriteButton>
+              ),
+            },
+          ],
+          { product: "page", supplier: "page" }
+        )}
       />
       {edited === null ? null : (
         <TermDialog
@@ -334,6 +343,7 @@ const TermDialog = ({
     record="supplier_term"
     title={row === null ? "Yeni alış koşulu" : "Alış koşulu"}
     fields={TERM_FIELDS}
+    more={TERM_MORE}
     row={row}
     initial={{
       valid_from: today(),
@@ -602,7 +612,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   rows={papers.rows}
                   getRowKey={({ document }) => document}
                   emptyMessage="Bu tedarikçiyle henüz sipariş, mal kabul ya da iade yok."
-                  columns={[
+                  columns={readColumns<Paper>("final", [
                     {
                       key: "date",
                       label: "Tarih",
@@ -656,7 +666,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                           </WriteButton>
                         ) : null,
                     },
-                  ]}
+                  ])}
                 />
               </TableCard>
             ),

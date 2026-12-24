@@ -20,6 +20,7 @@ import {
 import type { FC } from "react";
 import { useState } from "react";
 
+import { useRecordColumns } from "../cells";
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
 import { Fact, listFooter, tableFooter, useRun } from "../kit";
 import type { Route } from "../routes";
@@ -63,6 +64,9 @@ const InstitutionsPage: FC = () => {
   const [search, setSearch] = useState("");
   const [isAdding, setAdding] = useState(false);
   const list = useRows<Institution>("party.contact", { search, filters: ONLY });
+  const inCells = useRecordColumns<Institution>("contact", {
+    onChanged: list.reload,
+  });
   const add = {
     label: "Yeni kurum",
     isWrite: true,
@@ -100,7 +104,7 @@ const InstitutionsPage: FC = () => {
           onRowActivate={({ id }) =>
             navigation.navigate({ view: "institution", id })
           }
-          columns={[
+          columns={inCells([
             {
               key: "name",
               label: "Kurum",
@@ -114,7 +118,7 @@ const InstitutionsPage: FC = () => {
                 phone === null ? "–" : formatPhone(phone),
             },
             {
-              key: "tax",
+              key: "tax_number",
               label: "Vergi no",
               render: ({ tax_number }) => tax_number ?? "–",
             },
@@ -126,7 +130,7 @@ const InstitutionsPage: FC = () => {
               render: ({ balance }) =>
                 balance === 0 ? "–" : formatMoney(balance),
             },
-          ]}
+          ])}
         />
       </ListPage>
       {isAdding ? (

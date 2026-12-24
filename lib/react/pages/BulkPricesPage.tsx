@@ -26,6 +26,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { readColumns } from "../cells";
 import { useBulkPriceRun } from "../bulk-price-run";
 import { GroupField, Outcome } from "../groups-field";
 import { cutFooter, price, PriceField, useRun } from "../kit";
@@ -75,7 +76,7 @@ const ChangeTable = ({
       rows={[...rows]}
       getRowKey={({ product }) => product}
       bulkBar={bulkBar}
-      columns={[
+      columns={readColumns<Change>("computed", [
         ...first,
         {
           key: "name",
@@ -101,7 +102,7 @@ const ChangeTable = ({
           isAlwaysVisible: true,
           render: ({ after }) => price(after),
         },
-      ]}
+      ])}
     />
   );
 };

@@ -18,7 +18,7 @@ const reasonOf = ({
     : (code ??
       refuse(
         "INVALID",
-        `“${name}” KDV'siz satılıyor. Fatura için ürün kartında “KDV'siz satış nedeni”ni seçin.`,
+        `“${name}” KDV'siz satılıyor. Fatura için ürünün sayfasında “KDV'siz satış nedeni”ni seçin.`,
         { details: { reason: "exemptionMissing" } }
       ));
 
