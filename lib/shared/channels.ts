@@ -23,6 +23,8 @@ const RETAIL_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "core.undo": "write",
     "core.undo.peek": "read",
     "core.limit.check": "read",
+    "core.document.choices": "read",
+    "core.document.choices.save": "write",
     "catalog.scan.resolve": "read",
     "catalog.product.quickCreate": "write",
     "catalog.product.barcodes": "read",

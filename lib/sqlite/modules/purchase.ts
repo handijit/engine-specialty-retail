@@ -683,6 +683,7 @@ const purchaseModule = (
       status: "posted",
       posted_at: data.now(),
     });
+    world.outputs.render({ output: OUTPUT.receivingSlip, record: row.id });
     return { ...service.get(row.id), number: document.number };
   };
 

@@ -660,10 +660,12 @@ const expiryModule = (
               serialId: line.serial_id,
             })),
           });
-          return setStatus(id, version, {
+          const sent = setStatus(id, version, {
             status: "converted",
             document_id: document.id,
           });
+          world.outputs.render({ output: OUTPUT.returnList, record: id });
+          return sent;
         },
       }),
     }),

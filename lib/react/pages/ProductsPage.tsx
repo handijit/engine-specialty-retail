@@ -14,8 +14,10 @@ import {
   ITEM_DEBT_KINDS,
   LABEL_KINDS,
   LABEL_REASONS,
+  OUTPUT,
 } from "@handijitcom/engine-specialty-retail";
 import {
+  Button,
   ConfirmDialog,
   DataTable,
   formatDate,
@@ -577,7 +579,7 @@ const ExpiringList = ({ frame, onChanged }: TabProps): ReactElement => {
 const DebtList = ({ frame }: TabProps): ReactElement => {
   const [search, setSearch] = useState("");
   const open = useOpen<Route>();
-  const { term } = useEngine();
+  const { print, term } = useEngine();
   const { run } = useRun();
   const [isAdding, setAdding] = useState(false);
   const [closing, setClosing] = useState<Debt | null>(null);
@@ -656,6 +658,24 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
               render: ({ opened_on }) => formatDate(opened_on),
             },
             { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
+            {
+              key: "slip",
+              srLabel: "Emanet fişi",
+              align: "end",
+              render: ({ id, kind }) =>
+                kind === "held_for_customer" ? (
+                  <Button
+                    type="button"
+                    size={UISize.SMALL}
+                    variant={UIVariant.SECONDARY}
+                    onClick={() =>
+                      void print({ output: OUTPUT.depositSlip, record: id })
+                    }
+                  >
+                    Fiş yazdır
+                  </Button>
+                ) : null,
+            },
             {
               key: "close",
               srLabel: "Kaydı kapat",

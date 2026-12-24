@@ -83,6 +83,7 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import { createMerge } from "./contact-merge";
+import { DOCUMENT_RULES } from "./document-rules";
 import { createReader, refuse } from "./kit";
 import type { Reader } from "./kit";
 import { RETAIL_TABLE, SETTING_TABLE } from "./schema";
@@ -488,6 +489,12 @@ const createWorld = (
     ) ?? missing();
   const headsWhere: RetailWorld["headsWhere"] = (where, params) =>
     read.all(`${HEAD_SQL} AND ${where} ORDER BY p.name_sort, p.id`, ...params);
+  const outputs = createOutputs({
+    data,
+    store: createDocTemplateStore(data),
+    company: () => companyLetterhead(data),
+    stylesheet,
+  });
   return {
     ...engine,
     program,
@@ -519,12 +526,14 @@ const createWorld = (
       table: SETTING_TABLE,
       defaults: SETTING_DEFAULTS,
     }),
-    outputs: createOutputs({
-      data,
-      store: createDocTemplateStore(data),
-      company: () => companyLetterhead(data),
-      stylesheet,
-    }),
+    outputs: {
+      ...outputs,
+      register: (provider) =>
+        outputs.register({
+          ...provider,
+          choices: DOCUMENT_RULES[provider.code] ?? {},
+        }),
+    },
     store: <R extends StoredRow = StoredRow>(table: RetailTableName) =>
       createStore<R>(data, RETAIL_TABLE[table]),
     record: (definition, service) => {

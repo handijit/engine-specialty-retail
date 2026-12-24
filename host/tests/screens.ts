@@ -18,6 +18,8 @@ const section = (name: string) => ({
 const SETTINGS = [
   "Firma",
   "Mesaj metinleri",
+  "Belge seçenekleri",
+  "Görünüm",
   "Belge serileri",
   "Cihazlar",
   "İçe ve dışa aktarma",

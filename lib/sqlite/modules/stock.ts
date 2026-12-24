@@ -3,6 +3,7 @@ import {
   ITEM_DEBT,
   LOT,
   MILLIGRAM,
+  OUTPUT,
   UNIT,
   WAREHOUSE,
 } from "@handijitcom/engine-specialty-retail";
@@ -359,6 +360,9 @@ const stockModule = (
 
   // --- Emanet ve borç ---------------------------------------------------------------------
   const debts = world.store<DebtRow>("item_debt");
+  const depositSlip = (id: string): void => {
+    world.outputs.render({ output: OUTPUT.depositSlip, record: id });
+  };
   const DEBT_FROM = `retail_item_debt d LEFT JOIN party_contact c ON c.id = d.contact_id
     LEFT JOIN product_variant v ON v.id = d.variant_id LEFT JOIN product_product p ON p.id = v.product_id`;
   const DEBT_SELECT = `d.id, d.version, d.created_at, d.updated_at, d.deleted_at, d.contact_id AS contact,
@@ -409,7 +413,9 @@ const stockModule = (
             refuse("WRONG_STATUS", "Açılan kaydın yalnız notu değişir.", {
               field: fixed,
             });
-        return debts.update(id as string, version as number, { note }).id;
+        debts.update(id as string, version as number, { note });
+        if (previous["kind"] === "held_for_customer") depositSlip(id as string);
+        return id as string;
       }
       const head = world.variantOf(value("product") as string);
       const row = debts.insert({
@@ -431,6 +437,7 @@ const stockModule = (
             kind: "custody_out",
           },
         ]);
+      else depositSlip(row.id);
       return row.id;
     },
     remove: ({ id, version }) => {

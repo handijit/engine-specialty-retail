@@ -190,7 +190,7 @@ const registerSlips = (
 
   const jobOf = (id: string): StoredRow =>
     one(
-      `SELECT j.*, o.code AS number, o.status, o.opened_on, substr(o.planned_end, 1, 10) AS due_on,
+      `SELECT j.*, o.version AS order_version, o.code AS number, o.status, o.opened_on, substr(o.planned_end, 1, 10) AS due_on,
         o.note AS condition, o.complaint AS wanted, o.customer_account_id AS account, t.code AS type_code,
         c.name AS customer, c.phone AS phone,
         (SELECT m.qty FROM retail_job_measure m WHERE m.work_order_id = o.id AND m.phase = 'intake') AS intake,
@@ -247,8 +247,17 @@ const registerSlips = (
             : null,
       };
     },
-    // The slip in the customer's hand is what was written that day; a delivery is a new one.
-    frozen: () => false,
+    // The slip in the customer's hand is what was written that day; a change to what it says and
+    // the delivery are slips of their own.
+    frozen: (id) => {
+      const job = jobOf(id);
+      return job.status === "delivered"
+        ? `delivery ${String(job.order_version)}`
+        : `intake ${JSON.stringify([job.account, job.piece, job.condition, job.wanted, job.fee, job.due_on])}`;
+    },
+    live: (id) => ({
+      stamp: jobOf(id).status === "cancelled" ? "İPTAL EDİLDİ" : "",
+    }),
   });
 
   const claimOf = (id: string): StoredRow =>
@@ -393,7 +402,9 @@ const registerSlips = (
         note: debt.note,
       };
     },
-    frozen: () => false,
+    // Only its note can be written anew.
+    frozen: (id) =>
+      `deposit ${one("SELECT note FROM retail_item_debt WHERE id = ?", id).note as string}`,
   });
 
   outputs.register({

@@ -13,6 +13,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import {
   CONTACT_KINDS,
+  OUTPUT,
   SALE_STATUSES,
 } from "@handijitcom/engine-specialty-retail";
 import type { ContactKindId } from "@handijitcom/engine-specialty-retail";
@@ -571,7 +572,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   id,
   tab = "summary",
 }) => {
-  const { call, term } = useEngine();
+  const { call, print, term } = useEngine();
   const navigation = useNavigation<Route>();
   const { run } = useRun();
   const { hasClaims, hasGold } = useSector();
@@ -647,6 +648,19 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   label: "Has hareketi",
                   isWrite: true,
                   onSelect: () => setDialog("gold"),
+                },
+              ]
+            : []),
+          ...(person.kind === "customer"
+            ? [
+                {
+                  id: "privacy",
+                  label: "Bilgilendirme metni yazdır",
+                  onSelect: () =>
+                    void print({
+                      output: OUTPUT.privacyNotice,
+                      record: person.id,
+                    }),
                 },
               ]
             : []),

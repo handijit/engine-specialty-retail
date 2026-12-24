@@ -651,6 +651,7 @@ const replenishModule = (
         run: ({ id, version }) => {
           orderOf(id);
           documents.finalize(id, version);
+          world.outputs.render({ output: OUTPUT.purchaseOrder, record: id });
           return orderService.get(id);
         },
       }),

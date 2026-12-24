@@ -577,6 +577,7 @@ const countModule = (
             reason,
             approved_at: data.now(),
           });
+          world.outputs.render({ output: OUTPUT.countDifference, record: id });
           return service.get(id);
         },
       }),

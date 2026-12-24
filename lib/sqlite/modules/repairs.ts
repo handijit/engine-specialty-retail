@@ -154,6 +154,9 @@ const repairsModule = (
     return id as string;
   };
 
+  const slip = (id: string): void => {
+    outputs.render({ output: OUTPUT.repairSlip, record: id });
+  };
   const service: RecordService = {
     list: ({ filters, limit, offset, search, sort }) => {
       const page = readPage<StoredRow>(data.db, {
@@ -209,6 +212,7 @@ const repairsModule = (
         note: (value("condition") ?? "") as string,
         plannedEnd: dueAt(value("due_on")),
       });
+      slip(id);
       return id;
     },
     remove: () =>
@@ -279,9 +283,6 @@ const repairsModule = (
     sales.pos.payments
       .list({ cartId: cart })
       .reduce((sum, { change }) => sum + change, 0);
-  const slip = (id: string): void => {
-    outputs.render({ output: OUTPUT.repairSlip, record: id });
-  };
 
   return {
     ...world.record(JOB as never, service),

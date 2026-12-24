@@ -390,6 +390,22 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
     route: { view: "settings", section: "devices" },
   },
   {
+    id: "document-choices",
+    title: "Belgede ne görüneceğini seçmek",
+    summary:
+      "Ayarlar > Belge seçenekleri: logo, telefon, imza yeri ve alt not.",
+    body: (
+      <p>
+        Seçtikleriniz bundan sonra kesilen belgelerde geçerlidir; kesilmiş belge
+        olduğu gibi kalır. Müşterinin imzaladığı fişte ve bilgilendirme
+        yazısında imza yeri hep basılır; faturada KDV hep yazar.
+      </p>
+    ),
+    keywords: ["logo", "imza", "kaşe", "not", "belge", "telefon"],
+    screens: ["settings"],
+    route: { view: "settings", section: "documents" },
+  },
+  {
     id: "backup",
     title: "Yedek almak ve geri yüklemek",
     summary: "Ayarlar > Yedekleme: otomatik yedek, şimdi yedek al, geri yükle.",

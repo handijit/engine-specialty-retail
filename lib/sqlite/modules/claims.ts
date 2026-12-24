@@ -817,7 +817,7 @@ const claimsModule = (
             refuse("INVALID", "Ödeme, kurumun kalan borcundan büyük olamaz.", {
               field: "amount",
             });
-          ledger.collect({
+          const { cash } = ledger.collect({
             accountId: accountOf(row),
             date,
             amount: amount as Kurus,
@@ -825,6 +825,7 @@ const claimsModule = (
             method: "wire_transfer",
             allocate: [{ movementId: debit, amount: amount as Kurus }],
           });
+          outputs.render({ output: OUTPUT.receipt, record: cash.sourceId });
           return periodOf(period);
         },
       }),

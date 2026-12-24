@@ -1,3 +1,4 @@
+import { documentChoiceOps } from "@handijitcom/doc-template/sqlite";
 import {
   operation,
   operationTable,
@@ -129,10 +130,24 @@ const coreModule = ({
         return { exceeded: value > limit, limit };
       },
     }),
-    "outputs.render": operation({ input: outputItem, run: outputs.render }),
+    // app-kit's `DOCUMENT_CHOICE_CHANNELS`: Ayarlar › Belge seçenekleri asks by these names.
+    "core.document.choices": operation({
+      input: z.unknown(),
+      run: documentChoiceOps(outputs).get,
+    }),
+    "core.document.choices.save": operation({
+      input: z.unknown(),
+      undo: "Belge seçenekleri değişti",
+      run: documentChoiceOps(outputs).save,
+    }),
+    // A paper is kept by the operation that issues it (ORTAK section 15), never by a look at it.
+    "outputs.render": operation({
+      input: outputItem,
+      run: (item) => outputs.render(item, { keep: false }),
+    }),
     "outputs.merge": operation({
       input: z.object({ items: z.array(outputItem).min(1) }),
-      run: ({ items }) => outputs.merge(items),
+      run: ({ items }) => outputs.merge(items, { keep: false }),
     }),
     "outputs.excel": operation({ input: outputItem, run: outputs.excel }),
   }),

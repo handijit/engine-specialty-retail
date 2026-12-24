@@ -7,6 +7,7 @@ import {
   LicenseSettingsSection,
   SampleSettings,
   useCompanySettings,
+  useDocumentChoiceSettings,
   useEngine,
   useMessageTextSettings,
 } from "@handijitcom/app-kit/program-react";
@@ -35,6 +36,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
   const navigation = useNavigation<Route>();
   const { has } = useEngine();
   const company = useCompanySettings();
+  const documents = useDocumentChoiceSettings();
   const devices = useDeviceSettings();
   const texts = MESSAGE_TEXTS.filter(({ module }) => has(module));
   const messages = useMessageTextSettings({ texts });
@@ -45,6 +47,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
         ...(texts.length === 0
           ? []
           : [{ id: "messages" as const, ...messages }]),
+        { id: "documents", ...documents },
         ...(has("documents")
           ? [{ id: "series" as const, content: <SeriesList /> }]
           : []),
