@@ -1,9 +1,11 @@
 // Every screen, tab and dialog of the engine, as a user reaches it: what qa walks and what the
 // screenshots show.
 import { REPORTS } from "@handijitcom/engine-specialty-retail";
-import type { QaPage } from "@handijitcom/qa";
+import type { QaPage, RouteSpec } from "@handijitcom/qa";
 import type { Page } from "@playwright/test";
 
+import { isWriteRoute } from "../../lib/react/routes";
+import type { Route } from "../../lib/react/routes";
 import { menu, openRow, settings } from "./drive";
 
 /** qa hands its structural page; the program's page is Playwright's. */
@@ -101,318 +103,360 @@ const panels = (
     dialogs: dialogs.map((each) => dialog(each)),
   }));
 
-/** Every screen of the engine; the read-only turn opens no dialog, its ways in are greyed. */
-export const screens = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
-  [
-    { name: "Bugün", open: { menu: "Bugün" } },
-    {
-      name: "Ürünler",
-      open: { menu: "Ürünler" },
-      tabs: [
-        "Tümü",
-        "Kritik stok",
-        "Etiket bekleyen",
-        "Miadı yaklaşan",
-        "Emanet ve borç",
-      ],
-    },
-    ...panels("Ürünler", [
-      ["Ürün grupları", "Yeni ürün grubu"],
-      ["Hızlı tuşlar", "Yeni hızlı tuş"],
-      ["Depolar", "Yeni depo"],
-      ["Kurallar"],
-    ]),
-    {
-      name: "Miadı yaklaşanlar",
-      open: steps(at("Ürünler"), tab(/^Miadı/)),
-      dialogs: [
-        {
-          name: "İndirim uygula",
-          open: steps(tick(/Y-91/), press("İndirim uygula")),
-        },
-      ],
-    },
-    {
-      name: "Emanetler",
-      open: steps(at("Ürünler"), tab(/^Emanet/)),
-      dialogs: [dialog("Yeni emanet ya da borç")],
-    },
-    {
-      name: "Ürün",
-      open: steps(at("Ürünler"), row(/Çay 1 kg/)),
-      tabs: ["Özet", "Stok ve lotlar", "Fiyat geçmişi", "Hareketler"],
-      dialogs: [
-        dialog("Yeni barkod"),
-        more("Stok gir"),
-        dialog("Fire yaz"),
-        more("Satışa kapat"),
-      ],
-    },
-    {
-      name: "Lotlu ürün",
-      open: steps(at("Ürünler"), row(/Günlük süt/)),
-      tabs: ["Özet", "Stok ve lotlar"],
-      dialogs: [more("Stok gir")],
-    },
-    { name: "Yeni ürün", open: steps(at("Ürünler"), press("Yeni ürün")) },
-    {
-      name: "Toplu fiyat",
-      open: steps(at("Ürünler"), pickMore("Toplu fiyat değiştir")),
-    },
-    {
-      name: "Hedef kâra göre fiyat",
-      open: steps(at("Ürünler"), pickMore("Hedef kâra göre fiyat öner")),
-    },
-    {
-      name: "Fiyat listesi",
-      open: steps(at("Ürünler"), pickMore("Fiyat listesi içe al")),
-    },
-    { name: "Sayımlar", open: steps(at("Ürünler"), pickMore("Sayımlar")) },
-    {
-      name: "Sayım başlat",
-      open: steps(at("Ürünler"), pickMore("Sayım başlat")),
-    },
-    {
-      name: "Sayım",
-      open: steps(at("Ürünler"), pickMore("Sayımlar"), row(/Temizlik/)),
-      tabs: ["Okutma", "Farklar", "Sayılmayanlar"],
-    },
-    {
-      name: "İade listeleri",
-      open: steps(at("Ürünler"), pickMore("İade listeleri")),
-      dialogs: [dialog("Yeni iade listesi")],
-    },
-    {
-      name: "İade listesi",
-      open: steps(at("Ürünler"), pickMore("İade listeleri"), row(/Ova Süt/)),
-    },
-    {
-      name: "Mal kabul",
-      open: { menu: "Mal kabul" },
-      tabs: ["Taslak", "Kesinleşen", "Tümü"],
-    },
-    {
-      name: "Mal kabul başlat",
-      open: steps(at("Mal kabul"), press("Mal kabul başlat")),
-    },
-    {
-      name: "Açık mal kabul",
-      open: steps(at("Mal kabul"), row(/Ova Süt/)),
-      tabs: ["Okutma", "Belge"],
-      dialogs: [dialog("Elle ekle"), dialog("Kesinleştir")],
-    },
-    {
-      name: "Kesinleşen mal kabul",
-      open: steps(at("Mal kabul"), tab(/^Kesinleşen/), row(/Yıldız/)),
-    },
-    {
-      name: "Tedarikçiye iade",
-      open: steps(at("Mal kabul"), pickMore("Tedarikçiye iade")),
-      dialogs: [dialog("Ürün ekle")],
-    },
-    {
-      name: "Tedarikçiler",
-      open: steps(at("Mal kabul"), pickMore("Tedarikçiler")),
-      dialogs: [dialog("Yeni tedarikçi")],
-    },
-    {
-      name: "Tedarikçi",
-      open: steps(at("Mal kabul"), pickMore("Tedarikçiler"), row(/Yıldız/)),
-      tabs: ["Özet", "Alış koşulları", "Belgeler"],
-    },
-    {
-      name: "Sipariş önerisi",
-      open: { menu: "Sipariş önerisi" },
-      tabs: ["Öneri", "Eksikler", "Siparişler", "Alış koşulları"],
-      dialogs: [
-        dialog("Süz"),
-        dialog("Tedarikçiyi seç", "Tedarikçiyi seç: Simit"),
-      ],
-    },
-    {
-      name: "Eksikler",
-      open: steps(at("Sipariş önerisi"), tab(/^Eksikler/)),
-      dialogs: [dialog("Yeni eksik notu")],
-    },
-    {
-      name: "Alış koşulları",
-      open: steps(at("Sipariş önerisi"), tab(/^Alış koşulları/)),
-      dialogs: [dialog("Yeni alış koşulu")],
-    },
-    {
-      name: "Sipariş",
-      open: steps(at("Sipariş önerisi"), tab(/^Siparişler/), row(/Yıldız/)),
-    },
-    {
-      name: "Takılar",
-      open: { menu: "Takılar" },
-      tabs: ["Vitrinde", "Satıldı", "Eritmeye ayrılan", "Tümü"],
-      dialogs: [dialog("Yeni takı")],
-    },
-    {
-      name: "Takı",
-      open: steps(at("Takılar"), row(/Alyans/)),
-      tabs: ["Özet", "Fotoğraf", "Hareketler"],
-    },
-    {
-      name: "Fiyatlar",
-      open: { menu: "Fiyatlar" },
-      tabs: ["Günün fiyatı", "İşçilik tablosu"],
-      dialogs: [
-        {
-          name: "Sabitle",
-          open: steps(tab(/^Günün fiyatı/), press(/^Sabitle/)),
-        },
-      ],
-    },
-    ...panels("Fiyatlar", [["Kurallar"]]),
-    {
-      name: "Kasa",
-      open: { menu: "Kasa" },
-      tabs: ["Satış", "Satışlar", "Faturalar", "Gün sonları", "Kasalar"],
-    },
-    ...panels("Kasa", [["Kurallar"]]),
-    {
-      name: "Dolu kasa",
-      open: steps(at("Kasa"), sell("Çay 1 kg")),
-      dialogs: [
-        dialog("Ödeme", /^Nakit/),
-        dialog("Satır", "Çay 1 kg"),
-        dialog("Satışa indirim"),
-        dialog("Yeni müşteri"),
-      ],
-    },
-    {
-      name: "Satış kaydı",
-      open: steps(at("Kasa"), tab(/^Satışlar/), row(/Hasan Çelik/)),
-      dialogs: [more("İptal et")],
-    },
-    {
-      name: "İade al",
-      open: steps(at("Kasa"), tab(/^Satışlar/), press("İade al")),
-    },
-    { name: "Gün sonu", open: steps(at("Kasa"), press("Gün sonu")) },
-    {
-      name: "Kasa hesapları",
-      open: steps(at("Kasa"), tab(/^Kasalar/)),
-      dialogs: [
-        dialog("Gider yaz"),
-        more("Para yatır ya da aktar"),
-        more("Yeni hesap"),
-      ],
-    },
-    {
-      name: "Kasa hesabı",
-      open: steps(at("Kasa"), tab(/^Kasalar/), row(/^Kasa/)),
-    },
-    { name: "Hurda alım", open: { menu: "Hurda alım" } },
-    {
-      name: "Tamir ve emanet",
-      open: { menu: "Tamir ve emanet" },
-      tabs: ["Atölyede", "Hazır", "Teslim edildi", "Tümü"],
-    },
-    ...panels("Tamir ve emanet", [["Kurallar"]]),
-    {
-      name: "Yeni tamir",
-      open: steps(at("Tamir ve emanet"), press("Yeni kayıt")),
-    },
-    {
-      name: "Tamir",
-      open: steps(at("Tamir ve emanet"), row(/kolye|bilezik/)),
-      tabs: ["Özet", "Fotoğraf", "Geçmiş"],
-    },
-    {
-      name: "Hazır tamir",
-      open: steps(at("Tamir ve emanet"), tab(/^Hazır/), row(/kolye/)),
-      dialogs: [dialog("Teslim et"), dialog("Mesaj yaz")],
-    },
-    {
-      name: "Reçeteler",
-      open: { menu: "Reçeteler" },
-      tabs: ["Taslak", "Onaylı", "Reddedilen", "Tümü", "İTS bildirimleri"],
-      dialogs: [dialog("Yeni reçete")],
-    },
-    ...panels("Reçeteler", [["Kurallar"]]),
-    {
-      name: "Taslak reçete",
-      open: steps(at("Reçeteler"), row(/Hasan Çelik/)),
-      tabs: ["İlaçlar", "Bilgiler"],
-      dialogs: [dialog("Tamamla"), dialog("İlaç ekle")],
-    },
-    {
-      name: "Tamamlanan reçete",
-      open: steps(at("Reçeteler"), tab(/^Onaylı/), row(/Elif Kara/)),
-    },
-    {
-      name: "Kişiler",
-      open: { menu: "Kişiler" },
-      tabs: [
-        "Müşteriler",
-        "Borçlular",
-        "Emanet ve borç ilacı olan",
-        "Raporu bitecek",
-        "Toptancı ve atölye",
-        "Tümü",
-      ],
-      dialogs: [dialog("Yeni kişi", /^Yeni/)],
-    },
-    {
-      name: "Kişi",
-      open: steps(at("Kişiler"), tab(/^Müşteriler/), row(/Hasan Çelik/)),
-      tabs: [
-        "Özet",
-        "Hesap dökümü",
-        "Satışlar",
-        "Faturalar",
-        "Reçeteler",
-        "Raporlar",
-        "Emanet",
-      ],
-      dialogs: [dialog("Tahsil et"), more("Has hareketi"), more("Birleştir")],
-    },
-    {
-      name: "Kampanyalar",
-      open: { menu: "Kampanyalar" },
-      tabs: ["Etkin", "Gelecek", "Biten", "Tümü"],
-      dialogs: [dialog("Yeni kampanya")],
-    },
-    {
-      name: "Kampanya",
-      open: steps(at("Kampanyalar"), row(/3 al 2 öde/)),
-    },
-    {
-      name: "Dönem sonu",
-      open: { menu: "Dönem sonu" },
-      tabs: ["Açık", "Kontrol edildi", "Faturalandı", "Ödendi"],
-    },
-    {
-      name: "Dönem",
-      open: steps(at("Dönem sonu"), row(/SGK/)),
-    },
-    {
-      name: "Faturalanan dönem",
-      open: steps(at("Dönem sonu"), tab(/^Faturalandı/), row(/SGK/)),
-      dialogs: [more("Kesinti yaz"), dialog("Ödeme geldi")],
-    },
-    { name: "Kurumlar", open: { menu: "Kurumlar" } },
-    { name: "Kurum", open: steps(at("Kurumlar"), row(/SGK/)) },
-    {
-      name: "Buzdolapları",
-      open: { menu: "Buzdolapları" },
-      tabs: ["Sıcaklık kayıtları", "Buzdolapları"],
-      dialogs: [dialog("Sıcaklık gir")],
-    },
-    {
-      name: "Personel",
-      open: { menu: "Personel" },
-      tabs: ["Çalışan", "Ayrılan", "Tümü"],
-      dialogs: [dialog("Yeni personel")],
-    },
-    ...panels("Personel", [["Kurallar"]]),
-    { name: "Raporlar", open: { menu: "Raporlar" } },
-    ...REPORTS.map(({ title }) => ({
-      name: `Rapor: ${title}`,
-      open: steps(at("Raporlar"), press(new RegExp(`^${title}`))),
-    })),
-    ...SETTINGS.map(section),
-  ].map((route) => (hasDialogs ? route : { ...route, dialogs: [] }));
+/** A screen opened by its menu item or by steps, never by an address. */
+type Way = Omit<RouteSpec, "open"> & {
+  open: Exclude<RouteSpec["open"], string>;
+};
+type Screen = Way & {
+  /** The page's own route, where it may be a form: the engine says whether it is. */
+  readonly view?: Route["view"];
+  /** Reached only by writing, though its route is not a form's: a sale rung up, a day closed. */
+  readonly isWritten?: boolean;
+};
+const isOpenToRead = ({ isWritten = false, view }: Screen): boolean =>
+  !isWritten && (view === undefined || !isWriteRoute({ view } as Route));
+
+const SCREENS: readonly Screen[] = [
+  { name: "Bugün", open: { menu: "Bugün" } },
+  {
+    name: "Ürünler",
+    open: { menu: "Ürünler" },
+    tabs: [
+      "Tümü",
+      "Kritik stok",
+      "Etiket bekleyen",
+      "Miadı yaklaşan",
+      "Emanet ve borç",
+    ],
+  },
+  ...panels("Ürünler", [
+    ["Ürün grupları", "Yeni ürün grubu"],
+    ["Hızlı tuşlar", "Yeni hızlı tuş"],
+    ["Depolar", "Yeni depo"],
+    ["Kurallar"],
+  ]),
+  {
+    name: "Miadı yaklaşanlar",
+    open: steps(at("Ürünler"), tab(/^Miadı/)),
+    dialogs: [
+      {
+        name: "İndirim uygula",
+        open: steps(tick(/Y-91/), press("İndirim uygula")),
+      },
+    ],
+  },
+  {
+    name: "Emanetler",
+    open: steps(at("Ürünler"), tab(/^Emanet/)),
+    dialogs: [dialog("Yeni emanet ya da borç")],
+  },
+  {
+    name: "Ürün",
+    open: steps(at("Ürünler"), row(/Çay 1 kg/)),
+    tabs: ["Özet", "Stok ve lotlar", "Fiyat geçmişi", "Hareketler"],
+    dialogs: [
+      dialog("Yeni barkod"),
+      more("Stok gir"),
+      dialog("Fire yaz"),
+      more("Satışa kapat"),
+    ],
+  },
+  {
+    name: "Lotlu ürün",
+    open: steps(at("Ürünler"), row(/Günlük süt/)),
+    tabs: ["Özet", "Stok ve lotlar"],
+    dialogs: [more("Stok gir")],
+  },
+  {
+    name: "Yeni ürün",
+    view: "new-product",
+    open: steps(at("Ürünler"), press("Yeni ürün")),
+  },
+  {
+    name: "Toplu fiyat",
+    view: "bulk-prices",
+    open: steps(at("Ürünler"), pickMore("Toplu fiyat değiştir")),
+  },
+  {
+    name: "Hedef kâra göre fiyat",
+    view: "bulk-prices",
+    open: steps(at("Ürünler"), pickMore("Hedef kâra göre fiyat öner")),
+  },
+  {
+    name: "Fiyat listesi",
+    view: "official-prices",
+    open: steps(at("Ürünler"), pickMore("Fiyat listesi içe al")),
+  },
+  { name: "Sayımlar", open: steps(at("Ürünler"), pickMore("Sayımlar")) },
+  {
+    name: "Sayım başlat",
+    view: "new-count",
+    open: steps(at("Ürünler"), pickMore("Sayım başlat")),
+  },
+  {
+    name: "Sayım",
+    open: steps(at("Ürünler"), pickMore("Sayımlar"), row(/Temizlik/)),
+    tabs: ["Okutma", "Farklar", "Sayılmayanlar"],
+  },
+  {
+    name: "İade listeleri",
+    open: steps(at("Ürünler"), pickMore("İade listeleri")),
+    dialogs: [dialog("Yeni iade listesi")],
+  },
+  {
+    name: "İade listesi",
+    open: steps(at("Ürünler"), pickMore("İade listeleri"), row(/Ova Süt/)),
+  },
+  {
+    name: "Mal kabul",
+    open: { menu: "Mal kabul" },
+    tabs: ["Taslak", "Kesinleşen", "Tümü"],
+  },
+  {
+    name: "Mal kabul başlat",
+    view: "new-receiving",
+    open: steps(at("Mal kabul"), press("Mal kabul başlat")),
+  },
+  {
+    name: "Açık mal kabul",
+    open: steps(at("Mal kabul"), row(/Ova Süt/)),
+    tabs: ["Okutma", "Belge"],
+    dialogs: [dialog("Elle ekle"), dialog("Kesinleştir")],
+  },
+  {
+    name: "Kesinleşen mal kabul",
+    open: steps(at("Mal kabul"), tab(/^Kesinleşen/), row(/Yıldız/)),
+  },
+  {
+    name: "Tedarikçiye iade",
+    view: "supplier-return",
+    open: steps(at("Mal kabul"), pickMore("Tedarikçiye iade")),
+    dialogs: [dialog("Ürün ekle")],
+  },
+  {
+    name: "Tedarikçiler",
+    open: steps(at("Mal kabul"), pickMore("Tedarikçiler")),
+    dialogs: [dialog("Yeni tedarikçi")],
+  },
+  {
+    name: "Tedarikçi",
+    open: steps(at("Mal kabul"), pickMore("Tedarikçiler"), row(/Yıldız/)),
+    tabs: ["Özet", "Alış koşulları", "Belgeler"],
+  },
+  {
+    name: "Sipariş önerisi",
+    open: { menu: "Sipariş önerisi" },
+    tabs: ["Öneri", "Eksikler", "Siparişler", "Alış koşulları"],
+    dialogs: [
+      dialog("Süz"),
+      dialog("Tedarikçiyi seç", "Tedarikçiyi seç: Simit"),
+    ],
+  },
+  {
+    name: "Eksikler",
+    open: steps(at("Sipariş önerisi"), tab(/^Eksikler/)),
+    dialogs: [dialog("Yeni eksik notu")],
+  },
+  {
+    name: "Alış koşulları",
+    open: steps(at("Sipariş önerisi"), tab(/^Alış koşulları/)),
+    dialogs: [dialog("Yeni alış koşulu")],
+  },
+  {
+    name: "Sipariş",
+    open: steps(at("Sipariş önerisi"), tab(/^Siparişler/), row(/Yıldız/)),
+  },
+  {
+    name: "Takılar",
+    open: { menu: "Takılar" },
+    tabs: ["Vitrinde", "Satıldı", "Eritmeye ayrılan", "Tümü"],
+    dialogs: [dialog("Yeni takı")],
+  },
+  {
+    name: "Takı",
+    open: steps(at("Takılar"), row(/Alyans/)),
+    tabs: ["Özet", "Fotoğraf", "Hareketler"],
+  },
+  {
+    name: "Fiyatlar",
+    open: { menu: "Fiyatlar" },
+    tabs: ["Günün fiyatı", "İşçilik tablosu"],
+    dialogs: [
+      {
+        name: "Sabitle",
+        open: steps(tab(/^Günün fiyatı/), press(/^Sabitle/)),
+      },
+    ],
+  },
+  ...panels("Fiyatlar", [["Kurallar"]]),
+  {
+    name: "Kasa",
+    open: { menu: "Kasa" },
+    tabs: ["Satış", "Satışlar", "Faturalar", "Gün sonları", "Kasalar"],
+  },
+  ...panels("Kasa", [["Kurallar"]]),
+  {
+    name: "Dolu kasa",
+    isWritten: true,
+    open: steps(at("Kasa"), sell("Çay 1 kg")),
+    dialogs: [
+      dialog("Ödeme", /^Nakit/),
+      dialog("Satır", "Çay 1 kg"),
+      dialog("Satışa indirim"),
+      dialog("Yeni müşteri"),
+    ],
+  },
+  {
+    name: "Satış kaydı",
+    open: steps(at("Kasa"), tab(/^Satışlar/), row(/Hasan Çelik/)),
+    dialogs: [more("İptal et")],
+  },
+  {
+    name: "İade al",
+    view: "return",
+    open: steps(at("Kasa"), tab(/^Satışlar/), press("İade al")),
+  },
+  {
+    name: "Gün sonu",
+    isWritten: true,
+    open: steps(at("Kasa"), press("Gün sonu")),
+  },
+  {
+    name: "Kasa hesapları",
+    open: steps(at("Kasa"), tab(/^Kasalar/)),
+    dialogs: [
+      dialog("Gider yaz"),
+      more("Para yatır ya da aktar"),
+      more("Yeni hesap"),
+    ],
+  },
+  {
+    name: "Kasa hesabı",
+    open: steps(at("Kasa"), tab(/^Kasalar/), row(/^Kasa/)),
+  },
+  { name: "Hurda alım", open: { menu: "Hurda alım" } },
+  {
+    name: "Tamir ve emanet",
+    open: { menu: "Tamir ve emanet" },
+    tabs: ["Atölyede", "Hazır", "Teslim edildi", "Tümü"],
+  },
+  ...panels("Tamir ve emanet", [["Kurallar"]]),
+  {
+    name: "Yeni tamir",
+    view: "new-job",
+    open: steps(at("Tamir ve emanet"), press("Yeni kayıt")),
+  },
+  {
+    name: "Tamir",
+    open: steps(at("Tamir ve emanet"), row(/kolye|bilezik/)),
+    tabs: ["Özet", "Fotoğraf", "Geçmiş"],
+  },
+  {
+    name: "Hazır tamir",
+    open: steps(at("Tamir ve emanet"), tab(/^Hazır/), row(/kolye/)),
+    dialogs: [dialog("Teslim et"), dialog("Mesaj yaz")],
+  },
+  {
+    name: "Reçeteler",
+    open: { menu: "Reçeteler" },
+    tabs: ["Taslak", "Onaylı", "Reddedilen", "Tümü", "İTS bildirimleri"],
+    dialogs: [dialog("Yeni reçete")],
+  },
+  ...panels("Reçeteler", [["Kurallar"]]),
+  {
+    name: "Taslak reçete",
+    open: steps(at("Reçeteler"), row(/Hasan Çelik/)),
+    tabs: ["İlaçlar", "Bilgiler"],
+    dialogs: [dialog("Tamamla"), dialog("İlaç ekle")],
+  },
+  {
+    name: "Tamamlanan reçete",
+    open: steps(at("Reçeteler"), tab(/^Onaylı/), row(/Elif Kara/)),
+  },
+  {
+    name: "Kişiler",
+    open: { menu: "Kişiler" },
+    tabs: [
+      "Müşteriler",
+      "Borçlular",
+      "Emanet ve borç ilacı olan",
+      "Raporu bitecek",
+      "Toptancı ve atölye",
+      "Tümü",
+    ],
+    dialogs: [dialog("Yeni kişi", /^Yeni/)],
+  },
+  {
+    name: "Kişi",
+    open: steps(at("Kişiler"), tab(/^Müşteriler/), row(/Hasan Çelik/)),
+    tabs: [
+      "Özet",
+      "Hesap dökümü",
+      "Satışlar",
+      "Faturalar",
+      "Reçeteler",
+      "Raporlar",
+      "Emanet",
+    ],
+    dialogs: [dialog("Tahsil et"), more("Has hareketi"), more("Birleştir")],
+  },
+  {
+    name: "Kampanyalar",
+    open: { menu: "Kampanyalar" },
+    tabs: ["Etkin", "Gelecek", "Biten", "Tümü"],
+    dialogs: [dialog("Yeni kampanya")],
+  },
+  {
+    name: "Kampanya",
+    open: steps(at("Kampanyalar"), row(/3 al 2 öde/)),
+  },
+  {
+    name: "Dönem sonu",
+    open: { menu: "Dönem sonu" },
+    tabs: ["Açık", "Kontrol edildi", "Faturalandı", "Ödendi"],
+  },
+  {
+    name: "Dönem",
+    open: steps(at("Dönem sonu"), row(/SGK/)),
+  },
+  {
+    name: "Faturalanan dönem",
+    open: steps(at("Dönem sonu"), tab(/^Faturalandı/), row(/SGK/)),
+    dialogs: [more("Kesinti yaz"), dialog("Ödeme geldi")],
+  },
+  { name: "Kurumlar", open: { menu: "Kurumlar" } },
+  { name: "Kurum", open: steps(at("Kurumlar"), row(/SGK/)) },
+  {
+    name: "Buzdolapları",
+    open: { menu: "Buzdolapları" },
+    tabs: ["Sıcaklık kayıtları", "Buzdolapları"],
+    dialogs: [dialog("Sıcaklık gir")],
+  },
+  {
+    name: "Personel",
+    open: { menu: "Personel" },
+    tabs: ["Çalışan", "Ayrılan", "Tümü"],
+    dialogs: [dialog("Yeni personel")],
+  },
+  ...panels("Personel", [["Kurallar"]]),
+  { name: "Raporlar", open: { menu: "Raporlar" } },
+  ...REPORTS.map(({ title }) => ({
+    name: `Rapor: ${title}`,
+    open: steps(at("Raporlar"), press(new RegExp(`^${title}`))),
+  })),
+  ...SETTINGS.map(section),
+];
+
+/**
+ * Every screen of the engine. The read-only turn opens no form and no dialog: their ways in are
+ * greyed (`__tests__/react/read-only.dom.test.tsx`).
+ */
+export const screens = ({
+  hasDialogs,
+}: {
+  readonly hasDialogs: boolean;
+}): Way[] =>
+  SCREENS.filter((screen) => hasDialogs || isOpenToRead(screen)).map(
+    ({ isWritten: _written, view: _view, ...route }) =>
+      hasDialogs ? route : { ...route, dialogs: [] }
+  );

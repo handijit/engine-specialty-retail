@@ -68,11 +68,40 @@ it("opens a form from the help and from a notice only while it is licensed", asy
   wasSaid();
   expect(screen.queryByTestId("new-product")).toBeNull();
   expect(heading()).toBe("Personel");
-  // The way in of a return to a supplier is greyed like the others.
+}, 60_000);
+
+it("greys every button that leads to a form", async () => {
+  await open(ENDED);
+  const isGreyed = async (name: string): Promise<void> => {
+    for (const button of await screen.findAllByRole("button", { name })) {
+      expect(button.matches(":disabled"), name).toBe(true);
+      expect(button.closest("[data-read-only]"), name).not.toBeNull();
+    }
+  };
+  const areGreyed = async (...names: readonly string[]): Promise<void> => {
+    await press("button", "Diğer işlemler");
+    for (const name of names)
+      expect(
+        (await screen.findByRole("menuitem", { name })).getAttribute(
+          "aria-disabled"
+        ),
+        name
+      ).toBe("true");
+  };
+  await press("link", "Ürünler");
+  await isGreyed("Yeni ürün");
+  await areGreyed(
+    "Toplu fiyat değiştir",
+    "Hedef kâra göre fiyat öner",
+    "Fiyat listesi içe al",
+    "Sayım başlat"
+  );
   await press("link", "Mal kabul");
-  await press("button", "Diğer işlemler");
-  const item = await screen.findByRole("menuitem", {
-    name: /Tedarikçiye iade/u,
-  });
-  expect(item.getAttribute("aria-disabled")).toBe("true");
+  await isGreyed("Mal kabul başlat");
+  await areGreyed("Tedarikçiye iade");
+  await press("link", "Kasa");
+  await press("tab", /^Satışlar/u);
+  await isGreyed("İade al");
+  await press("link", "Tamir ve emanet");
+  await isGreyed("Yeni kayıt");
 }, 60_000);
