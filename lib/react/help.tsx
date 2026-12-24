@@ -40,10 +40,10 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
     summary: "Fişteki numarayı yazın ya da ürünün barkodunu okutun.",
     body: (
       <p>
-        {menu("till")} &gt; Satışlar&apos;da İade al&apos;a basın, geri gelen
-        ürünleri seçin. Parayı ödendiği gibi geri verebilir ya da Değişim ile
-        yeni satışa sayabilirsiniz. Bugünkü yanlış satışı satışın sayfasında
-        İptal et ile geri alın.
+        {menu("till")} &gt; Satışlar&apos;da İade al&apos;a basın, satışı bulun,
+        geri gelen miktarı yazın. Neden yazmak isteğe bağlıdır. Parayı ödendiği
+        gibi geri verebilir ya da Değişim ile yeni satışa sayabilirsiniz.
+        Bugünkü yanlış satışı satışın sayfasında İptal et ile geri alın.
       </p>
     ),
     keywords: ["iade", "değişim", "iptal", "geri ödeme"],
@@ -57,9 +57,11 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
     summary: "Satışın sayfasında Fatura kes; e-belgeyi dosya olarak kaydedin.",
     body: (
       <p>
-        Fatura, satıştaki müşteriye kesilir; önce müşteriyi seçin. Program
-        faturayı kendisi göndermez: dosyasını kaydedip e-Fatura ya da e-Arşiv
-        portalına yükleyin, aldığınız numarayı faturaya yazın.
+        Fatura, satıştaki müşteriye kesilir; başkasına da kesebilirsiniz. Yanlış
+        kesilen faturayı kendi sayfasında Faturayı iptal et ile iptal edin:
+        satış ve ödeme değişmez, fatura yeniden kesilir. Program faturayı
+        kendisi göndermez: dosyasını kaydedip e-Fatura ya da e-Arşiv portalına
+        yükleyin, aldığınız numarayı faturaya yazın.
       </p>
     ),
     keywords: ["e-fatura", "e-arşiv", "xml", "portal"],
@@ -172,10 +174,10 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
     summary: "Ürünü tartın, işi yazın, fişini verin.",
     body: (
       <p>
-        {menu("repairs")} &gt; Yeni kayıt ile kişiyi, gramı ve istenen işi
-        yazın. Atölyeden dönünce yeniden tartın: fark tartı payını aşarsa
-        program uyarır. Hazır olunca Mesaj yaz ile haber verin, Teslim et ile
-        ücreti alın.
+        {menu("repairs")} &gt; Yeni kayıt ile kişiyi, ürünü, istenen işi ve
+        gramı yazın; ücret ve atölye alttaki kapalı bölümdedir. Atölyeden
+        dönünce yeniden tartın: fark tartı payını aşarsa program uyarır. Hazır
+        olunca Mesaj yaz ile haber verin, Teslim et ile ücreti alın.
       </p>
     ),
     keywords: ["tamir", "atölye", "gram farkı", "teslim"],
@@ -224,8 +226,8 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
       <p>
         {menu("periods")}&apos;nda dönemi açın: eksik reçeteler Düzeltilecekler
         altındadır. Sonlandırdıktan sonra kurum faturasını ve icmali yazdırın.
-        Para gelince Ödeme geldi&apos;ye, eksik geldiyse Kesinti yaz&apos;a
-        basın.
+        İptal ettiğiniz faturayı dönemin sayfasından yeniden kesin. Para gelince
+        Ödeme geldi&apos;ye, eksik geldiyse Kesinti yaz&apos;a basın.
       </p>
     ),
     keywords: ["icmal", "kurum faturası", "kesinti", "sgk"],

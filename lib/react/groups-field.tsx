@@ -72,9 +72,7 @@ const GroupChoice = ({
         onChange={onChange}
         isLoading={load.isLoading}
       />
-      {hasVat && vat !== null ? (
-        <Text>{`KDV ${vatText(vat)}`}</Text>
-      ) : null}
+      {hasVat && vat !== null ? <Text>{`KDV ${vatText(vat)}`}</Text> : null}
     </>
   );
 };

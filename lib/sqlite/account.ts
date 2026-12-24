@@ -85,6 +85,20 @@ const createAccounts = ({
     ) as { label: string; document: string; documentId: string };
     return { ...row, number: row.label };
   };
+  /** An institution's month under the invoice that stands for it now, the last one issued. */
+  const period: StatementSource = (documentId) => {
+    const { number } = read.one<{ number: string }>(
+      `SELECT d.number FROM retail_claim_period p JOIN commercialdocument_document d ON d.id = p.document_id
+        WHERE p.id = ?`,
+      documentId
+    ) as { number: string };
+    return {
+      document: "movement",
+      documentId,
+      number,
+      label: `Fatura ${number}`,
+    };
+  };
   /**
    * A movement of the engine's own kind; its sources write no other. Only a `movement` is taken
    * back from the statement, what a month wrote (`period`) is not.
@@ -102,6 +116,7 @@ const createAccounts = ({
     [EXAM_SOURCE, ownKind("period")],
     [DEDUCTION_SOURCE, ownKind("period")],
     [SALE_SOURCE, named("sale", "Satış")],
+    [PERIOD_SOURCE, period],
     [DOCUMENT_SOURCE, purchase],
     [
       SCRAP_SOURCE,

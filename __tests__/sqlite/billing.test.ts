@@ -430,6 +430,95 @@ describe("an invoice", () => {
     expect(invoiceOf(shop, back).document).toMatchObject(special);
   });
 
+  it("cancelled leaves the sale, its debt and its goods as they are, and is issued anew to the right one", () => {
+    const shop = openCounter();
+    const ayse = person(shop);
+    const firm = person(shop, { name: "Kara Ltd." });
+    const tea = shop.stocked({ name: "Çay" });
+    const sale = shop.sale(tea, 1, [{ method: "account", amount: tl(100) }], {
+      customer: ayse.id,
+    });
+    const draft = draftOf(shop, sale);
+    const cancel = { invoice: draft.id };
+    expect(shop.refused("billing.invoice.cancel", cancel).message).toContain(
+      "taslak"
+    );
+    const wrong = issue(shop, draft);
+    expect(kept(shop, sale)).toContain("önce faturayı iptal edin");
+    const htmlOf = (record: string): string =>
+      shop.call<{ html: string }>("outputs.render", {
+        output: "invoice",
+        record,
+      }).html;
+    expect(htmlOf(wrong.id)).toContain("borçlu");
+    const before = {
+      sale: shop.rows("pos.sale"),
+      stock: shop.onHand(tea.id),
+      till: shop.held("Kasa"),
+    };
+    shop.call("billing.invoice.cancel", cancel);
+    expect(shop.refused("billing.invoice.cancel", cancel).message).toContain(
+      "zaten iptal"
+    );
+    expect(shop.debt(ayse)).toBe(tl(100));
+    expect({
+      sale: shop.rows("pos.sale"),
+      stock: shop.onHand(tea.id),
+      till: shop.held("Kasa"),
+    }).toEqual(before);
+    // It stays in the list, asks for no e-document, and is on the statement no more.
+    expect(shop.rows("billing.invoice")).toMatchObject([
+      { id: wrong.id, status: "cancelled", lacks_e_document: false },
+    ]);
+    expect(shop.call("billing.invoice.of", { sale: sale.id })).toBeNull();
+    const again = shop.call<Draft>("billing.invoice.draft", {
+      sale: sale.id,
+      contact: firm.id,
+    });
+    const right = issue(shop, again);
+    expect(right.number).not.toBe(wrong.number);
+    expect(
+      shop.rows("billing.invoice", { filters: { contact: [firm.id] } })
+    ).toMatchObject([{ id: right.id }]);
+    // What is owed stays with who bought: the firm's paper says nothing of it.
+    expect(shop.debt(firm)).toBe(0);
+    expect(shop.debt(ayse)).toBe(tl(100));
+    expect(htmlOf(right.id)).not.toContain("borçlu");
+  });
+
+  it("of a passer-by asks for a name; its return is made out to the same one", () => {
+    const shop = openCounter();
+    const firm = person(shop, { name: "Kara Ltd." });
+    const sale = shop.sale(shop.stocked({ name: "Çay" }), 2, [cash(200)]);
+    const invoice = shop.call<Draft>("billing.invoice.draft", {
+      sale: sale.id,
+      contact: firm.id,
+    });
+    issue(shop, invoice);
+    const back = shop.giveBack(sale, [1], { reason: undefined });
+    const returned = draftOf(shop, back, "return");
+    expect(
+      shop.rows("billing.invoice", { filters: { contact: [firm.id] } })
+    ).toHaveLength(2);
+    expect(
+      shop.refused("billing.invoice.cancel", { invoice: invoice.id }).message
+    ).toContain("iade faturası var");
+    issue(shop, returned);
+    expect(kept(shop, back)).toContain("Önce iade faturasını iptal edin");
+    shop.call("billing.invoice.cancel", { invoice: returned.id });
+    shop.call("billing.invoice.cancel", { invoice: invoice.id });
+    // Issued anew it is what stayed sold.
+    expect(
+      invoiceOf(
+        shop,
+        shop.call<Draft>("billing.invoice.draft", {
+          sale: sale.id,
+          contact: firm.id,
+        })
+      ).document.totals.payable
+    ).toBe(tl(100));
+  });
+
   it("goes to a registered user from the e-Fatura series, with GİB's file", () => {
     const shop = openCounter();
     const firm = person(shop, {

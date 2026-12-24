@@ -75,7 +75,11 @@ type Detail = {
     readonly at: string;
     readonly claim: string | null;
   }[];
-  readonly invoice: { readonly id: string; readonly number: string } | null;
+  readonly invoice: {
+    readonly id: string;
+    readonly number: string;
+    readonly isCancelled: boolean;
+  } | null;
 };
 
 const TABS = [
@@ -478,6 +482,7 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
   const { claims, deductions, invoice, issues, period } = load.data;
   const { status, version } = period;
   const Dialog = dialog === null ? null : DIALOGS[dialog];
+  const isInvoiceCancelled = invoice?.isCancelled === true;
   const nextStep =
     status === "open"
       ? {
@@ -496,13 +501,24 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
             isWrite: true,
             onClick: () => setDialog("finalize"),
           }
-        : status === "finalized"
+        : isInvoiceCancelled
           ? {
-              label: "Ödeme geldi",
+              label: "Faturayı yeniden kes",
               isWrite: true,
-              onClick: () => setDialog("paid"),
+              onClick: () =>
+                void run(
+                  "claims.period.invoice",
+                  { period: id, version },
+                  { done: "Fatura kesildi." }
+                ).then(load.reload),
             }
-          : undefined;
+          : status === "finalized"
+            ? {
+                label: "Ödeme geldi",
+                isWrite: true,
+                onClick: () => setDialog("paid"),
+              }
+            : undefined;
   const isBilled = status === "finalized" || status === "paid";
   return (
     <>
@@ -521,6 +537,16 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                   label: "İcmali yazdır",
                   onSelect: () =>
                     void print({ output: "period-summary", record: id }),
+                },
+              ]
+            : []),
+          ...(status === "finalized" && isInvoiceCancelled
+            ? [
+                {
+                  id: "paid",
+                  label: "Ödeme geldi",
+                  isWrite: true,
+                  onSelect: () => setDialog("paid"),
                 },
               ]
             : []),
@@ -586,7 +612,11 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                     <Fact label="Sonlandırma no" value={period.finalize_ref} />
                     <Fact
                       label="Fatura"
-                      value={invoice?.number ?? null}
+                      value={
+                        invoice === null
+                          ? null
+                          : `${invoice.number}${isInvoiceCancelled ? " (iptal)" : ""}`
+                      }
                       onOpen={
                         invoice === null
                           ? undefined

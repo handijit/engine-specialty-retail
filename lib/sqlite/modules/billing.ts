@@ -113,7 +113,9 @@ const billingModule = (
         contact: holderOf(document.accountId as string).id,
         sale: document.origin?.type === SALE_SOURCE ? document.origin.id : null,
         lacks_e_document:
-          document.finalizedAt !== null && document.eDocumentNumber === null,
+          document.finalizedAt !== null &&
+          document.cancelledAt === null &&
+          document.eDocumentNumber === null,
       }),
       filters: {
         "no-e-document": (row, value) =>
@@ -138,9 +140,13 @@ const billingModule = (
   };
   registry.saleRules.push((id) => {
     if (invoiceOf(id, SALES_INVOICE) !== null)
-      return { void: "Bu satışın faturası var; iptal edilmez, iade alınır." };
+      return {
+        void: "Bu satışın faturası var. İade alın ya da önce faturayı iptal edin.",
+      };
     if (invoiceOf(id, SALES_RETURN) !== null)
-      return { void: "Bu iadenin faturası var; iade iptal edilmez." };
+      return {
+        void: "Bu iadenin faturası var. Önce iade faturasını iptal edin.",
+      };
     const { completedAt, returnOfId } = carts.get(id) as Cart;
     const invoice =
       returnOfId === null ? null : invoiceOf(returnOfId, SALES_INVOICE);
@@ -160,10 +166,15 @@ const billingModule = (
         variant
       ) as { code: string | null }
     ).code;
-  /** What an invoice's draft takes of a cart whose lines are said as they were sold. */
+  /**
+   * What an invoice's draft takes of a cart whose lines are said as they were sold, made out to
+   * `contact`: the sale's own customer unless another one is chosen. What is owed for the sale stays
+   * with who bought.
+   */
   const draftOf = (
     cart: Cart,
     type: string,
+    contact: string | undefined,
     {
       lines,
       ...terms
@@ -171,7 +182,7 @@ const billingModule = (
       Omit<DraftInput, "lines" | "type">
     >
   ): { id: string; version: number } => {
-    if (cart.customer === null)
+    if (contact === undefined)
       return refuse(
         "WRONG_STATUS",
         `Fatura ${program.term("customer").toLocaleLowerCase("tr")} kaydına kesilir; bu satışta kimse seçilmemiş.`
@@ -181,7 +192,7 @@ const billingModule = (
     const { id, version } = documents.createDraft({
       type,
       date: clock.today(),
-      accountId: world.accountOf(cart.customer.id),
+      accountId: world.accountOf(contact),
       origin: { type: SALE_SOURCE, id: cart.id },
       pricesIncludeVat: true,
       ...terms,
@@ -395,16 +406,21 @@ const billingModule = (
       }),
 
       "billing.invoice.draft": operation({
-        input: z.object({ sale: IN.id }),
+        input: z.object({ sale: IN.id, contact: IN.id.optional() }),
         undo: "Fatura taslağı hazırlandı",
-        run: ({ sale }) => {
+        run: ({ contact, sale }) => {
           const cart = needCart(sale, "sale", "Satış bulunamadı.");
           world.checkSale(sale, "invoice");
           const isWhole = returnsOf(sale).length === 0;
           const terms = isWhole ? linesOf(cart) : remainingOf(cart);
           if (terms.lines.length === 0)
             refuse("WRONG_STATUS", "Bu satışın tamamı iade edilmiş.");
-          return draftOf(cart, SALES_INVOICE, terms);
+          return draftOf(
+            cart,
+            SALES_INVOICE,
+            contact ?? cart.customer?.id,
+            terms
+          );
         },
       }),
       "billing.invoice.return": operation({
@@ -427,7 +443,12 @@ const billingModule = (
               "WRONG_STATUS",
               "Bu iade faturadan önce yapılmış; fatura zaten iadesiz kesildi."
             );
-          return draftOf(back, SALES_RETURN, linesOf(back));
+          return draftOf(
+            back,
+            SALES_RETURN,
+            holderOf(invoice.accountId as string).id,
+            linesOf(back)
+          );
         },
       }),
       "billing.invoice.issue": operation({
@@ -459,6 +480,36 @@ const billingModule = (
             );
           outputs.render({ output: OUTPUT.invoice, record: issued.id });
           return { id: issued.id, number: issued.number };
+        },
+      }),
+      // The paper alone is taken back, its number is never given again: the sale, its payment and its
+      // goods stay as they are, and it can be invoiced anew.
+      "billing.invoice.cancel": operation({
+        input: z.object({ invoice: IN.id }),
+        write: true,
+        run: ({ invoice }) => {
+          const { cancelledAt, date, finalizedAt, id, origin, type } =
+            needInvoice(invoice);
+          if (cancelledAt !== null)
+            refuse("WRONG_STATUS", "Bu fatura zaten iptal edilmiş.");
+          if (finalizedAt === null)
+            refuse("WRONG_STATUS", "Bu fatura henüz taslak; taslağı silin.");
+          if (
+            type === SALES_INVOICE &&
+            returnsOf(origin?.id as string).some(
+              (back) => invoiceOf(back.id, SALES_RETURN) !== null
+            )
+          )
+            refuse(
+              "WRONG_STATUS",
+              "Bu satışın iade faturası var. Önce onu iptal edin, taslaksa silin."
+            );
+          const { number } = documents.cancel(id, {
+            reason: "Yanlış kesildi",
+            // One dated ahead is taken back on its own day.
+            date: date > clock.today() ? date : clock.today(),
+          });
+          return { id, number };
         },
       }),
       "billing.invoice.of": operation({

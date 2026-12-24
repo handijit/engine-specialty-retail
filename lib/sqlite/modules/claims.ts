@@ -8,6 +8,7 @@ import {
 } from "@handijitcom/engine-specialty-retail";
 import type { GroupId, ProductId } from "@handijitcom/domain-product";
 import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
+import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
 import type { AccountId } from "@handijitcom/domain-party";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
@@ -408,6 +409,40 @@ const claimsModule = (
   const accountOf = (row: PeriodRow): AccountId =>
     world.accountOf(row.institution_contact_id) as AccountId;
 
+  const periodName = ({ group_code: group, period }: PeriodRow): string =>
+    `${period}${group === "" ? "" : ` ${group}`} dönemi`;
+  /** The institution's invoice of a month, its prescriptions' shares a line a VAT rate. */
+  const issueInvoice = (
+    row: PeriodRow,
+    inside: readonly ClaimRow[]
+  ): CommercialDocument => {
+    const name = periodName(row);
+    const draft = documents.createDraft({
+      type: "sales_invoice",
+      date: clock.today(),
+      accountId: accountOf(row),
+      origin: { type: PERIOD_SOURCE, id: row.id },
+      pricesIncludeVat: true,
+      lines: sharesByRate(inside.map(({ id }) => id)).map(
+        ({ amount, code, name: product, rate }) => ({
+          description: `${name} reçete bedeli (${String(inside.length)} reçete)`,
+          quantity: ONE as Qty4,
+          unitCode: "C62",
+          unitPrice: (amount * 100) as Price4,
+          vatRate: rate as Pct2,
+          exemptionCode: reasonOf({ code, name: product, rate }),
+        })
+      ),
+    });
+    return invoices.issue(draft.id, draft.version);
+  };
+
+  const invoiceState = (document: string) => {
+    const { cancelledAt, id, number } = documents.get(
+      document
+    ) as CommercialDocument;
+    return { id, number, isCancelled: cancelledAt !== null };
+  };
   /** A billed month with what is still owed for it. */
   const needBilled = (id: string) => {
     const row = needPeriod(id);
@@ -671,12 +706,7 @@ const claimsModule = (
               period
             ),
             invoice:
-              row.document_id === null
-                ? null
-                : read.one(
-                    "SELECT id, number FROM commercialdocument_document WHERE id = ?",
-                    row.document_id
-                  ),
+              row.document_id === null ? null : invoiceState(row.document_id),
           };
         },
       }),
@@ -725,27 +755,10 @@ const claimsModule = (
           const billed = sum(({ institution_share }) => institution_share);
           const fees = sum(({ exam_fee }) => exam_fee);
           const account = accountOf(row);
-          const name = `${row.period}${row.group_code === "" ? "" : ` ${row.group_code}`} dönemi`;
+          const name = periodName(row);
           let document: string | null = null;
           if (billed > 0) {
-            const draft = documents.createDraft({
-              type: "sales_invoice",
-              date: clock.today(),
-              accountId: account,
-              origin: { type: PERIOD_SOURCE, id: period },
-              pricesIncludeVat: true,
-              lines: sharesByRate(inside.map(({ id }) => id)).map(
-                ({ amount, code, name: product, rate }) => ({
-                  description: `${name} reçete bedeli (${String(inside.length)} reçete)`,
-                  quantity: ONE as Qty4,
-                  unitCode: "C62",
-                  unitPrice: (amount * 100) as Price4,
-                  vatRate: rate as Pct2,
-                  exemptionCode: reasonOf({ code, name: product, rate }),
-                })
-              ),
-            });
-            const issued = invoices.issue(draft.id, draft.version);
+            const issued = issueInvoice(row, inside);
             document = issued.id;
             // The share waited among the claims; from here on the institution owes it by name.
             treasury.recordMovement({
@@ -801,6 +814,21 @@ const claimsModule = (
           });
           outputs.render({ output: OUTPUT.periodSummary, record: period });
           return { invoice: document };
+        },
+      }),
+      // Its invoice was cancelled: another is issued for the same month, what is owed stays as it is.
+      "claims.period.invoice": operation({
+        input: z.object({ period: IN.id, version: IN.version }),
+        write: true,
+        run: ({ period, version }) => {
+          const { row } = needBilled(period);
+          const before = documents.get(row.document_id as string);
+          if (before?.cancelledAt === null)
+            refuse("CONFLICT", "Bu dönemin faturası zaten var.");
+          const { id, number } = issueInvoice(row, claimsIn(row));
+          periodStore.update(period, version, { document_id: id });
+          outputs.render({ output: OUTPUT.invoice, record: id });
+          return { id, number };
         },
       }),
       "claims.period.deduction": operation({

@@ -588,6 +588,28 @@ describe("an institution's month", () => {
     expect(shop.month()).toMatchObject({ status: "paid" });
   });
 
+  it("whose invoice was cancelled is invoiced again, and owes the same", () => {
+    const shop = openMonth();
+    shop.given("B1");
+    shop.run("check");
+    shop.run("finalize", { reference: "S1" });
+    const owed = shop.debt(shop.institution);
+    const first = shop.view().invoice as { id: string; number: string };
+    expect(shop.refusedStep("invoice").message).toContain("zaten var");
+    shop.call("billing.invoice.cancel", { invoice: first.id });
+    expect(shop.view().invoice).toMatchObject({ isCancelled: true });
+    shop.run("invoice");
+    const second = shop.view().invoice as { id: string; number: string };
+    expect(second.id).not.toBe(first.id);
+    expect(shop.debt(shop.institution)).toBe(owed);
+    const { html } = shop.call<{ html: string }>("outputs.render", {
+      output: "account-statement",
+      record: shop.institution.id,
+    });
+    expect(html).toContain(second.number);
+    expect(html).not.toContain(first.number);
+  });
+
   it("without anything given has no invoice", () => {
     const shop = openMonth();
     const only = shop.given("B1");

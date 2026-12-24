@@ -12,7 +12,7 @@ import {
   TableCard,
   useNavigation,
   useOpen,
-  Wizard,
+  NewRecordPage,
   useOnScreen,
 } from "@handijitcom/app-kit/react";
 import type {
@@ -47,7 +47,8 @@ import {
   QuantityField,
 } from "../kit";
 import type { Frame } from "../kit";
-import { StaffField } from "../people";
+import { ActionDialog } from "../action-dialog";
+import { PersonField, StaffField, useKinds } from "../people";
 import { ID_PAPERS, PapersCard } from "../papers";
 import type { RegisterLine } from "../register/cart";
 import { UsageDialog } from "../register/usage-dialog";
@@ -265,7 +266,9 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
   const { call, print, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
-  const [dialog, setDialog] = useState<"void" | "usage" | null>(null);
+  const [dialog, setDialog] = useState<"recipient" | "void" | "usage" | null>(
+    null
+  );
   const isOnScreen = useOnScreen();
   const load = useLoad(
     () =>
@@ -289,15 +292,23 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
   const [detail, invoice] = load.data;
   const { cart, payments, returnOf, returns, sale } = detail;
   const isLive = sale.status !== "voided";
+  const draftInvoice = async (contact?: string): Promise<void> => {
+    const { id: made } = await call<{ id: string }>(
+      sale.kind === "return"
+        ? "billing.invoice.return"
+        : "billing.invoice.draft",
+      { sale: id, ...(contact === undefined ? {} : { contact }) }
+    );
+    if (isOnScreen()) navigation.navigate({ view: "invoice", id: made });
+  };
   const openInvoice = async (): Promise<void> => {
+    // Nobody was chosen at the till: the invoice asks for a name.
+    if (sale.kind === "sale" && sale.contact === null) {
+      setDialog("recipient");
+      return;
+    }
     try {
-      const { id: made } = await call<{ id: string }>(
-        sale.kind === "return"
-          ? "billing.invoice.return"
-          : "billing.invoice.draft",
-        { sale: id }
-      );
-      if (isOnScreen()) navigation.navigate({ view: "invoice", id: made });
+      await draftInvoice();
     } catch (error) {
       toast.error(sayError(error));
     }
@@ -343,6 +354,19 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
             label: "Fişi yazdır",
             onSelect: () => void print({ output: slip, record: id }),
           },
+          ...(isLive &&
+          sale.kind === "sale" &&
+          sale.contact !== null &&
+          invoice === null
+            ? [
+                {
+                  id: "recipient",
+                  label: "Başkasına fatura kes",
+                  isWrite: true,
+                  onSelect: () => setDialog("recipient"),
+                },
+              ]
+            : []),
           ...(detail.canReturn
             ? [
                 {
@@ -539,6 +563,13 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
           }}
         />
       ) : null}
+      {dialog === "recipient" ? (
+        <RecipientDialog
+          buyer={sale.contact_name}
+          onClose={() => setDialog(null)}
+          onPick={draftInvoice}
+        />
+      ) : null}
       {dialog === "usage" ? (
         <UsageDialog
           lines={medicines.map((line) => ({
@@ -563,7 +594,7 @@ type Returnable = {
 };
 type Way = "plan" | "cash" | "exchange";
 
-/** İade al: the sale, what comes back, and how its worth is given. */
+/** İade al: the sale, what comes back and how its worth is given, on one screen. */
 const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
@@ -575,15 +606,17 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
   const [way, setWay] = useState<Way>("plan");
   const [reason, setReason] = useState("");
   const [staff, setStaff] = useState<string | null>(null);
-  const [step, setStep] = useState(given === undefined ? 0 : 1);
-  const lines = useLoad(
+  const chosen = useLoad(
     () =>
       sale === null
-        ? Promise.resolve([])
-        : call<readonly Returnable[]>("pos.return.lines", { sale }),
+        ? Promise.resolve(null)
+        : Promise.all([
+            call<SaleRow>("pos.sale:get", sale),
+            call<readonly Returnable[]>("pos.return.lines", { sale }),
+          ]),
     [sale]
   );
-  const rows = lines.data ?? [];
+  const [sold, rows] = chosen.data ?? [null, []];
   const asked = rows.flatMap(({ line }) => {
     const wanted = back[line.id] ?? 0;
     return wanted > 0 ? [{ line: line.id, quantity: wanted }] : [];
@@ -595,8 +628,12 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
         : call<ReturnPreview>("pos.return.preview", { sale, lines: asked }),
     [sale, JSON.stringify(asked)]
   );
-  const worth = preview.data;
-  const finish = async (): Promise<void> => {
+  const worth = asked.length === 0 ? null : preview.data;
+  const choose = (id: string | null): void => {
+    setSale(id);
+    setBack({});
+  };
+  const save = async (): Promise<void> => {
     if (way === "exchange") {
       navigation.navigate({
         view: "till",
@@ -605,6 +642,14 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
       });
       return;
     }
+    // What goes back in cash is the worth of what is asked now, not of the look before it.
+    const { due } =
+      way === "cash"
+        ? await call<ReturnPreview>("pos.return.preview", {
+            sale,
+            lines: asked,
+          })
+        : { due: 0 };
     const { id, number } = await call<{ id: string; number: string }>(
       "pos.return.create",
       {
@@ -613,9 +658,7 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
         lines: asked,
         reason: reason.trim(),
         staff,
-        ...(way === "cash" && (worth?.due ?? 0) > 0
-          ? { payments: [{ method: "cash", amount: worth?.due }] }
-          : {}),
+        ...(due > 0 ? { payments: [{ method: "cash", amount: due }] } : {}),
       }
     );
     toast.success(`İade ${number} alındı.`, {
@@ -627,160 +670,172 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
     if (isOnScreen()) navigation.replace({ view: "sale", id });
   };
   return (
-    <Wizard
+    <NewRecordPage
       title="İade al"
-      testId="return-wizard"
+      testId="return-page"
       isDirty={asked.length > 0}
-      stepIndex={step}
-      onStepChange={setStep}
-      finishLabel={way === "exchange" ? "Yeni satışa geç" : "İadeyi al"}
-      onFinish={finish}
+      saveLabel={way === "exchange" ? "Yeni satışa geç" : "İadeyi al"}
+      onSave={save}
       onCancel={() => navigation.back()}
-      steps={[
-        {
-          id: "sale",
-          label: "Satış",
-          validate: () =>
-            sale === null ? "İade edilecek satışı seçin." : null,
-          render: () => (
-            <>
-              <ScanBox
-                label="Satış no ya da ürün"
-                hint="Fişteki numarayı yazın ya da ürünün barkodunu okutun."
-                onCode={async (text) => {
-                  const all = await call<readonly CartSummary[]>(
-                    "pos.return.find",
-                    { text }
-                  );
-                  setFound(all);
-                  setBack({});
-                  setSale(all.length === 1 ? (all[0]?.id ?? null) : null);
-                  if (all.length === 0) throw new Error("Satış bulunamadı.");
-                  return all.length === 1
-                    ? `Satış ${all[0]?.receiptNo ?? ""} seçildi.`
-                    : all.length === MOST_FOUND
-                      ? `Son ${String(MOST_FOUND)} satış bulundu; aradığınız yoksa fişteki numarayı yazın.`
-                      : `${String(all.length)} satış bulundu; birini seçin.`;
-                }}
+      validate={() =>
+        sale === null
+          ? "İade edilecek satışı seçin."
+          : asked.length === 0
+            ? "Geri gelen ürünün miktarını yazın."
+            : rows.some(
+                  ({ line, returnable }) => (back[line.id] ?? 0) > returnable
+                )
+              ? "Satılandan fazlası geri alınamaz."
+              : null
+      }
+      {...(worth === null
+        ? {}
+        : {
+            summary: (
+              <TotalsList
+                items={[
+                  ...(worth.debt === 0
+                    ? []
+                    : [
+                        {
+                          term: "Borcundan düşülür",
+                          description: formatMoney(worth.debt),
+                        },
+                      ]),
+                  ...(worth.due === 0
+                    ? []
+                    : [
+                        {
+                          term: "Geri verilir",
+                          description: formatMoney(worth.due),
+                        },
+                      ]),
+                  {
+                    term: "İade tutarı",
+                    description: formatMoney(worth.total),
+                    isTotal: true,
+                  },
+                ]}
               />
-              {found.length === 0 ? null : (
-                <DataTable<CartSummary>
-                  label="Bulunan satışlar"
-                  rows={found}
-                  getRowKey={({ id }) => id}
-                  onRowActivate={({ id }) => {
-                    setSale(id);
-                    setBack({});
-                    setStep(1);
-                  }}
-                  columns={[
-                    {
-                      key: "number",
-                      label: "No",
-                      isAlwaysVisible: true,
-                      render: ({ receiptNo }) => receiptNo,
-                    },
-                    {
-                      key: "at",
-                      label: "Tarih",
-                      render: ({ completedAt }) =>
-                        formatDateTime(completedAt as string),
-                    },
-                    {
-                      key: "customer",
-                      label: "Kime",
-                      render: ({ customerName }) => customerName || "–",
-                    },
-                    {
-                      key: "total",
-                      label: "Toplam",
-                      isMoney: true,
-                      render: ({ total }) => formatMoney(total),
-                    },
-                  ]}
-                />
-              )}
-            </>
-          ),
-        },
-        {
-          id: "lines",
-          label: "Ürünler",
-          validate: () =>
-            asked.length === 0
-              ? "Geri gelen ürünün miktarını yazın."
-              : rows.some(
-                    ({ line, returnable }) => (back[line.id] ?? 0) > returnable
-                  )
-                ? "Satılandan fazlası geri alınamaz."
-                : null,
-          render: () =>
-            lines.error !== null ? (
-              <Alert tone="danger">{lines.error}</Alert>
-            ) : rows.length === 0 && lines.data !== null ? (
+            ),
+          })}
+      {...(way === "exchange"
+        ? {}
+        : {
+            more: (
+              <FormGrid>
+                <FormGridItem span={12}>
+                  <Field label="Neden">
+                    {(props) => (
+                      <Input
+                        {...props}
+                        maxLength={300}
+                        value={reason}
+                        onChange={(event) => setReason(event.target.value)}
+                      />
+                    )}
+                  </Field>
+                </FormGridItem>
+                <FormGridItem span={6}>
+                  <StaffField value={staff} onChange={setStaff} />
+                </FormGridItem>
+              </FormGrid>
+            ),
+          })}
+    >
+      {given === undefined ? (
+        <ScanBox
+          label="Satış no ya da ürün"
+          hint="Fişteki numarayı yazın ya da ürünün barkodunu okutun."
+          onCode={async (text) => {
+            const all = await call<readonly CartSummary[]>("pos.return.find", {
+              text,
+            });
+            setFound(all.length === 1 ? [] : all);
+            choose(all.length === 1 ? (all[0]?.id ?? null) : null);
+            if (all.length === 0) throw new Error("Satış bulunamadı.");
+            return all.length === 1
+              ? `Satış ${all[0]?.receiptNo ?? ""} seçildi.`
+              : all.length === MOST_FOUND
+                ? `Son ${String(MOST_FOUND)} satış bulundu; aradığınız yoksa fişteki numarayı yazın.`
+                : `${String(all.length)} satış bulundu; birini seçin.`;
+          }}
+        />
+      ) : null}
+      {found.length === 0 || sale !== null ? null : (
+        <DataTable<CartSummary>
+          label="Bulunan satışlar"
+          rows={found}
+          getRowKey={({ id }) => id}
+          onRowActivate={({ id }) => choose(id)}
+          columns={[
+            {
+              key: "number",
+              label: "No",
+              isAlwaysVisible: true,
+              render: ({ receiptNo }) => receiptNo,
+            },
+            {
+              key: "at",
+              label: "Tarih",
+              render: ({ completedAt }) =>
+                formatDateTime(completedAt as string),
+            },
+            {
+              key: "customer",
+              label: "Kime",
+              render: ({ customerName }) => customerName || "–",
+            },
+            {
+              key: "total",
+              label: "Toplam",
+              isMoney: true,
+              render: ({ total }) => formatMoney(total),
+            },
+          ]}
+        />
+      )}
+      {chosen.error === null ? null : (
+        <Alert tone="danger">{chosen.error}</Alert>
+      )}
+      {sale === null || sold === null ? null : (
+        <FormGrid>
+          <Fact
+            label="Satış"
+            span={12}
+            value={[
+              sold.number,
+              formatDateTime(sold.completed_at),
+              sold.contact_name,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+          {rows.length === 0 ? (
+            <FormGridItem span={12}>
               <Alert tone="warning">
                 Bu satışta geri alınacak ürün kalmadı.
               </Alert>
-            ) : (
-              <FormGrid>
-                {rows.map(({ line, returnable }) => (
-                  <FormGridItem key={line.id} span={6}>
-                    <QuantityField
-                      label={line.name}
-                      unit={line.unit}
-                      hint={`En çok ${quantity(returnable, line.unit)}`}
-                      value={back[line.id] ?? null}
-                      onChange={(value) =>
-                        setBack({ ...back, [line.id]: value })
-                      }
-                    />
-                  </FormGridItem>
-                ))}
-              </FormGrid>
-            ),
-        },
-        {
-          id: "money",
-          label: "Geri ödeme",
-          validate: () =>
-            way !== "exchange" && reason.trim() === ""
-              ? "İadenin nedenini yazın."
-              : null,
-          render: () => (
-            <FormGrid>
+            </FormGridItem>
+          ) : (
+            <>
+              {rows.map(({ line, returnable }) => (
+                <FormGridItem key={line.id} span={6}>
+                  <QuantityField
+                    label={line.name}
+                    unit={line.unit}
+                    hint={`En çok ${quantity(returnable, line.unit)}`}
+                    value={back[line.id] ?? null}
+                    onChange={(value) => setBack({ ...back, [line.id]: value })}
+                  />
+                </FormGridItem>
+              ))}
               <FormGridItem span={12}>
-                <TotalsList
-                  items={[
-                    {
-                      term: "İade tutarı",
-                      description: formatMoney(worth?.total ?? 0),
-                      isTotal: true,
-                    },
-                    ...((worth?.debt ?? 0) === 0
-                      ? []
-                      : [
-                          {
-                            term: "Borcundan düşülür",
-                            description: formatMoney(worth?.debt ?? 0),
-                          },
-                        ]),
-                    ...((worth?.due ?? 0) === 0
-                      ? []
-                      : [
-                          {
-                            term: "Geri verilir",
-                            description: formatMoney(worth?.due ?? 0),
-                          },
-                        ]),
-                  ]}
-                />
-              </FormGridItem>
-              <FormGridItem span={12}>
-                <Field label="Nasıl">
+                <Field label="Nasıl geri verilir">
                   {({ id }) => (
                     <ChipGroup<Way>
                       id={id}
-                      label="Nasıl"
+                      label="Nasıl geri verilir"
                       value={way}
                       onChange={(next) => {
                         if (next !== null) setWay(next);
@@ -797,30 +852,57 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
                   )}
                 </Field>
               </FormGridItem>
-              {way === "exchange" ? null : (
-                <>
-                  <FormGridItem span={12}>
-                    <Field label="Neden" isRequired>
-                      {(props) => (
-                        <Input
-                          {...props}
-                          maxLength={300}
-                          value={reason}
-                          onChange={(event) => setReason(event.target.value)}
-                        />
-                      )}
-                    </Field>
-                  </FormGridItem>
-                  <FormGridItem span={6}>
-                    <StaffField value={staff} onChange={setStaff} />
-                  </FormGridItem>
-                </>
-              )}
-            </FormGrid>
-          ),
-        },
-      ]}
-    />
+            </>
+          )}
+        </FormGrid>
+      )}
+    </NewRecordPage>
+  );
+};
+
+/** Whom a sale's invoice is made out to, when not who bought: a company, or a passer-by who asks for one. */
+const RecipientDialog = ({
+  buyer,
+  onClose,
+  onPick,
+}: {
+  readonly buyer: string;
+  readonly onClose: () => void;
+  readonly onPick: (contact: string) => Promise<void>;
+}): ReactElement => {
+  const { customers } = useKinds();
+  const [contact, setContact] = useState<string | null>(null);
+  return (
+    <ActionDialog
+      testId="recipient-dialog"
+      title="Fatura kime kesilsin?"
+      {...(buyer === ""
+        ? {}
+        : {
+            description: `Satışın borcu ve ödemesi ${buyer} hesabında kalır.`,
+          })}
+      submitLabel="Fatura kes"
+      isDirty={contact !== null}
+      fields={["contact"]}
+      check={(): Readonly<Record<string, string>> =>
+        contact === null ? { contact: "Fatura alıcısını seçin." } : {}
+      }
+      onClose={onClose}
+      onSubmit={() => onPick(contact as string)}
+    >
+      {(problem) => (
+        <FormGridItem span={12}>
+          <PersonField
+            label="Fatura alıcısı"
+            kinds={customers}
+            isRequired
+            error={problem("contact")}
+            value={contact}
+            onChange={setContact}
+          />
+        </FormGridItem>
+      )}
+    </ActionDialog>
   );
 };
 

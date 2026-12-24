@@ -245,7 +245,6 @@ const TASKS: readonly Task[] = [
       await button(page, "Yeni kayıt").click();
       await find(page.getByRole("combobox", { name: "Müşteri" }), "Ayşe");
       await field(page, /^Ürün/).fill("Küpe");
-      await button(page, "İleri").click();
       await field(page, /^Tartı/).fill("3,2");
       await button(page, "Kaydet").click();
       await said(page, /^Kaydedildi/);

@@ -12,7 +12,7 @@ import {
   TableCard,
   useNavigation,
   useOpen,
-  Wizard,
+  NewRecordPage,
   WriteButton,
   useOnScreen,
 } from "@handijitcom/app-kit/react";
@@ -279,7 +279,7 @@ const JobsPage: FC<{ readonly tab?: string }> = ({ tab = "open" }) => {
   );
 };
 
-/** Yeni kayıt: whose piece it is and what is wanted, then its weight and its day. */
+/** Yeni kayıt: whose piece it is, what is wanted, its weight and its day, on one screen. */
 const NewJobPage: FC = () => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
@@ -323,10 +323,11 @@ const NewJobPage: FC = () => {
     </FormGridItem>
   );
   return (
-    <Wizard
+    <NewRecordPage
       title="Yeni kayıt"
-      testId="job-wizard"
-      finishLabel="Kaydet"
+      testId="job-page"
+      saveLabel="Kaydet"
+      moreLabel={kind === "repair" ? "Taş, ücret ve atölye" : "Taş ve durumu"}
       isDirty={
         contact !== null ||
         kind !== "repair" ||
@@ -337,7 +338,17 @@ const NewJobPage: FC = () => {
         workshop !== null
       }
       onCancel={() => navigation.back()}
-      onFinish={async () => {
+      validate={() => {
+        setAsked(true);
+        return contact === null
+          ? `${term("customer")} seçin.`
+          : texts.piece.trim() === ""
+            ? "Bırakılan ürünü yazın."
+            : (weighed.quantity ?? 0) > 0
+              ? null
+              : "Ürünü tartıp gramını yazın.";
+      }}
+      onSave={async () => {
         const { id } = await call<{ id: string }>("repairs.intake", {
           contact,
           kind,
@@ -350,108 +361,93 @@ const NewJobPage: FC = () => {
         toast.success("Kaydedildi. Fişi yazdırıp müşteriye verin.");
         if (isOnScreen()) navigation.replace({ view: "job", id });
       }}
-      steps={[
-        {
-          id: "piece",
-          label: "Müşteri ve ürün",
-          validate: () => {
-            setAsked(true);
-            return contact === null
-              ? `${term("customer")} seçin.`
-              : texts.piece.trim() === ""
-                ? "Bırakılan ürünü yazın."
-                : null;
-          },
-          render: () => (
-            <FormGrid>
-              <FormGridItem span={12}>
+      more={
+        <FormGrid>
+          {textField("condition", "Taş ve durumu")}
+          {kind === "repair" ? (
+            <>
+              <FormGridItem span={6}>
+                <Field label="Tahmini ücret" hint="KDV dahil">
+                  {(props) => (
+                    <MoneyInput
+                      {...props}
+                      minorDigits={2}
+                      currency="TL"
+                      value={fee}
+                      onChange={setFee}
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+              <FormGridItem span={6}>
                 <PersonField
-                  label={term("customer")}
-                  kinds={customers}
-                  isRequired
-                  value={contact}
-                  onChange={setContact}
+                  label="Atölye"
+                  kinds={["workshop"]}
+                  value={workshop}
+                  onChange={setWorkshop}
                 />
               </FormGridItem>
-              <FormGridItem span={12}>
-                <Field label="Ne için bırakıldı">
-                  {({ id }) => (
-                    <ChipGroup<Job["kind"]>
-                      id={id}
-                      label="Ne için bırakıldı"
-                      value={kind}
-                      onChange={(next) => {
-                        if (next !== null) setKind(next);
-                      }}
-                      options={JOB_KINDS.map(({ label, value }) => ({
-                        label,
-                        value,
-                      }))}
-                    />
-                  )}
-                </Field>
-              </FormGridItem>
-              {textField("piece", "Ürün", {
-                isRequired: true,
-                hint: "22 ayar bilezik gibi",
-              })}
-              {textField("condition", "Taş ve durumu")}
-              {kind === "repair" ? textField("wanted", "İstenen işlem") : null}
-            </FormGrid>
-          ),
-        },
-        {
-          id: "terms",
-          label: "Tartı ve teslim",
-          validate: () =>
-            (weighed.quantity ?? 0) > 0 ? null : "Ürünü tartıp gramını yazın.",
-          render: () => (
-            <FormGrid>
-              <FormGridItem span={6}>
-                <WeightField weighed={weighed} onChange={setWeighed} />
-              </FormGridItem>
-              <FormGridItem span={6}>
-                <Field label="Teslim günü">
-                  {(props) => (
-                    <DateField
-                      {...props}
-                      min={today()}
-                      value={dueOn}
-                      onChange={(event) => setDueOn(event.target.value)}
-                    />
-                  )}
-                </Field>
-              </FormGridItem>
-              {kind === "repair" ? (
-                <>
-                  <FormGridItem span={6}>
-                    <Field label="Tahmini ücret" hint="KDV dahil">
-                      {(props) => (
-                        <MoneyInput
-                          {...props}
-                          minorDigits={2}
-                          currency="TL"
-                          value={fee}
-                          onChange={setFee}
-                        />
-                      )}
-                    </Field>
-                  </FormGridItem>
-                  <FormGridItem span={6}>
-                    <PersonField
-                      label="Atölye"
-                      kinds={["workshop"]}
-                      value={workshop}
-                      onChange={setWorkshop}
-                    />
-                  </FormGridItem>
-                </>
-              ) : null}
-            </FormGrid>
-          ),
-        },
-      ]}
-    />
+            </>
+          ) : null}
+        </FormGrid>
+      }
+    >
+      <FormGrid>
+        <FormGridItem span={12}>
+          <PersonField
+            label={term("customer")}
+            kinds={customers}
+            isRequired
+            value={contact}
+            onChange={setContact}
+          />
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <Field label="Ne için bırakıldı">
+            {({ id }) => (
+              <ChipGroup<Job["kind"]>
+                id={id}
+                label="Ne için bırakıldı"
+                value={kind}
+                onChange={(next) => {
+                  if (next !== null) setKind(next);
+                }}
+                options={JOB_KINDS.map(({ label, value }) => ({
+                  label,
+                  value,
+                }))}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        {textField("piece", "Ürün", {
+          isRequired: true,
+          hint: "22 ayar bilezik gibi",
+        })}
+        {kind === "repair" ? textField("wanted", "İstenen işlem") : null}
+        <FormGridItem span={6}>
+          <WeightField
+            weighed={weighed}
+            onChange={setWeighed}
+            error={
+              isAsked && !((weighed.quantity ?? 0) > 0) ? "Yazın." : undefined
+            }
+          />
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field label="Teslim günü">
+            {(props) => (
+              <DateField
+                {...props}
+                min={today()}
+                value={dueOn}
+                onChange={(event) => setDueOn(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      </FormGrid>
+    </NewRecordPage>
   );
 };
 

@@ -640,7 +640,7 @@ const posModule = (
       "pos.return.create": operation({
         input: returnInput.extend({
           requestId: IN.id,
-          reason,
+          reason: z.string().trim().max(300).default(""),
           staff: IN.id.nullable().default(null),
           payments: z.array(paymentInput).max(20).optional(),
         }),

@@ -339,6 +339,11 @@ const registerOutputs = (
       ? refuse("NOT_FOUND", "Fatura bulunamadı.")
       : document;
   };
+  /** Whether what the invoice is for is owed on the account it is made out to. */
+  const isOwed = ({ accountId, origin }: CommercialDocument): boolean => {
+    const cart = pos.carts.get(origin?.id as string);
+    return cart === null || accountIn(cart) === accountId;
+  };
   outputs.register({
     code: OUTPUT.invoice,
     layouts: {
@@ -360,8 +365,9 @@ const registerOutputs = (
       const { payable } = document.totals;
       return {
         ...commercialDocumentPrintData(document, { company }),
+        // Made out to another, it says nothing of what the buyer owes.
         account:
-          document.type === "sales_invoice"
+          document.type === "sales_invoice" && isOwed(document)
             ? lineOf(
                 document.accountId as AccountId,
                 payable,
