@@ -13,6 +13,7 @@ import {
   accountStatementFile,
   accountStatementTemplate,
   statementDocumentData,
+  PARTY_TEXTS,
   statementTemplate,
 } from "@handijitcom/domain-party";
 import type {
@@ -37,6 +38,7 @@ import {
   OUTPUT,
   OUTPUT_NAMES,
   paymentType,
+  SUPPLIER_KINDS,
 } from "@handijitcom/engine-specialty-retail";
 
 import type { PeopleAccounts } from "./account";
@@ -111,6 +113,20 @@ const dayEndTemplate = (
   paper,
   source: DAY_END_SOURCE,
 });
+
+/** A supplier's statement in their own words: what they billed us is theirs, never "Ödenen". */
+const SUPPLIER_TEXTS: typeof PARTY_TEXTS = {
+  ...PARTY_TEXTS,
+  columns: { ...PARTY_TEXTS.columns, debit: "Ödenen" },
+  accountStatement: {
+    ...PARTY_TEXTS.accountStatement,
+    party: "Tedarikçi",
+    paid: "Alacak",
+    owed: "Kalan",
+    debitTotal: "Ödenen toplamı",
+    paidTotal: "Alacak toplamı",
+  },
+};
 
 /** What the person who sold gold signs (`buyback-slip`). */
 const BUYBACK_SOURCE = `{{#if seller}}<p>Yukarıda gramı ve ayarı yazılı ürünü {{total | money}} karşılığında {{company.name}} işletmesine sattım. Ürünün bana ait olduğunu beyan ederim. Satan: {{seller.name}}{{#if seller.nationalId}}, {{seller.nationalId}}{{/if}}, imza.</p>
@@ -407,15 +423,30 @@ const registerOutputs = (
       today: clock.today(),
     };
   };
+  const isSupplier = (contact: string): boolean =>
+    (SUPPLIER_KINDS as readonly unknown[]).includes(
+      (contacts.get(contact) as Readonly<Record<string, unknown>>).kind
+    );
+  const people = accountStatementTemplate();
+  const suppliers = accountStatementTemplate({ texts: SUPPLIER_TEXTS });
   outputs.register({
     code: OUTPUT.accountStatement,
-    layouts: { A4: accountStatementTemplate() },
+    layouts: {
+      A4: {
+        ...people,
+        source: `{{#if isSupplier}}${suppliers.source}{{else}}${people.source}{{/if}}`,
+      },
+    },
     data: (contact, company, params) => ({
       company,
+      isSupplier: isSupplier(contact),
       ...accountStatementData(statementOf(contact, params)),
     }),
     excel: (contact, params) =>
-      accountStatementFile(statementOf(contact, params)),
+      accountStatementFile({
+        ...statementOf(contact, params),
+        ...(isSupplier(contact) ? { texts: SUPPLIER_TEXTS } : {}),
+      }),
   });
   // What the two sides agree on: the account as it stands, and the request to say if it is not so.
   outputs.register({

@@ -552,6 +552,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             frame: "cards",
             content: (
               <AccountTab
+                isSupplier
                 contact={id}
                 accounts={accounts}
                 onChanged={changed}

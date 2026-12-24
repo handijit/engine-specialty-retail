@@ -5,9 +5,11 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import {
   AccountState,
+  AppKitProvider,
   ContentCard,
   StatementTable,
   TableCard,
+  useAppKit,
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
@@ -160,6 +162,13 @@ const DueDialog = ({
   );
 };
 
+/** A supplier's account in their own words: what they billed us is theirs, never "Ödenen". */
+const SUPPLIER_LABELS = {
+  templates: {
+    account: { debit: "Ödenen", credit: "Alacak", balance: "Kalan" },
+  },
+};
+
 const startOfYear = (): StatementRange => ({
   from: `${today().slice(0, 4)}-01-01`,
   to: today(),
@@ -169,13 +178,16 @@ const startOfYear = (): StatementRange => ({
 const AccountTab = ({
   accounts,
   contact,
+  isSupplier = false,
   onChanged,
 }: {
   readonly contact: string;
   readonly accounts: readonly Account[];
+  readonly isSupplier?: boolean;
   readonly onChanged: () => void;
 }): ReactElement => {
   const { call, excel, print } = useEngine();
+  const { locale, reloadAll } = useAppKit();
   const navigation = useNavigation<Route>();
   const [chosen, setChosen] = useState<string | null>(null);
   const [range, setRange] = useState(startOfYear);
@@ -288,48 +300,54 @@ const AccountTab = ({
           />
         </TableCard>
       )}
-      <StatementTable
-        currency={currency}
-        rows={(statement.data?.rows ?? []).map((line) => {
-          const onOpen = openerOf(line);
-          return {
-            id: line.id,
-            date: line.date,
-            debit: line.debit,
-            credit: line.credit,
-            balance: line.balance,
-            document: {
-              label: line.label,
-              ...(onOpen === undefined ? {} : { onOpen }),
-            },
-          };
-        })}
-        range={range}
-        onRangeChange={setRange}
-        onPrint={() => void print(paper)}
-        onExport={() => void excel(paper)}
-        isLoading={statement.isLoading && statement.data === null}
-        error={statement.error}
-        onRetry={statement.reload}
-        emptyText="Bu tarihler arasında hareket yok."
-        footer={
-          <Button
-            type="button"
-            size={UISize.SMALL}
-            variant={UIVariant.GHOST}
-            disabled={account === undefined}
-            onClick={() =>
-              void print({
-                output: "reconciliation",
-                record: contact,
-                params: { currency, ...range },
-              })
-            }
-          >
-            Mutabakat mektubu
-          </Button>
-        }
-      />
+      <AppKitProvider
+        locale={locale}
+        {...(isSupplier ? { labels: SUPPLIER_LABELS } : {})}
+        {...(reloadAll === undefined ? {} : { reloadAll })}
+      >
+        <StatementTable
+          currency={currency}
+          rows={(statement.data?.rows ?? []).map((line) => {
+            const onOpen = openerOf(line);
+            return {
+              id: line.id,
+              date: line.date,
+              debit: line.debit,
+              credit: line.credit,
+              balance: line.balance,
+              document: {
+                label: line.label,
+                ...(onOpen === undefined ? {} : { onOpen }),
+              },
+            };
+          })}
+          range={range}
+          onRangeChange={setRange}
+          onPrint={() => void print(paper)}
+          onExport={() => void excel(paper)}
+          isLoading={statement.isLoading && statement.data === null}
+          error={statement.error}
+          onRetry={statement.reload}
+          emptyText="Bu tarihler arasında hareket yok."
+          footer={
+            <Button
+              type="button"
+              size={UISize.SMALL}
+              variant={UIVariant.GHOST}
+              disabled={account === undefined}
+              onClick={() =>
+                void print({
+                  output: "reconciliation",
+                  record: contact,
+                  params: { currency, ...range },
+                })
+              }
+            >
+              Mutabakat mektubu
+            </Button>
+          }
+        />
+      </AppKitProvider>
       {due === null ? null : (
         <DueDialog
           debt={due}

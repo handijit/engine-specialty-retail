@@ -153,6 +153,45 @@ describe("a debt collected", () => {
   });
 });
 
+describe("a supplier's statement", () => {
+  it("never calls what they billed us paid", () => {
+    const shop = openCounter();
+    const supplier = shop.save("party.contact", {
+      name: "Anadolu Gıda",
+      kind: "supplier",
+    });
+    const columnsOf = (record: string): readonly string[] =>
+      [
+        ...shop
+          .call<{ html: string }>("outputs.render", {
+            output: "account-statement",
+            record,
+          })
+          .html.matchAll(/<th[^>]*>([^<]*)<\/th>/gu),
+      ].map(([, word]) => word ?? "");
+    expect(columnsOf(supplier.id)).toEqual([
+      "Tarih",
+      "Belge",
+      "Ödenen",
+      "Alacak",
+      "Kalan",
+    ]);
+    expect(columnsOf(person(shop).id)).toEqual([
+      "Tarih",
+      "Belge",
+      "Borç",
+      "Ödenen",
+      "Kalan borç",
+    ]);
+    const file = shop.call<object>("outputs.excel", {
+      output: "account-statement",
+      record: supplier.id,
+    });
+    expect(JSON.stringify(file)).toContain("Alacak");
+    expect(JSON.stringify(file)).not.toContain("Kalan borç");
+  });
+});
+
 describe("an invoice", () => {
   it.each(["kutu", "paket", "koli"])(
     "is issued for goods counted by the %s, which GİB's list has no code for",
