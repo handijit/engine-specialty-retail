@@ -115,6 +115,33 @@ describe("a value typed in a list", () => {
     );
   });
 
+  it("keeps its row in its place when it leaves the open tab, until another is opened", async () => {
+    const shop = openShop();
+    for (const name of ["Ayşe", "Mehmet"])
+      shop.save("staff.employee", { name });
+    show(shop);
+    await press("link", "Personel");
+    const names = async (): Promise<(string | null | undefined)[]> =>
+      (await rowsIn("Personel")).map(
+        (row) => within(row).getAllByRole("cell")[0]?.textContent
+      );
+    expect(await names()).toEqual(["Ayşe", "Mehmet"]);
+    const [first] = await rowsIn("Personel");
+    fireEvent.click(within(first as HTMLElement).getByRole("checkbox"));
+    await waitFor(() =>
+      expect(
+        shop.rows("staff.employee", { filters: { active: false } })
+      ).toHaveLength(1)
+    );
+    await settled();
+    expect(await names()).toEqual(["Ayşe", "Mehmet"]);
+    screen.getByText("1 kayıt");
+    await press("tab", /^Ayrılan/u);
+    expect(await names()).toEqual(["Ayşe"]);
+    await press("tab", /^Çalışan/u);
+    expect(await names()).toEqual(["Mehmet"]);
+  });
+
   it("is refused in its cell with what is wrong", async () => {
     const shop = openShop();
     const supplier = shop.supplier();

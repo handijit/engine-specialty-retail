@@ -1,4 +1,8 @@
-import { formatScaled, ProgramRefusalError } from "@handijitcom/app-kit";
+import {
+  formatScaled,
+  ProgramRefusalError,
+  totalText,
+} from "@handijitcom/app-kit";
 import {
   useEngine,
   useLoad,
@@ -165,10 +169,14 @@ const useRun = (): {
 };
 
 /** "1.240 kayıttan ilk 100 tanesi": a list that is cut says so. */
-const countText = (shown: number, total: number): string =>
-  shown === total
+const countText = (
+  shown: number,
+  total: number,
+  isTotalCapped = false
+): string =>
+  shown === total && !isTotalCapped
     ? `${formatNumber(total)} kayıt`
-    : `${formatNumber(total)} kayıttan ilk ${formatNumber(shown)} tanesi`;
+    : `${totalText({ total, isTotalCapped })} kayıttan ilk ${formatNumber(shown)} tanesi`;
 
 const MoreButton = ({
   onClick,
@@ -187,32 +195,32 @@ const MoreButton = ({
 
 /** The line under a list that shows only its first rows, with the way to the next ones. */
 const listFooter = ({
+  isTotalCapped,
   more,
   rows,
+  staying,
   total,
 }: Rows<unknown>): Pick<ComponentProps<typeof ListPage>, "footer"> => ({
   footer: {
-    count: countText(rows.length, total),
-    ...(more === undefined
-      ? rows.length < total
-        ? { hint: "Aradığınızı bulmak için yukarıdan arayın." }
-        : {}
-      : { hint: <MoreButton onClick={more} /> }),
+    count: countText(rows.length - staying, total, isTotalCapped),
+    ...(more === undefined ? {} : { hint: <MoreButton onClick={more} /> }),
   },
 });
 
 /** The same under a table on a record's page; nothing while every row is there. */
 const tableFooter = ({
+  isTotalCapped,
   more,
   rows,
+  staying,
   total,
 }: Rows<unknown>): Pick<ComponentProps<typeof TableCard>, "footer"> =>
-  rows.length === total
+  rows.length - staying === total && !isTotalCapped
     ? {}
     : {
         footer: (
           <>
-            {countText(rows.length, total)}
+            {countText(rows.length - staying, total, isTotalCapped)}
             {more === undefined ? null : <MoreButton onClick={more} />}
           </>
         ),

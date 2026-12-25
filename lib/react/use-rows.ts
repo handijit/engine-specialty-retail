@@ -1,5 +1,5 @@
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
-import { useState } from "react";
+import { useMoreList } from "@handijitcom/app-kit/program-react";
+import type { MoreList, useEngine } from "@handijitcom/app-kit/program-react";
 
 import { useBulkPriceRun } from "./bulk-price-run";
 import { useSettled } from "./use-settled";
@@ -13,6 +13,10 @@ type Listed<Row> = {
 type Rows<Row> = {
   readonly rows: readonly Row[];
   readonly total: number;
+  /** The count stopped at its limit: there are more. */
+  readonly isTotalCapped: boolean;
+  /** How many of the rows only stay where they were written in: `total` does not count them. */
+  readonly staying: number;
   /** Nothing has been read yet: the page shows its skeleton. */
   readonly isLoading: boolean;
   readonly error: string | null;
@@ -21,10 +25,29 @@ type Rows<Row> = {
   readonly more: (() => void) | undefined;
 };
 
-const PAGE = 100;
 const MOST = 1_000;
 
-/** A record's rows as a list shows them: searched as the user types, a page longer on demand. */
+const shown = <Row>({
+  data,
+  error,
+  isLoading,
+  more,
+  reload,
+}: MoreList<Row>): Rows<Row> => ({
+  rows: data?.rows ?? [],
+  total: data?.total ?? 0,
+  isTotalCapped: data?.isTotalCapped ?? false,
+  staying: data?.kept ?? 0,
+  isLoading: isLoading && data === null,
+  error,
+  reload,
+  more,
+});
+
+/**
+ * A record's rows as a list shows them: searched as the user types, a page longer on demand. A row
+ * that leaves its tab by what was written in its cell stays in its place until another is opened.
+ */
 const useRows = <Row>(
   channel: string,
   {
@@ -38,80 +61,24 @@ const useRows = <Row>(
     readonly isOn?: boolean;
   } = {}
 ): Rows<Row> => {
-  const { call } = useEngine();
   // A bulk price change ends on whatever screen is open: its prices are read again.
   const { round } = useBulkPriceRun();
   const settled = useSettled(search.trim());
-  const key = JSON.stringify([channel, settled, filters]);
-  const [asked, setAsked] = useState({ key, limit: PAGE });
-  const limit = asked.key === key ? asked.limit : PAGE;
-  const load = useLoad(
-    () =>
-      isOn
-        ? call<Listed<Row>>(`${channel}:list`, {
-            ...(settled === "" ? {} : { search: settled }),
-            filters,
-            limit,
-          })
-        : Promise.resolve(null),
-    [key, limit, isOn, round]
+  return shown(
+    useMoreList<Row>(
+      isOn ? `${channel}:list` : null,
+      { ...(settled === "" ? {} : { search: settled }), filters },
+      [round]
+    )
   );
-  const rows = load.data?.rows ?? [];
-  const total = load.data?.total ?? 0;
-  return {
-    rows,
-    total,
-    isLoading: load.isLoading && load.data === null,
-    error: load.error,
-    reload: load.reload,
-    more:
-      rows.length < total && limit < MOST
-        ? () => setAsked({ key, limit: Math.min(limit + PAGE * 2, MOST) })
-        : undefined,
-  };
 };
 
-/**
- * The rows an operation answers a page at a time (`offset`, `limit`): the first page, and one more
- * on demand until all are there. `load` reads them again.
- */
+/** The rows an operation answers a page at a time (`offset`, `limit`). `round` reads them again. */
 const usePages = <Row>(
   channel: string,
   input: Readonly<Record<string, unknown>> = {},
   round: unknown = 0
-): Rows<Row> => {
-  const { call } = useEngine();
-  const key = JSON.stringify([channel, input]);
-  const [asked, setAsked] = useState({ key, pages: 1 });
-  const pages = asked.key === key ? asked.pages : 1;
-  const load = useLoad(async () => {
-    const read = await Promise.all(
-      Array.from({ length: pages }, (_, index) =>
-        call<Listed<Row>>(channel, {
-          ...input,
-          offset: index * PAGE,
-          limit: PAGE,
-        })
-      )
-    );
-    return {
-      rows: read.flatMap(({ rows }) => rows),
-      total: read[0]?.total ?? 0,
-    };
-  }, [key, pages, round]);
-  const { rows = [], total = 0 } = load.data ?? {};
-  return {
-    rows,
-    total,
-    isLoading: load.isLoading && load.data === null,
-    error: load.error,
-    reload: load.reload,
-    more:
-      rows.length < total
-        ? () => setAsked({ key, pages: pages + 1 })
-        : undefined,
-  };
-};
+): Rows<Row> => shown(useMoreList<Row>(channel, input, [round]));
 
 /** Every row of a record's list, read to its end: what is worked with, not only shown. */
 const everyRow = async <Row>(

@@ -37,7 +37,8 @@ First release: the whole Market, Kuyumcu and Eczane programs.
   change and it is issued anew, to somebody else if need be. An institution's month is invoiced again from its page.
 - A return and a repair's intake are one screen each; a return's reason may be left out.
 - A value typed by hand is changed in its cell in every list; a column that is worked out, printed or changed on the
-  record's page is read only, and a name in a list leads to its page.
+  record's page is read only, and a name in a list leads to its page. A row that leaves its tab by what was written in it
+  (a person's "Çalışıyor" unticked) stays in its place until another tab is opened.
 - Help topics and guided tours of the shared tasks; a sample shop with a till's history.
 - A bulk price change is written a slice at a time: it shows how far it is, leaves the other screens
   free, is finished after the program was cut off and is taken back the same way.
@@ -87,9 +88,9 @@ First release: the whole Market, Kuyumcu and Eczane programs.
   supplier's says "Ödenen" and "Alacak". A pharmacy month's invoice shows the exam fees taken off it.
 - A person or a supplier written twice becomes one, and "Birleştirmeyi geri al" makes them two again until something new
   is written for the one that stayed.
-- Requires @handijitcom/engine-kit ^2.27.0, @handijitcom/app-kit ^8.21.1, @handijitcom/ui ^4.25.0,
+- Requires @handijitcom/engine-kit ^2.27.0, @handijitcom/app-kit ^8.22.0, @handijitcom/ui ^4.25.0,
   @handijitcom/electron ^2.7.0, @handijitcom/print ^1.6.0, @handijitcom/document-theme ^1.8.1,
   @handijitcom/doc-template ^1.8.0, @handijitcom/data ^2.19.0, @handijitcom/report ^1.8.0,
   @handijitcom/tr-codes ^1.5.0, @handijitcom/devices ^1.1.0, @handijitcom/domain-commercial-document ^2.25.0,
-  @handijitcom/domain-party ^1.20.0, @handijitcom/domain-attachment ^2.0.0, @handijitcom/domain-product ^4.0.0, @handijitcom/domain-stock ^2.8.0
+  @handijitcom/domain-party ^1.21.0, @handijitcom/domain-attachment ^2.0.0, @handijitcom/domain-product ^4.0.1, @handijitcom/domain-stock ^2.8.0
   and @handijitcom/domain-treasury ^3.14.1.
