@@ -7,6 +7,7 @@ import type { RetailWorld } from "@handijitcom/engine-specialty-retail/sqlite";
 import type { TestWorld } from "@handijitcom/engine-specialty-retail/testing";
 import { expect, it } from "vitest";
 
+import { changedSince, reportsOn } from "../support/past";
 import type { CartView } from "../support/till";
 
 const ONE = 10_000;
@@ -21,7 +22,11 @@ type World = TestWorld & {
   readonly products: readonly string[];
   readonly people: readonly string[];
   readonly institution: string;
+  readonly today: () => string;
+  /** Keeps the reports of the day that ends, and goes on to the next one. */
   readonly nextDay: () => void;
+  /** The reports of the days gone by, as they read when each ended. */
+  readonly past: Map<string, Readonly<Record<string, string>>>;
   readonly request: () => string;
   /** The lines of finished slips as they were first seen. */
   readonly sold: Map<string, string>;
@@ -86,13 +91,18 @@ const setup = (): World => {
   opened.call("purchase.receiving.post", receiving);
   // What was saved here is used by now: the refusal empties the stack, so no step undoes it.
   opened.answer("core.undo");
+  const past: World["past"] = new Map();
+  const today = (): string => new Date(at).toISOString().slice(0, 10);
   return {
     ...opened,
     read,
     products,
     people,
     institution,
+    past,
+    today,
     nextDay: () => {
+      past.set(today(), reportsOn(opened, today()));
       at += DAY;
     },
     request: () => `istek-${String((asked += 1))}`,
@@ -213,7 +223,7 @@ const exec = (world: World, { draws, op }: WorldStep): unknown => {
       const { id } = world.call<Given>("claims.claim:save", {
         patient: one(world.people),
         institution: world.institution,
-        claim_on: "2026-12-22",
+        claim_on: world.today(),
         kind: "normal",
       });
       for (let n = 0; n <= draw(2); n += 1)
@@ -278,6 +288,20 @@ const exec = (world: World, { draws, op }: WorldStep): unknown => {
     default:
       return world.answer("core.undo");
   }
+};
+
+/** What is taken back is as if it never was, on the days gone by too. */
+const TAKES_BACK: ReadonlySet<string> = new Set([
+  "void",
+  "cancel-claim",
+  "undo",
+]);
+const step = (world: World, taken: WorldStep): unknown => {
+  const answer = exec(world, taken);
+  if (TAKES_BACK.has(taken.op))
+    for (const day of world.past.keys())
+      world.past.set(day, reportsOn(world, day));
+  return answer;
 };
 
 const promise = (name: string, sql: string): Invariant<World> => ({
@@ -348,12 +372,20 @@ const invariants: readonly Invariant<World>[] = [
         FROM pos_cart c WHERE c.status = 'completed'),
       owed AS (SELECT slip.sale, SUM(p.direction * p.amount) AS amount FROM slip
         JOIN pos_payment p ON p.cart_id = slip.id AND p.method = 'account' AND p.reverses_id IS NULL GROUP BY slip.sale),
-      kept AS (SELECT source_id AS sale, SUM(CASE side WHEN 'debit' THEN amount ELSE -amount END) AS amount
-        FROM party_movement WHERE source_type = 'pos.cart' GROUP BY source_id)
+      kept AS (SELECT COALESCE(c.return_of_id, c.id) AS sale,
+          SUM(CASE m.side WHEN 'debit' THEN m.amount ELSE -m.amount END) AS amount
+        FROM party_movement m JOIN pos_cart c ON c.id = m.source_id WHERE m.source_type = 'pos.cart' GROUP BY 1)
       SELECT slip.sale, owed.amount AS owed, kept.amount AS kept FROM slip
         LEFT JOIN owed ON owed.sale = slip.sale LEFT JOIN kept ON kept.sale = slip.sale
       WHERE COALESCE(owed.amount, 0) <> COALESCE(kept.amount, 0)`
   ),
+  {
+    name: "a past day's report knows nothing of the days after it",
+    check: (world) =>
+      [...world.past].flatMap(([day, before]) =>
+        changedSince(world, day, before)
+      ),
+  },
   {
     name: "a finished slip never changes",
     check: (world) => {
@@ -404,7 +436,7 @@ it("keeps the till's promises in random worlds", { timeout: 120_000 }, () => {
         runWorld<World>({
           steps,
           setup,
-          exec,
+          exec: step,
           invariants,
           teardown: (world) => world.close(),
           ...(log === undefined ? {} : { log }),

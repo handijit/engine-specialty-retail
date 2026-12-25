@@ -609,6 +609,42 @@ const createSales = (
     sourceType: SALE_SOURCE,
     sourceId: cart.id,
   });
+  /**
+   * What came back is taken off on its own day: the sale's debt keeps its amount and its day, so
+   * a past day reads as it was and the rest is as old as the sale.
+   */
+  const takeOffReturns = (sale: string, debt: Movement): void => {
+    for (const back of read.all<{
+      id: string;
+      number: string;
+      day: string;
+      isVoided: number;
+      amount: Kurus;
+    }>(
+      `SELECT c.id, c.receipt_no AS number, c.business_day AS day, c.status = 'voided' AS isVoided, p.amount
+        FROM pos_cart c JOIN pos_payment p ON p.cart_id = c.id AND p.method = 'account' AND p.reverses_id IS NULL
+        WHERE c.return_of_id = ? AND c.completed_at IS NOT NULL ORDER BY c.id`,
+      sale
+    )) {
+      const posted = ledger.findBySource(SALE_SOURCE, back.id);
+      if (back.isVoided === 1) {
+        if (posted !== null) ledger.reverse(posted.id, { date: clock.today() });
+      } else if (posted === null) {
+        const { id } = ledger.post({
+          accountId: debt.accountId,
+          sourceType: SALE_SOURCE,
+          sourceId: back.id,
+          side: "credit",
+          kind: "return",
+          amount: back.amount,
+          date: back.day,
+          reference: back.number,
+        });
+        // No more is taken off than is still owed: the rest is paid back (domain-pos).
+        ledger.allocate(debt.id, id, back.amount);
+      }
+    }
+  };
   const credit: NonNullable<PosServiceOptions["credit"]> = {
     set: ({ amount, cart, date, payment }) => {
       // Goods bought on account: what is owed to the person closes their oldest debts.
@@ -633,8 +669,14 @@ const createSales = (
         ledger.settle(accountId);
         return;
       }
+      const key = debtKey(cart, payment);
+      const debt = ledger.findSourceDebt(key);
+      if (debt !== null && cart.status === "completed") {
+        takeOffReturns(cart.id, debt);
+        return;
+      }
       ledger.setSourceDebt({
-        ...debtKey(cart, payment),
+        ...key,
         amount,
         date,
         dueOn: payment.dueOn,
@@ -642,11 +684,12 @@ const createSales = (
       });
     },
     open: (payment) =>
-      // None is left when a return took all of it off.
-      ledger.sourceDebts({
-        sourceType: SALE_SOURCE,
-        sourceId: payment.cartId,
-      })[0]?.movement.openAmount ?? (0 as Kurus),
+      (
+        ledger.sourceDebts({
+          sourceType: SALE_SOURCE,
+          sourceId: payment.cartId,
+        })[0] as { readonly movement: Movement }
+      ).movement.openAmount,
   };
 
   const pos = createPosService(

@@ -5,6 +5,7 @@ import {
   reportColumn,
   reportFilter,
 } from "@handijitcom/report";
+import { openItemsOnSql } from "@handijitcom/domain-party";
 import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
 import { PAYMENT_TYPES } from "./payments";
@@ -264,13 +265,13 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     source: ({ as_of: day }) => ({
       sql: `SELECT o.movement_id AS id, c.name AS name, c.name_sort AS name_sort, c.search AS account_search,
           ${phoneSql("c.phone")} AS phone, o.date AS day, u.due_on AS due_on, o.currency AS currency,
-          CAST(julianday(?) - julianday(o.date) AS INTEGER) AS days, o.open_amount AS amount,
+          CAST(julianday(?1) - julianday(o.date) AS INTEGER) AS days, o.open_amount AS amount,
           CASE WHEN julianday(?1) - julianday(o.date) <= 30 THEN '0–30 gün'
             WHEN julianday(?1) - julianday(o.date) <= 60 THEN '31–60 gün'
             WHEN julianday(?1) - julianday(o.date) <= 90 THEN '61–90 gün' ELSE '90 günden eski' END AS age
-        FROM party_open_item o JOIN party_account a ON a.id = o.account_id JOIN party_contact c ON c.id = a.contact_id
+        FROM ${openItemsOnSql("?1")} o JOIN party_account a ON a.id = o.account_id JOIN party_contact c ON c.id = a.contact_id
         LEFT JOIN party_item_due u ON u.movement_id = o.movement_id AND u.deleted_at IS NULL
-        WHERE o.side = 'debit' AND o.date <= ?1`,
+        WHERE o.side = 'debit'`,
       params: [day as string],
     }),
     rowKey: "id",

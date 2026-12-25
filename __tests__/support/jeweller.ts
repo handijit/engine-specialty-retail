@@ -5,8 +5,8 @@ import { openCounter } from "./till";
 const TODAY = "2026-12-22";
 
 /** A jeweller's counter: the day's gold at 6.000 lira a gram, 22 carat labour of 60 milyem. */
-const openJeweller = () => {
-  const shop = openCounter(openShop());
+const openJeweller = (options?: Parameters<typeof openShop>[0]) => {
+  const shop = openCounter(openShop(options));
   shop.call("pricing.daily.save", {
     day: TODAY,
     rows: [

@@ -41,6 +41,9 @@ First release: the whole Market, Kuyumcu and Eczane programs.
 - Help topics and guided tours of the shared tasks; a sample shop with a till's history.
 - A bulk price change is written a slice at a time: it shows how far it is, leaves the other screens
   free, is finished after the program was cut off and is taken back the same way.
+- Borçlular opened on a past day says what was owed that day: neither a later debt nor a later payment is in it.
+  A return takes what was on account off on its own day, as its own line ("İade") in the statement: the rest of
+  the debt stays as old as the sale. Needs domain-party ^1.21.0.
 - The day end's paper says a difference in words ("Eksik 5,00 TL") and its reports have what is missing and
   what is over in a column each: no till shows negative money.
 - The past day ends name what every till lacked or had over, each in its own unit; a second till of one

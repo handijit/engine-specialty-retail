@@ -115,7 +115,14 @@ const createAccounts = ({
     [PARTY_RECORD_TYPES.movement, ownKind("movement")],
     [EXAM_SOURCE, ownKind("period")],
     [DEDUCTION_SOURCE, ownKind("period")],
-    [SALE_SOURCE, named("sale", "Satış")],
+    [
+      SALE_SOURCE,
+      (documentId, row) =>
+        named("sale", row.kind === "return" ? "İade" : "Satış")(
+          documentId,
+          row
+        ),
+    ],
     [PERIOD_SOURCE, period],
     [DOCUMENT_SOURCE, purchase],
     [
