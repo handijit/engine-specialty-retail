@@ -107,6 +107,7 @@ const ReceivingsPage: FC<{ readonly tab?: string }> = ({ tab }) => {
     tab !== undefined && tab in TABS ? (tab as TabId) : "draft";
   const start = {
     label: "Mal kabul başlat",
+    isNew: true,
     isWrite: true,
     onClick: () => navigation.navigate({ view: "new-receiving" }),
   };

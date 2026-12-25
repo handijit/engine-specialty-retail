@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-26
+
+### Fixed
+
+- Ctrl+N opens what a list's button opens where its name does not begin with "Yeni" too: "İade al", "Sayım başlat",
+  "Mal kabul başlat", "Gider yaz", "Sıcaklık gir" and the first product of an empty shop. Requires
+  @handijitcom/app-kit ^8.23.1.
+
 ## [1.0.0] - 2026-12-25
 
 First release: the whole Market, Kuyumcu and Eczane programs.

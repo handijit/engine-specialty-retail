@@ -417,6 +417,7 @@ const TodayPage: FC = () => {
         isNew
           ? {
               label: "İlk ürünü ekle",
+              isNew: true,
               icon: <UpcScan />,
               isWrite: true,
               onClick: go({ view: "new-product" }),

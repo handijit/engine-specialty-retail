@@ -440,6 +440,7 @@ const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
   });
   const add = {
     label: "Sıcaklık gir",
+    isNew: true,
     isWrite: true,
     onClick: () => setReading(true),
   };

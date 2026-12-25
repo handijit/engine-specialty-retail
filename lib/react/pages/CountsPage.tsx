@@ -56,6 +56,7 @@ const CountsPage: FC = () => {
   const list = useRows<Session>("count.session", { search });
   const start = {
     label: "Sayım başlat",
+    isNew: true,
     isWrite: true,
     onClick: () => navigation.navigate({ view: "new-count" }),
   };

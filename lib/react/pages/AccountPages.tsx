@@ -212,6 +212,7 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         {...frame}
         primaryAction={{
           label: "Gider yaz",
+          isNew: true,
           isWrite: true,
           onClick: () => setDialog("expense"),
         }}

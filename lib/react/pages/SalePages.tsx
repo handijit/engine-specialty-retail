@@ -184,6 +184,7 @@ const SaleList = ({ frame }: { readonly frame: Frame }): ReactElement => {
       {...frame}
       primaryAction={{
         label: "İade al",
+        isNew: true,
         isWrite: true,
         onClick: () => navigation.navigate({ view: "return" }),
       }}
