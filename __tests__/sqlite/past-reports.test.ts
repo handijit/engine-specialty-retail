@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { openJeweller } from "../support/jeweller";
 import { changedSince, reportsOn, SHOWS_NOW } from "../support/past";
 import { ONE, openShop } from "../support/shop";
-import type { Row } from "../support/shop";
+import type { Row, Shop } from "../support/shop";
 import { cash, openCounter, request, tl } from "../support/till";
 
 const FIRST = "2026-12-01";
@@ -21,7 +21,16 @@ const clock = () => {
   };
 };
 
-it("a past day's debtors owe what they owed then", () => {
+/** What a customer's statement up to a day comes to. */
+const stood = (shop: Pick<Shop, "call">, contact: Row, to: string): number =>
+  shop
+    .call<{ rows: { debit: number; credit: number }[] }>(
+      "party.account.statement",
+      { contact: contact.id, to }
+    )
+    .rows.reduce((sum, { credit, debit }) => sum + debit - credit, 0);
+
+it("the debtors are today's, and a past day's statement stays as it was", () => {
   const { moveTo, now } = clock();
   const shop = openCounter(openShop({ now }));
   const [ayse, ali] = ["Ayşe", "Ali"].map((name) =>
@@ -32,13 +41,13 @@ it("a past day's debtors owe what they owed then", () => {
     shop.sale(tea, 1, [{ method: "account", amount: tl(amount) }], {
       customer: contact.id,
     });
-  const debtors = (day: string) =>
+  const debtors = () =>
     shop
       .call<{ rows: { values: Record<string, unknown> }[] }>(
         "dashboard.report.page",
         {
           id: "party.debtors",
-          request: { filters: { as_of: day }, limit: 50, grouping: null },
+          request: { filters: {}, limit: 50, grouping: null },
         }
       )
       .rows.map(({ values: { age, amount, days, name } }) => ({
@@ -48,8 +57,9 @@ it("a past day's debtors owe what they owed then", () => {
         name,
       }));
   owe(ayse, 100);
-  const then = [{ name: "Ayşe", amount: tl(100), days: 0, age: "0–30 gün" }];
-  expect(debtors(FIRST)).toEqual(then);
+  expect(debtors()).toEqual([
+    { name: "Ayşe", amount: tl(100), days: 0, age: "0–30 gün" },
+  ]);
 
   moveTo(LATER);
   shop.call("billing.collect", {
@@ -58,8 +68,8 @@ it("a past day's debtors owe what they owed then", () => {
     method: "cash",
   });
   owe(ali, 100);
-  expect(debtors(FIRST)).toEqual(then);
-  expect(debtors(LATER)).toEqual([
+  expect(stood(shop, ayse, FIRST)).toBe(tl(100));
+  expect(debtors()).toEqual([
     { name: "Ayşe", amount: tl(30), days: 21, age: "0–30 gün" },
     { name: "Ali", amount: tl(100), days: 0, age: "0–30 gün" },
   ]);
@@ -75,20 +85,20 @@ it("a return takes off its own day's debt: the rest is as old as the sale", () =
     [{ method: "account", amount: tl(300) }],
     { customer: ayse.id }
   );
-  const owed = (day: string) =>
+  const owed = () =>
     shop
       .call<{ rows: { values: { amount: number; days: number } }[] }>(
         "dashboard.report.page",
         {
           id: "party.debtors",
-          request: { filters: { as_of: day }, limit: 50, grouping: null },
+          request: { filters: {}, limit: 50, grouping: null },
         }
       )
       .rows.map(({ values: { amount, days } }) => [amount, days]);
   moveTo(LATER);
   const back = shop.giveBack(sale, [1]);
-  expect(owed(FIRST)).toEqual([[tl(300), 0]]);
-  expect(owed(LATER)).toEqual([[tl(200), 21]]);
+  expect(stood(shop, ayse, FIRST)).toBe(tl(300));
+  expect(owed()).toEqual([[tl(200), 21]]);
   const { rows } = shop.call<{ rows: { label: string }[] }>(
     "party.account.statement",
     { contact: ayse.id }
@@ -107,20 +117,20 @@ it("a return takes off its own day's debt: the rest is as old as the sale", () =
     version: cart.version,
     reason: "Yanlış",
   });
-  expect(owed(LATER)).toEqual([[tl(300), 21]]);
+  expect(owed()).toEqual([[tl(300), 21]]);
   expect(shop.debt(ayse)).toBe(tl(300));
   // It comes back again; what is taken off is never more than what is still owed.
   shop.giveBack(sale, [1]);
-  expect(owed(LATER)).toEqual([[tl(200), 21]]);
+  expect(owed()).toEqual([[tl(200), 21]]);
   shop.call("billing.collect", {
     contact: ayse.id,
     amount: tl(150),
     method: "cash",
   });
   shop.giveBack(sale, [1]);
-  expect(owed(LATER)).toEqual([]);
+  expect(owed()).toEqual([]);
   expect(shop.debt(ayse)).toBe(0);
-  expect(owed(FIRST)).toEqual([[tl(300), 0]]);
+  expect(stood(shop, ayse, FIRST)).toBe(tl(300));
 });
 
 it("what is undone on a later day stays on its own day and is taken off on that one", () => {
@@ -222,6 +232,8 @@ it("what is undone on a later day stays on its own day and is taken off on that 
         }
       )
       .rows.map(({ values }) => values);
+  const stoodThen = stood(shop, ayse, FIRST);
+  expect(stoodThen).toBe(tl(20));
   collected.forEach(undo);
   cancel(sold.id);
   shop.call("stock.movement.reverse", { source });
@@ -231,6 +243,7 @@ it("what is undone on a later day stays on its own day and is taken off on that 
     reason: "Yanlış fatura",
   });
   expect(changedSince(shop, FIRST, before)).toEqual([]);
+  expect(stood(shop, ayse, FIRST)).toBe(stoodThen);
 
   const total = (id: string, key: string, from: string, to: string): number =>
     rows(id, from, to).reduce((sum, row) => sum + Number(row[key]), 0);

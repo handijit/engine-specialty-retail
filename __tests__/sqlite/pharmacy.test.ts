@@ -302,7 +302,7 @@ describe("the reports of the counter", () => {
         0
       )
     ).toBe(9_000);
-    expect(page("party.debtors", { as_of: "2026-12-22" })).toSatisfy(
+    expect(page("party.debtors", {})).toSatisfy(
       (rows: { days: number }[]) => rows.every(({ days }) => days === 0)
     );
   });

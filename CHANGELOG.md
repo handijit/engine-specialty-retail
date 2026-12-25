@@ -41,13 +41,14 @@ First release: the whole Market, Kuyumcu and Eczane programs.
   (a person's "Çalışıyor" unticked) stays in its place until another tab is opened.
 - A past day's report does not change: a sale, a purchase, a loss or a debt undone on a later day stays on its own day and
   is taken off on that one, in the sales', the payments', the stock's and the debtors' reports alike; undone the same
-  day it is in none. Hareketsiz ürünler and Has stok always show today.
+  day it is in none. Hareketsiz ürünler, Has stok and Borçlular
+  always show today.
 - Help topics and guided tours of the shared tasks; a sample shop with a till's history.
 - A bulk price change is written a slice at a time: it shows how far it is, leaves the other screens
   free, is finished after the program was cut off and is taken back the same way.
 - Borçlular opened on a past day says what was owed that day: neither a later debt nor a later payment is in it.
   A return takes what was on account off on its own day, as its own line ("İade") in the statement: the rest of
-  the debt stays as old as the sale. Needs domain-party ^1.22.0.
+  the debt stays as old as the sale. Needs domain-party ^1.23.2.
 - The day end's paper says a difference in words ("Eksik 5,00 TL") and its reports have what is missing and
   what is over in a column each: no till shows negative money.
 - The past day ends name what every till lacked or had over, each in its own unit; a second till of one
@@ -91,9 +92,9 @@ First release: the whole Market, Kuyumcu and Eczane programs.
   supplier's says "Ödenen" and "Alacak". A pharmacy month's invoice shows the exam fees taken off it.
 - A person or a supplier written twice becomes one, and "Birleştirmeyi geri al" makes them two again until something new
   is written for the one that stayed.
-- Requires @handijitcom/engine-kit ^2.27.0, @handijitcom/app-kit ^8.22.0, @handijitcom/ui ^4.25.0,
+- Requires @handijitcom/engine-kit ^2.27.0, @handijitcom/app-kit ^8.22.2, @handijitcom/ui ^4.25.0,
   @handijitcom/electron ^2.7.0, @handijitcom/print ^1.6.0, @handijitcom/document-theme ^1.8.1,
   @handijitcom/doc-template ^1.8.0, @handijitcom/data ^2.19.0, @handijitcom/report ^1.8.0,
   @handijitcom/tr-codes ^1.5.0, @handijitcom/devices ^1.1.0, @handijitcom/domain-commercial-document ^2.25.0,
-  @handijitcom/domain-party ^1.22.0, @handijitcom/domain-attachment ^2.0.0, @handijitcom/domain-product ^4.0.1, @handijitcom/domain-stock ^2.8.0
+  @handijitcom/domain-party ^1.23.2, @handijitcom/domain-attachment ^2.0.0, @handijitcom/domain-product ^4.0.1, @handijitcom/domain-stock ^2.8.1
   and @handijitcom/domain-treasury ^3.16.0.

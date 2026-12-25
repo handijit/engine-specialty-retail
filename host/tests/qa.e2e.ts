@@ -17,13 +17,14 @@ import { test } from "@playwright/test";
 import { PROGRAM } from "../program";
 import { button, menu, settings, tab } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
+import { plugScale } from "./scale";
 import { asPage, screens } from "./screens";
 
 const REPORTS = join(import.meta.dirname, "../qa-report");
 const START = { company: "Demir Market", isSample: true };
 
-/** What card companies are still to pay out, by its name in ux/specialty-retail.md section 6. */
-const ALLOW = [...DEFAULT_ALLOW, "Kart alacağı"];
+/** A way to pay and what card companies are still to pay out, by their names in ux/specialty-retail.md section 6. */
+const ALLOW = [...DEFAULT_ALLOW, "Kart alacağı", "Yemek kartı"];
 
 /** The shop's own money (TASARIM section 9 speaks of people): what a till holds, what came and went. */
 const MONEY_SCREENS = [
@@ -87,6 +88,7 @@ for (let from = 0; from < ALL.length; from += GROUP) {
     test.setTimeout(30 * 60_000);
     const { app, page } = await launchHost();
     await passFirstStart(page, START);
+    await plugScale(app, page);
     const report = await runQa(page, qaOf(app, { ...ONCE, routes: group }), {
       out: join(REPORTS, `buttons-${from / GROUP}`),
       checks: ["buttons"],

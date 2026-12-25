@@ -57,6 +57,21 @@ const row =
   (text: RegExp): Step =>
   (page) =>
     openRow(page, text);
+/** Opens the row under the first of the tabs that has it: a button of its page moves it on. */
+const rowUnder =
+  (tabs: readonly RegExp[], text: RegExp): Step =>
+  async (page) => {
+    const list = page.getByRole("row", { name: text }).first();
+    for (const name of tabs) {
+      await tab(name)(page);
+      const isThere = await list
+        .waitFor({ timeout: 2_000 })
+        .then(() => true)
+        .catch(() => false);
+      if (isThere) break;
+    }
+    await openRow(page, text);
+  };
 const press =
   (name: string | RegExp): Step =>
   (page) =>
@@ -348,7 +363,8 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Tamir",
-    open: steps(at("Tamir ve emanet"), row(/kolye|bilezik/)),
+    // Under every state: "Hazır" moves it out of the first tab.
+    open: steps(at("Tamir ve emanet"), tab(/^Tümü/), row(/bilezik/)),
     tabs: ["Özet", "Fotoğraf", "Geçmiş"],
   },
   {
@@ -417,7 +433,7 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Dönem",
-    open: steps(at("Dönem sonu"), row(/SGK/)),
+    open: steps(at("Dönem sonu"), rowUnder([/^Açık/, /^Kontrol/], /SGK/)),
   },
   {
     name: "Faturalanan dönem",

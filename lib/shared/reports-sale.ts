@@ -5,7 +5,6 @@ import {
   reportColumn,
   reportFilter,
 } from "@handijitcom/report";
-import { openItemsOnSql } from "@handijitcom/domain-party";
 import { countedMovementSql } from "@handijitcom/domain-treasury";
 import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
@@ -22,6 +21,7 @@ import {
   PRODUCT_SQL,
   quantity,
   shortOver,
+  TODAY_SQL,
   TRY,
   turnId,
 } from "./report-parts";
@@ -48,6 +48,8 @@ const BY_CASHIER = {
   label: "Personele göre",
   columns: ["cashier"],
 };
+/** The days an open debt has waited. */
+const WAITED = `(julianday(${TODAY_SQL}) - julianday(o.date))`;
 const money = (key: string, label: string): ReportColumn =>
   reportColumn.money(key, label, TRY);
 
@@ -274,18 +276,14 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     description:
       "Kapanmamış her borcun kaç gündür beklediği, para birimi başına toplamıyla.",
     keywords: "veresiye alacak vade geciken",
-    source: ({ as_of: day }) => ({
-      sql: `SELECT o.movement_id AS id, c.name AS name, c.name_sort AS name_sort, c.search AS account_search,
+    source: `SELECT o.movement_id AS id, c.name AS name, c.name_sort AS name_sort, c.search AS account_search,
           ${phoneSql("c.phone")} AS phone, o.date AS day, u.due_on AS due_on, o.currency AS currency,
-          CAST(julianday(?1) - julianday(o.date) AS INTEGER) AS days, o.open_amount AS amount,
-          CASE WHEN julianday(?1) - julianday(o.date) <= 30 THEN '0–30 gün'
-            WHEN julianday(?1) - julianday(o.date) <= 60 THEN '31–60 gün'
-            WHEN julianday(?1) - julianday(o.date) <= 90 THEN '61–90 gün' ELSE '90 günden eski' END AS age
-        FROM ${openItemsOnSql("?1")} o JOIN party_account a ON a.id = o.account_id JOIN party_contact c ON c.id = a.contact_id
+          CAST(${WAITED} AS INTEGER) AS days, o.open_amount AS amount,
+          CASE WHEN ${WAITED} <= 30 THEN '0–30 gün' WHEN ${WAITED} <= 60 THEN '31–60 gün'
+            WHEN ${WAITED} <= 90 THEN '61–90 gün' ELSE '90 günden eski' END AS age
+        FROM party_open_item o JOIN party_account a ON a.id = o.account_id JOIN party_contact c ON c.id = a.contact_id
         LEFT JOIN party_item_due u ON u.movement_id = o.movement_id AND u.deleted_at IS NULL
         WHERE o.side = 'debit'`,
-      params: [day as string],
-    }),
     rowKey: "id",
     columns: [
       reportColumn.text("name", "Kişi", { sort: "name_sort", width: 28 }),
@@ -298,7 +296,7 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
         currency: { field: "currency" },
       }),
     ],
-    filters: [reportFilter.asOf(), reportFilter.account({ label: "Kişi" })],
+    filters: [reportFilter.account({ label: "Kişi" })],
     groupings: [
       { key: "name", label: "Kişiye göre", columns: ["name"] },
       { key: "age", label: "Yaşa göre", columns: ["age"] },

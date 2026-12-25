@@ -61,7 +61,7 @@ describe("the sample shop", () => {
       expect([list, shop.rows(list).length > 0]).toEqual([list, true]);
     // A phone in a report reads as it does on the screens.
     for (const [id, filters] of [
-      ["party.debtors", { as_of: "2026-12-22" }],
+      ["party.debtors", {}],
       ["claims.deposits", {}],
     ] as const)
       expect(
