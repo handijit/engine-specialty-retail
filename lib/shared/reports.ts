@@ -32,7 +32,7 @@ const LOSS_KINDS = Object.freeze([
   { value: "count_surplus", label: "Sayım fazlası" },
 ] as const);
 
-/** The engine's reports (Raporlar): the screen, printout and Excel of each come from it. */
+/** The engine's reports (Raporlar). */
 const REPORTS: readonly ReportDefinition[] = Object.freeze([
   ...SALE_REPORTS,
   defineReport({

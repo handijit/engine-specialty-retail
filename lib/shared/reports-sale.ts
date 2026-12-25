@@ -30,11 +30,14 @@ const PAYMENT_OPTIONS = [
   ...PAYMENT_TYPES.map(({ id, label }) => ({ value: id, label })),
   { value: "exchange", label: "Değişim" },
 ];
-/** A sale adds, a return takes away; what is voided on a later day turns the other way on it. */
+/** A sale adds, a return takes away. */
 const SIGN = "c.turn * CASE c.kind WHEN 'return' THEN -1 ELSE 1 END";
 const SOLD = "c.kind IN ('sale', 'return')";
+const TOTALS = `SUM(c.kind = 'sale' AND c.turn = 1) AS sales,
+  SUM(CASE c.kind WHEN 'sale' THEN c.turn * c.total ELSE 0 END) AS sold,
+  SUM(CASE c.kind WHEN 'return' THEN c.turn * c.total ELSE 0 END) AS returned`;
 const HOUR = "substr(datetime(c.at, '+3 hours'), 12, 2)";
-/** What a line's goods cost, by the stock's own movements; those that took a voided sale back are not its cost. */
+/** What a line's goods cost, by the stock but not by a void. */
 const COST = `COALESCE((SELECT SUM(CAST(ROUND(CAST(m.quantity AS REAL) * m.unit_cost / 1000000) AS INTEGER))
   FROM stock_movement m WHERE m.source_type = 'pos.cart' AND m.source_id = l.cart_id AND m.reverses_id IS NULL
     AND m.source_line_id = COALESCE(l.return_of_line_id, l.id)), 0)`;
@@ -63,8 +66,7 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     keywords: "günlük satış kazanç",
     source: (values) => ({
       sql: `SELECT c.day || '|' || ${HOUR} AS id, c.day AS day, ${HOUR} || ':00' AS hour,
-          SUM(c.kind = 'sale' AND c.turn = 1) AS sales, SUM(CASE c.kind WHEN 'sale' THEN c.turn * c.total ELSE 0 END) AS sold,
-          SUM(CASE c.kind WHEN 'return' THEN c.turn * c.total ELSE 0 END) AS returned, SUM(${SIGN} * c.total) AS net
+          ${TOTALS}, SUM(${SIGN} * c.total) AS net
         FROM ${CART_DAYS_SQL} c WHERE ${SOLD} AND c.day BETWEEN ? AND ? GROUP BY c.day, hour`,
       params: [...periodDays(values)],
     }),
@@ -194,10 +196,7 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     description: "Her çalışanın satışı, iadesi, iptali ve verdiği indirim.",
     keywords: "personel iptal iade",
     source: (values) => ({
-      sql: `SELECT ${CASHIER_SQL}, SUM(c.kind = 'sale' AND c.turn = 1) AS sales,
-          SUM(CASE c.kind WHEN 'sale' THEN c.turn * c.total ELSE 0 END) AS sold,
-          SUM(CASE c.kind WHEN 'return' THEN c.turn * c.total ELSE 0 END) AS returned,
-          SUM(c.turn < 1) AS voided,
+      sql: `SELECT ${CASHIER_SQL}, ${TOTALS}, SUM(c.turn < 1) AS voided,
           SUM(CASE WHEN c.kind = 'sale' THEN c.turn * (SELECT COALESCE(SUM(l.line_discount
             + l.cart_discount), 0) FROM pos_cart_line l WHERE l.cart_id = c.id AND l.deleted_at IS NULL) ELSE 0 END)
             AS discount
