@@ -302,8 +302,8 @@ describe("the reports of the counter", () => {
         0
       )
     ).toBe(9_000);
-    expect(page("party.debtors", {})).toSatisfy(
-      (rows: { days: number }[]) => rows.every(({ days }) => days === 0)
+    expect(page("party.debtors", {})).toSatisfy((rows: { days: number }[]) =>
+      rows.every(({ days }) => days === 0)
     );
   });
 });
