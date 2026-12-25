@@ -57,9 +57,10 @@ const PAPER_DAYS_SQL = `(SELECT * FROM (SELECT d.*, 1 AS turn, d.date AS day, ${
   UNION ALL SELECT * FROM (SELECT d.*, -1 AS turn, ${CANCELLED_ON} AS day, ${CANCELLED_ON} AS ended FROM ${PAPERS})
     WHERE ended > MAX(date, report_day(created_at)))`;
 
-/** A movement of stock (`m`) unless it was taken back on its own day: a later day's undoing is a row of that day. */
+/** A movement of stock (`m`) unless it was taken back on its own day: a later day's undoing is a row of that day.
+ * The plus keeps SQLite off the index of the day, which would read the whole day for every row. */
 const MOVED_SQL = `NOT EXISTS (SELECT 1 FROM stock_movement x
-  WHERE x.date = m.date AND (x.reverses_id = m.id OR x.id = m.reverses_id))`;
+  WHERE +x.date = m.date AND (x.reverses_id = m.id OR x.id = m.reverses_id))`;
 
 /** The shop's day, for a report of what is there now (the dashboard's module defines it). */
 const TODAY_SQL = "(SELECT retail_today())";
