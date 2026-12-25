@@ -6,6 +6,7 @@ import {
   reportFilter,
 } from "@handijitcom/report";
 import { openItemsOnSql } from "@handijitcom/domain-party";
+import { countedMovementSql } from "@handijitcom/domain-treasury";
 import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
 import { PAYMENT_TYPES } from "./payments";
@@ -248,7 +249,8 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     keywords: "pos bloke banka komisyon",
     source: `SELECT m.id AS id, m.date AS day, a.name AS account, COALESCE(m.description, '') AS note,
         MAX(m.amount, 0) AS came, MAX(-m.amount, 0) AS went, m.amount AS net
-      FROM treasury_movement m JOIN treasury_account a ON a.id = m.account_id WHERE a.kind = 'pos'`,
+      FROM treasury_movement m JOIN treasury_account a ON a.id = m.account_id
+      WHERE a.kind = 'pos' AND ${countedMovementSql("m")}`,
     rowKey: "id",
     columns: [
       reportColumn.day("day", "Gün"),

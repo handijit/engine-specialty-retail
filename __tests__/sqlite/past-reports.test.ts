@@ -141,7 +141,11 @@ it("what is undone on a later day stays on its own day and is taken off on that 
       discount: { amount: tl(20), reason: "Eski müşteri" },
     });
     shop.head({ customer: ayse.id });
-    return shop.complete([cash(80), { method: "account", amount: tl(100) }]);
+    return shop.complete([
+      cash(50),
+      { method: "card", amount: tl(30) },
+      { method: "account", amount: tl(100) },
+    ]);
   };
   const cancel = (sale: string): void => {
     const { cart } = shop.call<{ cart: { id: string; version: number } }>(
@@ -184,6 +188,17 @@ it("what is undone on a later day stays on its own day and is taken off on that 
   // Voided the same day: in no report but the cashier's count.
   cancel(sell().id);
   const sold = sell();
+  const collect = (method: string) =>
+    shop.call<{ id: string }>("billing.collect", {
+      contact: ayse.id,
+      amount: tl(40),
+      method,
+    }).id;
+  const undo = (movement: string): void => {
+    shop.call("billing.collect.reverse", { movement, reason: "Yanlış kişi" });
+  };
+  undo(collect("card"));
+  const collected = [collect("card"), collect("cash")];
   const before = reportsOn(shop, FIRST);
   for (const id of ["pos.discounts", "stock.losses", "purchase.products"])
     expect(before[id], id).not.toBe("");
@@ -207,6 +222,7 @@ it("what is undone on a later day stays on its own day and is taken off on that 
         }
       )
       .rows.map(({ values }) => values);
+  collected.forEach(undo);
   cancel(sold.id);
   shop.call("stock.movement.reverse", { source });
   shop.call("purchase.receiving.cancel", {
@@ -236,6 +252,15 @@ it("what is undone on a later day stays on its own day and is taken off on that 
   expect(total("treasury.cashiers", "sales", FIRST, FIRST)).toBe(1);
   expect(total("treasury.cashiers", "voided", FIRST, FIRST)).toBe(1);
   expect(total("treasury.cashiers", "voided", NEXT, NEXT)).toBe(1);
+  // The card's: 30 of the sale and 40 collected, back on the day they were undone.
+  for (const [day, came, went] of [
+    [FIRST, tl(70), 0],
+    [NEXT, 0, tl(70)],
+  ] as const)
+    expect([
+      total("treasury.claims", "came", day, day),
+      total("treasury.claims", "went", day, day),
+    ]).toEqual([came, went]);
   expect(total("stock.losses", "value", FIRST, NEXT)).toBe(0);
   expect(total("purchase.suppliers", "net", FIRST, NEXT)).toBe(0);
   expect(shop.debt(ayse)).toBe(0);

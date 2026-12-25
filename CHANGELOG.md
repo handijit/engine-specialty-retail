@@ -96,4 +96,4 @@ First release: the whole Market, Kuyumcu and Eczane programs.
   @handijitcom/doc-template ^1.8.0, @handijitcom/data ^2.19.0, @handijitcom/report ^1.8.0,
   @handijitcom/tr-codes ^1.5.0, @handijitcom/devices ^1.1.0, @handijitcom/domain-commercial-document ^2.25.0,
   @handijitcom/domain-party ^1.22.0, @handijitcom/domain-attachment ^2.0.0, @handijitcom/domain-product ^4.0.1, @handijitcom/domain-stock ^2.8.0
-  and @handijitcom/domain-treasury ^3.14.1.
+  and @handijitcom/domain-treasury ^3.16.0.
