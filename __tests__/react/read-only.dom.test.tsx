@@ -1,5 +1,11 @@
 // A program whose license ended opens no form: not from the help, not from a notice, not by a button.
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import {
+  cleanup,
+  createEvent,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { LICENSE_TEXTS } from "@handijitcom/license";
 import { expect, it } from "vitest";
 
@@ -28,16 +34,25 @@ const heading = (): string =>
 const open = async (own?: Readonly<Record<string, unknown>>): Promise<void> => {
   show(openShop(), own);
   await press("link", "Personel");
+  // The license's state comes after the page: until then nothing is greyed.
+  if (own === ENDED)
+    await waitFor(() => {
+      expect(document.querySelector("[data-read-only]")).not.toBeNull();
+    });
 };
 const followHelp = async (article: string): Promise<void> => {
   await press("link", "Yardım");
   await press("button", new RegExp(`^${article}`, "u"));
   await press("button", "Bu ekrana git");
 };
-/** Reads a barcode nobody registered, as a scanner types it. */
+/** Reads a barcode nobody registered, as a scanner types it: at its pace on a busy machine too. */
 const scan = async (): Promise<void> => {
-  for (const key of [..."8690000000012", "Enter"])
-    fireEvent.keyDown(document.body, { key });
+  const start = performance.now();
+  for (const [at, key] of [..."8690000000012", "Enter"].entries()) {
+    const event = createEvent.keyDown(document.body, { key });
+    Object.defineProperty(event, "timeStamp", { value: start + at });
+    fireEvent(document.body, event);
+  }
   await settled();
   await screen.findByText(/8690000000012 kayıtlı değil/u);
 };
