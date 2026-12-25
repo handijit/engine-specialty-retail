@@ -275,10 +275,7 @@ describe("the reports", () => {
       ["Çay", 12_000],
     ]);
     expect(page(shop, "stock.value", { product: "cay" }).total).toBe(1);
-    expect(page(shop, "stock.idle", { as_of: TODAY, days: 1 }).total).toBe(0);
-    expect(
-      page(shop, "stock.idle", { as_of: "2027-03-01", days: 60 }).total
-    ).toBe(2);
+    expect(page(shop, "stock.idle", { days: 1 }).total).toBe(0);
     expect(page(shop, "stock.losses", period).rows).toEqual([
       expect.objectContaining({
         name: "Süt",

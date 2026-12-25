@@ -123,6 +123,124 @@ it("a return takes off its own day's debt: the rest is as old as the sale", () =
   expect(owed(FIRST)).toEqual([[tl(300), 0]]);
 });
 
+it("what is undone on a later day stays on its own day and is taken off on that one", () => {
+  const NEXT = "2026-12-02";
+  const { moveTo, now } = clock();
+  const shop = openCounter(openShop({ now }));
+  const ayse = shop.save("party.contact", { name: "Ayşe", kind: "customer" });
+  const tea = shop.stocked({ name: "Çay", sale_price: 100 * ONE });
+  const [broken] = shop.call<{ id: string }[]>("stock.reasons", {
+    scope: "scrap",
+  });
+  /** A sale with a discount given by hand, more than half of it on account. */
+  const sell = () => {
+    const { id, version } = shop.add(tea, 2);
+    shop.call("pos.cart.discount", {
+      cart: id,
+      version,
+      discount: { amount: tl(20), reason: "Eski müşteri" },
+    });
+    shop.head({ customer: ayse.id });
+    return shop.complete([cash(80), { method: "account", amount: tl(100) }]);
+  };
+  const cancel = (sale: string): void => {
+    const { cart } = shop.call<{ cart: { id: string; version: number } }>(
+      "pos.sale.detail",
+      { sale }
+    );
+    shop.call("pos.cart.void", {
+      cart: cart.id,
+      version: cart.version,
+      reason: "Yanlış",
+    });
+  };
+  const receiving = shop.call<Row>("purchase.receiving.start", {
+    source: "manual",
+    supplier: shop.supplier().id,
+    number: "F1",
+  });
+  shop.call("purchase.receiving.line", {
+    id: receiving.id,
+    product: tea.id,
+    quantity: 3 * ONE,
+    unitPrice: 50 * ONE,
+  });
+  shop.call("purchase.receiving.scan", {
+    id: receiving.id,
+    product: tea.id,
+    quantity: 3 * ONE,
+  });
+  const version = () =>
+    shop.call<Row>("purchase.receiving:get", receiving.id).version;
+  shop.call("purchase.receiving.post", {
+    id: receiving.id,
+    version: version(),
+  });
+  const { source } = shop.call<{ source: string }>("stock.scrap", {
+    product: tea.id,
+    quantity: ONE,
+    reason: broken?.id,
+  });
+  // Voided the same day: in no report but the cashier's count.
+  cancel(sell().id);
+  const sold = sell();
+  const before = reportsOn(shop, FIRST);
+  for (const id of ["pos.discounts", "stock.losses", "purchase.products"])
+    expect(before[id], id).not.toBe("");
+
+  moveTo(NEXT);
+  const rows = (id: string, from: string, to: string) =>
+    shop
+      .call<{ rows: { values: Record<string, unknown> }[] }>(
+        "dashboard.report.page",
+        {
+          id,
+          request: {
+            filters: Object.fromEntries(
+              (REPORTS.find((report) => report.id === id)?.filters ?? [])
+                .filter(({ type }) => type === "dateRange")
+                .map(({ key }) => [key, { from, to }])
+            ),
+            limit: 50,
+            grouping: null,
+          },
+        }
+      )
+      .rows.map(({ values }) => values);
+  cancel(sold.id);
+  shop.call("stock.movement.reverse", { source });
+  shop.call("purchase.receiving.cancel", {
+    id: receiving.id,
+    version: version(),
+    reason: "Yanlış fatura",
+  });
+  expect(changedSince(shop, FIRST, before)).toEqual([]);
+
+  const total = (id: string, key: string, from: string, to: string): number =>
+    rows(id, from, to).reduce((sum, row) => sum + Number(row[key]), 0);
+  // The sales' reports and the payments' agree on each of the days and over both.
+  for (const [from, to, amount] of [
+    [FIRST, FIRST, tl(180)],
+    [NEXT, NEXT, tl(-180)],
+    [FIRST, NEXT, 0],
+  ] as const) {
+    expect(total("pos.turnover", "net", from, to)).toBe(amount);
+    expect(total("pos.products", "gross", from, to)).toBe(amount);
+    expect(total("treasury.cashiers", "sold", from, to)).toBe(amount);
+    expect(total("treasury.payments", "net", from, to)).toBe(amount);
+  }
+  // What the goods cost comes back with them, at the price they left at.
+  expect(total("pos.products", "cost", FIRST, FIRST)).toBeGreaterThan(0);
+  expect(total("pos.products", "cost", FIRST, NEXT)).toBe(0);
+  expect(total("pos.discounts", "amount", NEXT, NEXT)).toBe(tl(-20));
+  expect(total("treasury.cashiers", "sales", FIRST, FIRST)).toBe(1);
+  expect(total("treasury.cashiers", "voided", FIRST, FIRST)).toBe(1);
+  expect(total("treasury.cashiers", "voided", NEXT, NEXT)).toBe(1);
+  expect(total("stock.losses", "value", FIRST, NEXT)).toBe(0);
+  expect(total("purchase.suppliers", "net", FIRST, NEXT)).toBe(0);
+  expect(shop.debt(ayse)).toBe(0);
+});
+
 it("a jeweller's past day keeps its gold, its debts in gold and its money", () => {
   const { moveTo, now } = clock();
   const shop = openJeweller({ now });

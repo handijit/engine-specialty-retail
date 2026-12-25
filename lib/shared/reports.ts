@@ -11,12 +11,14 @@ import { LOTS_IN_STOCK_SQL } from "./lots";
 import {
   BY_GROUP,
   GROUP_COLUMN,
+  MOVED_SQL,
   PRODUCT_COLUMNS,
   PRODUCT_FILTER,
   PRODUCT_JOIN,
   PRODUCT_SQL,
   quantity,
-  STANDING_SQL,
+  PAPER_DAYS_SQL,
+  TODAY_SQL,
   TRY,
   worth,
 } from "./report-parts";
@@ -61,14 +63,14 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
     title: "Hareketsiz ürünler",
     description: "Stokta duran ve seçilen süredir hiç çıkmayan ürünler.",
     keywords: "satılmayan ölü stok",
-    source: ({ as_of: day, days }) => ({
+    source: ({ days }) => ({
       sql: `SELECT * FROM (SELECT v.id AS id, ${PRODUCT_SQL}, t.quantity AS quantity, t.value AS value,
           (SELECT MAX(d.date) FROM stock_daily d WHERE d.variant_id = v.id AND d.issued > 0) AS last_out,
           (SELECT MIN(d.date) FROM stock_daily d WHERE d.variant_id = v.id) AS first_in
         FROM stock_item_total t JOIN product_variant v ON v.id = t.variant_id ${PRODUCT_JOIN}
         WHERE t.quantity > 0 AND p.deleted_at IS NULL)
-        WHERE COALESCE(last_out, first_in) <= date(?, '-' || ? || ' days')`,
-      params: [day as string, days as number],
+        WHERE COALESCE(last_out, first_in) <= date(${TODAY_SQL}, '-' || ? || ' days')`,
+      params: [days as number],
     }),
     rowKey: "id",
     columns: [
@@ -80,7 +82,6 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
       reportColumn.day("first_in", "İlk giriş"),
     ],
     filters: [
-      reportFilter.asOf(),
       {
         key: "days",
         label: "Kaç gündür",
@@ -102,12 +103,12 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
     description: "Zayi olan, sayımda eksik ve fazla çıkan ürünler, değeriyle.",
     keywords: "fire kayıp",
     source: `SELECT m.id AS id, m.date AS date, ${PRODUCT_SQL}, ${labelSql("m.kind", LOSS_KINDS)} AS kind_name,
-        m.kind AS kind, COALESCE(r.name, '') AS reason, m.direction * m.quantity AS quantity,
+        m.kind AS kind, CASE WHEN m.reverses_id IS NULL THEN COALESCE(r.name, '') ELSE 'Geri alındı' END AS reason,
+        m.direction * m.quantity AS quantity,
         m.direction * ${worth("m.quantity", "m.unit_cost")} AS value
       FROM stock_movement m JOIN product_variant v ON v.id = m.variant_id ${PRODUCT_JOIN}
       LEFT JOIN stock_reason r ON r.id = m.reason_id
-      WHERE m.kind IN ('scrap', 'count_shortage', 'count_surplus') AND m.reverses_id IS NULL
-        AND NOT EXISTS (SELECT 1 FROM stock_movement x WHERE x.reverses_id = m.id)`,
+      WHERE m.kind IN ('scrap', 'count_shortage', 'count_surplus') AND ${MOVED_SQL}`,
     rowKey: "id",
     columns: [
       reportColumn.day("date", "Tarih"),
@@ -143,14 +144,13 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
       const [from, to] = periodDays(values);
       return {
         sql: `SELECT c.id AS id, c.name AS name, c.name_sort AS name_sort, c.search AS account_search,
-            SUM(d.type = 'purchase_invoice') AS documents,
-            SUM(CASE WHEN d.type = 'purchase_invoice' THEN d.subtotal ELSE 0 END) AS bought,
-            SUM(CASE WHEN d.type = 'purchase_return' THEN d.subtotal ELSE 0 END) AS returned,
-            SUM(CASE WHEN d.type = 'purchase_invoice' THEN d.payable_amount ELSE -d.payable_amount END) AS net
-          FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
+            SUM(d.type = 'purchase_invoice' AND d.turn = 1) AS documents,
+            SUM(CASE WHEN d.type = 'purchase_invoice' THEN d.turn * d.subtotal ELSE 0 END) AS bought,
+            SUM(CASE WHEN d.type = 'purchase_return' THEN d.turn * d.subtotal ELSE 0 END) AS returned,
+            SUM(CASE WHEN d.type = 'purchase_invoice' THEN d.turn * d.payable_amount ELSE -d.turn * d.payable_amount END) AS net
+          FROM ${PAPER_DAYS_SQL} d JOIN party_account a ON a.id = d.account_id
           JOIN party_contact c ON c.id = a.contact_id
-          WHERE d.type IN ('purchase_invoice', 'purchase_return') AND ${STANDING_SQL}
-            AND d.date BETWEEN ? AND ? GROUP BY c.id`,
+          WHERE d.day BETWEEN ? AND ? GROUP BY c.id`,
         params: [from, to],
       };
     },
@@ -179,14 +179,15 @@ const REPORTS: readonly ReportDefinition[] = Object.freeze([
       const [from, to] = periodDays(values);
       return {
         sql: `SELECT m.variant_id || '|' || c.id AS id, ${PRODUCT_SQL}, c.name AS supplier, c.name_sort AS supplier_sort,
-            c.search AS account_search, SUM(m.quantity) AS quantity,
-            ${worth("SUM(CAST(m.quantity AS REAL) * m.unit_cost)", "1")} AS value,
-            CAST(ROUND(SUM(CAST(m.quantity AS REAL) * m.unit_cost) / SUM(m.quantity) / 100) AS INTEGER) AS cost
+            c.search AS account_search, SUM(m.direction * m.quantity) AS quantity,
+            ${worth("SUM(CAST(m.direction * m.quantity AS REAL) * m.unit_cost)", "1")} AS value,
+            COALESCE(CAST(ROUND(SUM(CAST(m.direction * m.quantity AS REAL) * m.unit_cost)
+              / NULLIF(SUM(m.direction * m.quantity), 0) / 100) AS INTEGER), 0) AS cost
           FROM stock_movement m JOIN product_variant v ON v.id = m.variant_id ${PRODUCT_JOIN}
           JOIN commercialdocument_document d ON d.id = m.source_id JOIN party_account a ON a.id = d.account_id
           JOIN party_contact c ON c.id = a.contact_id
           WHERE m.source_type = 'commercialdocument.document' AND d.type = 'purchase_invoice'
-            AND ${STANDING_SQL} AND m.direction = 1 AND m.reverses_id IS NULL
+            AND m.direction = CASE WHEN m.reverses_id IS NULL THEN 1 ELSE -1 END AND ${MOVED_SQL}
             AND m.date BETWEEN ? AND ? GROUP BY m.variant_id, c.id`,
         params: [from, to],
       };

@@ -472,7 +472,7 @@ describe("Has stok", () => {
       {
         id: "idcheck.gold-stock",
         request: {
-          filters: { as_of: "2026-12-22" },
+          filters: {},
           limit: 10,
           grouping: null,
         },

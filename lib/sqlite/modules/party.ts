@@ -99,7 +99,7 @@ const partyModule = (
             debts: accounts.openDebts(id).map((debt) => ({
               movement: debt.movement.id,
               label: debt.label,
-              date: debt.movement.date,
+              date: debt.movement.countsFrom ?? debt.movement.date,
               open: debt.movement.openAmount,
               dueOn: debt.dueOn,
               isOverdue: debt.overdue,

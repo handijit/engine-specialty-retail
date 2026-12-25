@@ -9,12 +9,15 @@ import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
 import { CARATS, COIN_GRAMS, coinCarat, finenessOf } from "./gold";
 import {
+  CART_DAYS_SQL,
   GROUP_COLUMN,
   phoneSql,
   PRODUCT_SQL,
   PRODUCT_JOIN,
   shortOver,
+  TODAY_SQL,
   TRY,
+  turnId,
 } from "./report-parts";
 import { CLAIM_KINDS, NOTICE_KINDS } from "./records/claims";
 import { JOB_KINDS, JOB_STATUSES } from "./records/repairs";
@@ -249,10 +252,9 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
     description:
       "Eldeki takı, sarrafiye ve hurdanın gramı, hası ve günün has fiyatıyla değeri.",
     keywords: "altın ayar milyem gram",
-    source: ({ as_of: day }) => ({
-      sql: `SELECT id, name, name_sort, group_name, group_sort, carat, pieces, gross, fine,
+    source: `SELECT id, name, name_sort, group_name, group_sort, carat, pieces, gross, fine,
           CAST(ROUND(CAST(fine AS REAL) * (SELECT COALESCE(g.buy_price, g.sell_price) FROM retail_daily_price g
-            WHERE g.kind = 'daily' AND g.price_key = 'gold.24' AND g.priced_on <= ?
+            WHERE g.kind = 'daily' AND g.price_key = 'gold.24' AND g.priced_on <= ${TODAY_SQL}
               AND g.deleted_at IS NULL ORDER BY g.priced_on DESC LIMIT 1) / 1000000) AS INTEGER) AS value
         FROM (
           SELECT v.id AS id, ${PRODUCT_SQL}, ${CARAT_SQL} || ' ayar' AS carat, COUNT(*) AS pieces,
@@ -269,8 +271,6 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
             ${COIN_FINE_SQL("t.quantity")}
           FROM stock_item_total t JOIN product_variant v ON v.id = t.variant_id ${PRODUCT_JOIN}
           WHERE t.quantity > 0 AND json_extract(p.custom_json, '$.gold') = 'coin')`,
-      params: [day as string],
-    }),
     rowKey: "id",
     columns: [
       reportColumn.text("name", "Ürün", { sort: "name_sort", width: 28 }),
@@ -281,7 +281,6 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
       grams("fine", "Has"),
       money("value", "Has değeri"),
     ],
-    filters: [reportFilter.asOf()],
     groupings: [
       { key: "carat", label: "Ayara göre", columns: ["carat"] },
       { key: "group", label: "Gruba göre", columns: ["group_name"] },
@@ -296,18 +295,19 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
       "Tezgâhta alınan ve ödemede verilen altın: gramı, hası ve ödenen değer.",
     keywords: "bozdurma eski altın",
     source: `SELECT * FROM (
-        SELECT l.id AS id, c.business_day AS day, c.receipt_no AS number, c.customer_name AS person, l.name AS name,
-          u.symbol AS unit, l.quantity AS gross, COALESCE(json_extract(l.price_basis, '$.fine'), ${COIN_FINE_SQL("l.quantity")}) AS fine,
-          l.total AS value, 'Alım' AS kind_name
-        FROM pos_cart_line l JOIN pos_cart c ON c.id = l.cart_id JOIN product_variant v ON v.id = l.item_id
+        SELECT ${turnId("l.id")} AS id, c.day AS day, c.receipt_no AS number, c.customer_name AS person, l.name AS name,
+          u.symbol AS unit, c.turn * l.quantity AS gross,
+          c.turn * COALESCE(json_extract(l.price_basis, '$.fine'), ${COIN_FINE_SQL("l.quantity")}) AS fine,
+          c.turn * l.total AS value, 'Alım' AS kind_name
+        FROM ${CART_DAYS_SQL} c JOIN pos_cart_line l ON l.cart_id = c.id JOIN product_variant v ON v.id = l.item_id
         JOIN product_product p ON p.id = v.product_id JOIN product_unit u ON u.id = p.base_unit_id
-        WHERE c.kind = 'purchase' AND c.status = 'completed' AND l.deleted_at IS NULL
-        UNION ALL SELECT g.id, c.business_day, c.receipt_no, c.customer_name, p.name, u.symbol, g.gross_qty,
-          COALESCE(g.fine_qty, ${COIN_FINE_SQL("g.gross_qty")}), g.value, 'Ödemede'
-        FROM retail_goods_tender g JOIN pos_payment y ON y.id = g.payment_id JOIN pos_cart c ON c.id = y.cart_id
+        WHERE c.kind = 'purchase' AND l.deleted_at IS NULL
+        UNION ALL SELECT ${turnId("g.id")}, c.day, c.receipt_no, c.customer_name, p.name, u.symbol, c.turn * g.gross_qty,
+          c.turn * COALESCE(g.fine_qty, ${COIN_FINE_SQL("g.gross_qty")}), c.turn * g.value, 'Ödemede'
+        FROM retail_goods_tender g JOIN pos_payment y ON y.id = g.payment_id JOIN ${CART_DAYS_SQL} c ON c.id = y.cart_id
         JOIN product_variant v ON v.id = g.variant_id JOIN product_product p ON p.id = v.product_id
         JOIN product_unit u ON u.id = p.base_unit_id
-        WHERE c.kind = 'sale' AND c.status = 'completed' AND y.direction = 1)`,
+        WHERE c.kind = 'sale' AND y.direction = 1)`,
     rowKey: "id",
     columns: [
       reportColumn.day("day", "Gün"),
@@ -372,12 +372,12 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
     title: "Kimlik kaydı alınan işlemler",
     description: "Kimliği yazılan satış ve alımlar.",
     keywords: "masak kimlik tespit",
-    source: `SELECT r.id AS id, c.business_day AS day, c.receipt_no AS number,
-        CASE c.kind WHEN 'purchase' THEN 'Alım' ELSE 'Satış' END AS kind_name, r.full_name AS person,
-        r.national_id AS national_id, c.total AS total,
+    source: `SELECT ${turnId("r.id")} AS id, c.day AS day, c.receipt_no AS number,
+        CASE c.kind WHEN 'purchase' THEN 'Alım' ELSE 'Satış' END || CASE c.turn WHEN 1 THEN '' ELSE ' iptali' END AS kind_name, r.full_name AS person,
+        r.national_id AS national_id, c.turn * c.total AS total,
         CASE WHEN r.attachment_id IS NULL THEN 'Yok' ELSE 'Var' END AS image
-      FROM retail_id_record r JOIN pos_cart c ON c.id = r.subject_id
-      WHERE r.subject_type = 'pos.cart' AND c.status = 'completed'`,
+      FROM retail_id_record r JOIN ${CART_DAYS_SQL} c ON c.id = r.subject_id
+      WHERE r.subject_type = 'pos.cart'`,
     rowKey: "id",
     columns: [
       reportColumn.day("day", "Gün"),

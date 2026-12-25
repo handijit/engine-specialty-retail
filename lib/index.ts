@@ -59,6 +59,7 @@ export {
   SERVICE_RECORDS,
 } from "./shared/records";
 export * from "./shared/records/index";
+export { CART_DAYS_SQL } from "./shared/report-parts";
 export { REPORT_GROUPS, REPORTS } from "./shared/reports";
 export { sheetLines } from "./shared/sheet-lines";
 export type { SheetCell, SheetLine } from "./shared/sheet-lines";

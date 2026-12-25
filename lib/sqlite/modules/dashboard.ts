@@ -1,4 +1,5 @@
 import {
+  CART_DAYS_SQL,
   LOTS_IN_STOCK_SQL,
   REPORT_GROUPS,
   REPORTS,
@@ -31,6 +32,8 @@ const dashboardModule = ({
   shop,
 }: RetailWorld): OperationTable => {
   registerReportFunctions(db.raw);
+  // `TODAY_SQL`: the shop's day, as the reports of what is there now count to it.
+  db.raw.function("retail_today", () => clock.today());
   const reports = createReportOperations({
     db: db.raw,
     definitions: () => REPORTS,
@@ -56,13 +59,12 @@ const dashboardModule = ({
   /** The day's money and gold sold, the day still open and what the counter waits for. */
   const counter = (today: string) => {
     const { fine, pieces, sold } = read.one(
-      `SELECT COALESCE(SUM(CASE c.kind WHEN 'return' THEN -c.total ELSE c.total END), 0) AS sold,
-          COALESCE(SUM(c.kind = 'sale'), 0) AS pieces,
-          COALESCE(SUM((SELECT SUM(CASE c.kind WHEN 'return' THEN -1 ELSE 1 END
+      `SELECT COALESCE(SUM(c.turn * CASE c.kind WHEN 'return' THEN -c.total ELSE c.total END), 0) AS sold,
+          COALESCE(SUM(c.kind = 'sale' AND c.turn = 1), 0) AS pieces,
+          COALESCE(SUM(c.turn * (SELECT SUM(CASE c.kind WHEN 'return' THEN -1 ELSE 1 END
             * COALESCE(json_extract(l.price_basis, '$.fine') * l.quantity / 10000, 0))
             FROM pos_cart_line l WHERE l.cart_id = c.id AND l.deleted_at IS NULL)), 0) AS fine
-        FROM pos_cart c WHERE c.kind IN ('sale', 'return') AND c.status = 'completed' AND c.business_day = ?
-          AND c.deleted_at IS NULL`,
+        FROM ${CART_DAYS_SQL} c WHERE c.kind IN ('sale', 'return') AND c.day = ?`,
       today
     ) as { sold: number; pieces: number; fine: number };
     return {

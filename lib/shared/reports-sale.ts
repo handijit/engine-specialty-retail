@@ -10,7 +10,9 @@ import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
 import { PAYMENT_TYPES } from "./payments";
 import {
+  ALL_CART_DAYS_SQL,
   BY_GROUP,
+  CART_DAYS_SQL,
   GROUP_COLUMN,
   phoneSql,
   PRODUCT_COLUMNS,
@@ -20,19 +22,24 @@ import {
   quantity,
   shortOver,
   TRY,
+  turnId,
 } from "./report-parts";
 
 const PAYMENT_OPTIONS = [
   ...PAYMENT_TYPES.map(({ id, label }) => ({ value: id, label })),
   { value: "exchange", label: "Değişim" },
 ];
-/** A sale adds, a return takes away; a voided one is as if it never was. */
-const SIGN = "CASE c.kind WHEN 'return' THEN -1 ELSE 1 END";
-const SOLD = "c.kind IN ('sale', 'return') AND c.status = 'completed'";
-/** What a line's goods cost, by the stock's own movements. */
+/** A sale adds, a return takes away; what is voided on a later day turns the other way on it. */
+const SIGN = "c.turn * CASE c.kind WHEN 'return' THEN -1 ELSE 1 END";
+const SOLD = "c.kind IN ('sale', 'return')";
+const HOUR = "substr(datetime(c.at, '+3 hours'), 12, 2)";
+/** What a line's goods cost, by the stock's own movements; those that took a voided sale back are not its cost. */
 const COST = `COALESCE((SELECT SUM(CAST(ROUND(CAST(m.quantity AS REAL) * m.unit_cost / 1000000) AS INTEGER))
-  FROM stock_movement m WHERE m.source_type = 'pos.cart' AND m.source_id = l.cart_id
+  FROM stock_movement m WHERE m.source_type = 'pos.cart' AND m.source_id = l.cart_id AND m.reverses_id IS NULL
     AND m.source_line_id = COALESCE(l.return_of_line_id, l.id)), 0)`;
+/** Why; of what is taken back, why it was voided. */
+const why = (reason: string): string =>
+  `CASE c.turn WHEN 1 THEN ${reason} ELSE 'İptal: ' || c.void_reason END`;
 const CASHIER = reportColumn.text("cashier", "Personel", { width: 20 });
 const CASHIER_SQL = "COALESCE(NULLIF(c.staff_name, ''), '–') AS cashier";
 const BY_CASHIER = {
@@ -52,11 +59,10 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     description: "Her günün ve saatin satışı, iadesi ve kalanı, KDV dahil.",
     keywords: "günlük satış kazanç",
     source: (values) => ({
-      sql: `SELECT c.business_day || '|' || substr(datetime(c.completed_at, '+3 hours'), 12, 2) AS id,
-          c.business_day AS day, substr(datetime(c.completed_at, '+3 hours'), 12, 2) || ':00' AS hour,
-          SUM(c.kind = 'sale') AS sales, SUM(CASE c.kind WHEN 'sale' THEN c.total ELSE 0 END) AS sold,
-          SUM(CASE c.kind WHEN 'return' THEN c.total ELSE 0 END) AS returned, SUM(${SIGN} * c.total) AS net
-        FROM pos_cart c WHERE ${SOLD} AND c.business_day BETWEEN ? AND ? GROUP BY day, hour`,
+      sql: `SELECT c.day || '|' || ${HOUR} AS id, c.day AS day, ${HOUR} || ':00' AS hour,
+          SUM(c.kind = 'sale' AND c.turn = 1) AS sales, SUM(CASE c.kind WHEN 'sale' THEN c.turn * c.total ELSE 0 END) AS sold,
+          SUM(CASE c.kind WHEN 'return' THEN c.turn * c.total ELSE 0 END) AS returned, SUM(${SIGN} * c.total) AS net
+        FROM ${CART_DAYS_SQL} c WHERE ${SOLD} AND c.day BETWEEN ? AND ? GROUP BY c.day, hour`,
       params: [...periodDays(values)],
     }),
     rowKey: "id",
@@ -87,9 +93,9 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
       sql: `SELECT v.id AS id, ${PRODUCT_SQL}, SUM(${SIGN} * l.quantity) AS quantity,
           SUM(${SIGN} * l.total) AS gross, SUM(${SIGN} * (l.total - l.vat)) AS net, SUM(${SIGN} * ${COST}) AS cost,
           SUM(${SIGN} * (l.total - l.vat - ${COST})) AS profit
-        FROM pos_cart c JOIN pos_cart_line l ON l.cart_id = c.id AND l.deleted_at IS NULL
+        FROM ${CART_DAYS_SQL} c JOIN pos_cart_line l ON l.cart_id = c.id AND l.deleted_at IS NULL
         JOIN product_variant v ON v.id = l.item_id ${PRODUCT_JOIN}
-        WHERE ${SOLD} AND c.business_day BETWEEN ? AND ? GROUP BY v.id`,
+        WHERE ${SOLD} AND c.day BETWEEN ? AND ? GROUP BY v.id`,
       params: [...periodDays(values)],
     }),
     rowKey: "id",
@@ -114,24 +120,24 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
       "Elle verilen indirimler, değiştirilen fiyatlar ve yazılan gerekçeler.",
     keywords: "gerekçe indirim sınırı kasiyer veresiye limiti",
     source: `SELECT * FROM (
-        SELECT l.id AS id, c.business_day AS day, c.receipt_no AS number, ${CASHIER_SQL}, l.name AS what,
+        SELECT ${turnId("l.id")} AS id, c.day AS day, c.receipt_no AS number, ${CASHIER_SQL}, l.name AS what,
           CASE WHEN l.unit_price <> l.list_price AND l.fixed_amount IS NULL THEN 'Fiyat değişti'
             ELSE 'Satır indirimi' END AS kind_name,
-          CASE WHEN l.unit_price <> l.list_price AND l.fixed_amount IS NULL
+          c.turn * (CASE WHEN l.unit_price <> l.list_price AND l.fixed_amount IS NULL
             THEN CAST(ROUND(CAST(l.quantity AS REAL) * (l.list_price - l.unit_price) / 1000000) AS INTEGER) ELSE 0 END
-            + l.line_discount AS amount, l.reason AS reason
-        FROM pos_cart_line l JOIN pos_cart c ON c.id = l.cart_id
-        WHERE c.kind = 'sale' AND c.status = 'completed' AND l.deleted_at IS NULL
+            + l.line_discount) AS amount, ${why("l.reason")} AS reason
+        FROM ${CART_DAYS_SQL} c JOIN pos_cart_line l ON l.cart_id = c.id
+        WHERE c.kind = 'sale' AND l.deleted_at IS NULL
           AND (l.line_discount > 0 OR (l.unit_price <> l.list_price AND l.fixed_amount IS NULL) OR l.reason <> '')
-        UNION ALL SELECT c.id, c.business_day, c.receipt_no, ${CASHIER_SQL}, 'Satışın tamamı', 'Genel indirim',
-          (SELECT SUM(l.cart_discount) FROM pos_cart_line l WHERE l.cart_id = c.id AND l.deleted_at IS NULL),
-          c.discount_reason
-        FROM pos_cart c WHERE c.kind = 'sale' AND c.status = 'completed'
+        UNION ALL SELECT ${turnId("c.id")}, c.day, c.receipt_no, ${CASHIER_SQL}, 'Satışın tamamı', 'Genel indirim',
+          c.turn * (SELECT SUM(l.cart_discount) FROM pos_cart_line l WHERE l.cart_id = c.id AND l.deleted_at IS NULL),
+          ${why("c.discount_reason")}
+        FROM ${CART_DAYS_SQL} c WHERE c.kind = 'sale'
           AND (c.discount_rate > 0 OR c.discount_amount > 0)
-        UNION ALL SELECT p.id, c.business_day, c.receipt_no, ${CASHIER_SQL}, 'Ödeme', 'Limit aşımı', p.amount_base,
-          p.reason
-        FROM pos_payment p JOIN pos_cart c ON c.id = p.cart_id
-        WHERE p.reason <> '' AND p.reverses_id IS NULL AND c.status = 'completed')`,
+        UNION ALL SELECT ${turnId("p.id")}, c.day, c.receipt_no, ${CASHIER_SQL}, 'Ödeme', 'Limit aşımı',
+          c.turn * p.amount_base, ${why("p.reason")}
+        FROM ${CART_DAYS_SQL} c JOIN pos_payment p ON p.cart_id = c.id
+        WHERE p.reason <> '' AND p.reverses_id IS NULL)`,
     rowKey: "id",
     columns: [
       reportColumn.day("day", "Gün"),
@@ -154,12 +160,14 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     group: "treasury",
     title: "Ödeme türü dağılımı",
     description:
-      "Satış, iade ve alımlarda her ödeme türüyle giren ve çıkan para, lira karşılığıyla.",
+      "Satış, iade ve alımlarda her ödeme türüyle giren ve çıkan para, lira karşılığıyla. Sonraki bir gün iptal edilen, iki günde de görünür.",
     keywords: "nakit kart yemek kartı veresiye",
     source: `SELECT p.id AS id, p.business_day AS day, ${labelSql("p.method", PAYMENT_OPTIONS)} AS method,
         CASE WHEN p.direction = 1 THEN p.amount_base ELSE 0 END AS came,
         CASE WHEN p.direction = -1 THEN p.amount_base ELSE 0 END AS went, p.direction * p.amount_base AS net
-      FROM pos_payment p JOIN pos_cart c ON c.id = p.cart_id WHERE c.status = 'completed'`,
+      FROM pos_payment p JOIN pos_cart c ON c.id = p.cart_id
+      LEFT JOIN pos_payment b ON b.id = COALESCE(p.reverses_id, p.reversed_by)
+      WHERE c.status IN ('completed', 'voided') AND (b.id IS NULL OR b.business_day <> p.business_day)`,
     rowKey: "id",
     columns: [
       reportColumn.day("day", "Gün"),
@@ -183,14 +191,14 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     description: "Her çalışanın satışı, iadesi, iptali ve verdiği indirim.",
     keywords: "personel iptal iade",
     source: (values) => ({
-      sql: `SELECT ${CASHIER_SQL}, SUM(c.kind = 'sale' AND c.status = 'completed') AS sales,
-          SUM(CASE WHEN c.kind = 'sale' AND c.status = 'completed' THEN c.total ELSE 0 END) AS sold,
-          SUM(CASE WHEN c.kind = 'return' AND c.status = 'completed' THEN c.total ELSE 0 END) AS returned,
-          SUM(c.status = 'voided') AS voided,
-          SUM(CASE WHEN c.kind = 'sale' AND c.status = 'completed' THEN (SELECT COALESCE(SUM(l.line_discount
+      sql: `SELECT ${CASHIER_SQL}, SUM(c.kind = 'sale' AND c.turn = 1) AS sales,
+          SUM(CASE c.kind WHEN 'sale' THEN c.turn * c.total ELSE 0 END) AS sold,
+          SUM(CASE c.kind WHEN 'return' THEN c.turn * c.total ELSE 0 END) AS returned,
+          SUM(c.turn < 1) AS voided,
+          SUM(CASE WHEN c.kind = 'sale' THEN c.turn * (SELECT COALESCE(SUM(l.line_discount
             + l.cart_discount), 0) FROM pos_cart_line l WHERE l.cart_id = c.id AND l.deleted_at IS NULL) ELSE 0 END)
             AS discount
-        FROM pos_cart c WHERE c.completed_at IS NOT NULL AND c.business_day BETWEEN ? AND ? GROUP BY cashier`,
+        FROM ${ALL_CART_DAYS_SQL} c WHERE c.day BETWEEN ? AND ? GROUP BY cashier`,
       params: [...periodDays(values)],
     }),
     rowKey: "cashier",
@@ -305,10 +313,11 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     keywords: "kampanya indirim etki",
     source: (values) => ({
       sql: `SELECT json_extract(o.value, '$.ref.id') AS id, json_extract(o.value, '$.label') AS name,
-          COUNT(DISTINCT c.id) AS sales, SUM(l.total) AS turnover, SUM(json_extract(s.value, '$.amount')) AS discount
-        FROM pos_cart c, json_each(c.offers) o, json_each(o.value, '$.shares') s
+          COUNT(DISTINCT CASE c.turn WHEN 1 THEN c.id END) AS sales, SUM(c.turn * l.total) AS turnover,
+          SUM(c.turn * json_extract(s.value, '$.amount')) AS discount
+        FROM ${CART_DAYS_SQL} c, json_each(c.offers) o, json_each(o.value, '$.shares') s
         CROSS JOIN pos_cart_line l ON l.id = json_extract(s.value, '$.lineId')
-        WHERE c.kind = 'sale' AND c.status = 'completed' AND c.offers <> '[]' AND c.business_day BETWEEN ? AND ?
+        WHERE c.kind = 'sale' AND c.offers <> '[]' AND c.day BETWEEN ? AND ?
         GROUP BY json_extract(o.value, '$.ref.id')`,
       params: [...periodDays(values)],
     }),

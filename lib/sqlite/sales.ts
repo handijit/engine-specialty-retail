@@ -679,6 +679,8 @@ const createSales = (
         ...key,
         amount,
         date,
+        // A sale voided on a later day was owed until then.
+        reversedOn: date,
         dueOn: payment.dueOn,
         reference: cart.receiptNo as string,
       });
