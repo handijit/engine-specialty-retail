@@ -88,6 +88,16 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
     // One sale and one box by the engine itself, which the volume is copied from.
     shop.sale({ id: ids[1] as string } as Row, 1, [cash(1_000)]);
     shop.receive("8690000000012", ["ILK"]);
+    // And one customer in debt.
+    shop.sale(
+      { id: ids[1] as string } as Row,
+      1,
+      [{ method: "account", amount: 10_000 }],
+      {
+        customer: shop.save("party.contact", { name: "Ayşe", kind: "customer" })
+          .id,
+      }
+    );
     for (let n = 0; n < COUNT / 100; n += 1)
       shop.product({ name: `İlaç kutusu ${String(n)}`, tracking: "box" });
     fillVolume({
@@ -95,6 +105,7 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
       sales: COUNT * 4,
       lines: 10,
       boxes: COUNT * 10,
+      debts: COUNT / 2.5,
     });
 
     const taken: Record<string, number> = {};

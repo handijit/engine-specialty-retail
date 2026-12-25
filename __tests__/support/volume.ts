@@ -11,6 +11,8 @@ type Volume = {
   readonly lines: number;
   /** Boxes in stock, spread over the medicines. */
   readonly boxes: number;
+  /** Debts not paid yet, `DEBTS` to a customer. */
+  readonly debts: number;
 };
 
 /** Days the sales are spread over. */
@@ -18,13 +20,21 @@ const DAYS = 1_460;
 const LAST = "2026-12-21";
 /** Lots a medicine came in. */
 const LOTS = 20;
+/** Open debts of a customer. */
+const DEBTS = 10;
 
 /** An id of its own for the `n`th row of a kind. */
 const idOf = (kind: number, n: string): string =>
   `printf('00000000-0000-7%03d-8000-%012x', ${String(kind)}, ${n})`;
 
-/** Fills the file of a shop that made one sale and took one box in. */
-const fillVolume = ({ boxes, directory, lines, sales }: Volume): void => {
+/** Fills the file of a shop that made one sale, took one box in and has one customer in debt. */
+const fillVolume = ({
+  boxes,
+  debts,
+  directory,
+  lines,
+  sales,
+}: Volume): void => {
   const db = new DatabaseSync(join(directory, "data", "data.sqlite"));
   db.exec("PRAGMA synchronous = OFF; PRAGMA temp_store = MEMORY");
   /** Copies the row `where` finds for every row of `from`, with the columns given here. */
@@ -63,18 +73,23 @@ const fillVolume = ({ boxes, directory, lines, sales }: Volume): void => {
     `${day(sale)} || printf('T%02d:%02d:00.000Z', 6 + ${sale} % 12, ${sale} % 60)`;
   const numbersTo = (count: number): string =>
     `SELECT n FROM temp.numbers WHERE n < ${String(count)}`;
-  copy("pos_cart", "status = 'completed'", numbersTo(sales), {
-    id: idOf(1, "n.n"),
-    request_id: "'hacim-' || n.n",
-    created_at: moment("n.n"),
-    updated_at: moment("n.n"),
-    completed_at: moment("n.n"),
-    business_day: day("n.n"),
-    receipt_no: "'H' || n.n",
-    search: "'h' || n.n",
-    session_ref: "'onceki'",
-    total: `t.total * ${String(lines)}`,
-  });
+  copy(
+    "pos_cart",
+    "status = 'completed' AND id IN (SELECT cart_id FROM pos_payment WHERE method = 'cash')",
+    numbersTo(sales),
+    {
+      id: idOf(1, "n.n"),
+      request_id: "'hacim-' || n.n",
+      created_at: moment("n.n"),
+      updated_at: moment("n.n"),
+      completed_at: moment("n.n"),
+      business_day: day("n.n"),
+      receipt_no: "'H' || n.n",
+      search: "'h' || n.n",
+      session_ref: "'onceki'",
+      total: `t.total * ${String(lines)}`,
+    }
+  );
   copy("pos_payment", "method = 'cash'", numbersTo(sales), {
     id: idOf(2, "n.n"),
     cart_id: idOf(1, "n.n"),
@@ -164,6 +179,61 @@ const fillVolume = ({ boxes, directory, lines, sales }: Volume): void => {
     SELECT date, m.warehouse_id, variant_id, SUM(quantity * (status = 'in_stock')), SUM(quantity * (status = 'sold')), 0
     FROM stock_movement m JOIN stock_serial_state s ON s.serial_id = m.serial_id
     WHERE m.id LIKE '00000000-0000-7007-%' GROUP BY date, m.warehouse_id, variant_id`);
+  const people = Math.floor(debts / DEBTS);
+  copy(
+    "party_contact",
+    "id IN (SELECT contact_id FROM party_account)",
+    numbersTo(people),
+    {
+      id: idOf(9, "n.n"),
+      code: "'H' || n.n",
+      code_key: "'h' || n.n",
+      name: "'Borçlu ' || n.n",
+      name_key: "'borclu ' || n.n",
+      name_sort: "printf('borclu %06d', n.n)",
+      search: "'borclu ' || n.n",
+    }
+  );
+  copy(
+    "party_account",
+    "id IN (SELECT account_id FROM party_open_item)",
+    numbersTo(people),
+    {
+      id: idOf(10, "n.n"),
+      contact_id: idOf(9, "n.n"),
+      code: "'H' || n.n",
+      code_key: "'h' || n.n",
+      name: "'Borçlu ' || n.n",
+      search: "'borclu ' || n.n",
+    }
+  );
+  const person = `(n.n / ${String(DEBTS)})`;
+  copy(
+    "party_movement",
+    "id IN (SELECT movement_id FROM party_open_item)",
+    numbersTo(people * DEBTS),
+    {
+      id: idOf(11, "n.n"),
+      account_id: idOf(10, person),
+      source_id:
+        "CASE WHEN t.source_id IS NULL THEN NULL ELSE 'hacim-' || n.n END",
+      date: day("n.n"),
+      due_date: day("n.n"),
+      created_at: moment("n.n"),
+      updated_at: moment("n.n"),
+    }
+  );
+  copy("party_open_item", "side = 'debit'", numbersTo(people * DEBTS), {
+    movement_id: idOf(11, "n.n"),
+    account_id: idOf(10, person),
+    date: day("n.n"),
+    due_date: day("n.n"),
+  });
+  copy("party_balance", "debit > 0", numbersTo(people), {
+    account_id: idOf(10, "n.n"),
+    debit: `t.debit * ${String(DEBTS)}`,
+    debit_base: `t.debit_base * ${String(DEBTS)}`,
+  });
   const each = Math.floor(boxes / medicines / LOTS);
   for (const table of ["stock_summary", "stock_item_total", "stock_balance"]) {
     db.exec(
