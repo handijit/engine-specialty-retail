@@ -285,7 +285,7 @@ const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
           {
             key: "difference",
             label: "Fark",
-            isMoney: true,
+            isNumeric: true,
             isAlwaysVisible: true,
             render: ({ differences }) =>
               differences.length === 0

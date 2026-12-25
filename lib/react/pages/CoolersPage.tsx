@@ -293,13 +293,17 @@ const plain = ({ max, min, name }: Cooler): Cooler => ({ name, min, max });
 /** Buzdolapları: the list the readings choose from. */
 const CoolerList = ({
   coolers,
+  edited,
   onChanged,
+  onEdit,
 }: {
   readonly coolers: readonly State[];
   readonly onChanged: () => void;
+  /** The cooler whose dialog is open; the page's own button asks for a new one. */
+  readonly edited: number | "new" | null;
+  readonly onEdit: (edited: number | null) => void;
 }): ReactElement => {
   const { run } = useRun();
-  const [edited, setEdited] = useState<number | "new" | null>(null);
   const all = coolers.map(plain);
   const saveCell = useCellSave(onChanged);
   const change = (
@@ -313,24 +317,13 @@ const CoolerList = ({
       ),
     });
   return (
-    <TableCard
-      title="Buzdolapları"
-      toolbar={
-        <WriteButton
-          type="button"
-          variant={UIVariant.SECONDARY}
-          onClick={() => setEdited("new")}
-        >
-          Yeni buzdolabı
-        </WriteButton>
-      }
-    >
+    <TableCard title="Buzdolapları">
       <DataTable<State>
         label="Buzdolapları"
         rows={[...coolers]}
         getRowKey={({ name }) => name}
         emptyMessage="Henüz buzdolabı yok."
-        onRowActivate={(row) => setEdited(coolers.indexOf(row))}
+        onRowActivate={(row) => onEdit(coolers.indexOf(row))}
         columns={readColumns<State>(
           "computed",
           [
@@ -422,9 +415,9 @@ const CoolerList = ({
         <CoolerDialog
           all={all}
           cooler={edited === "new" ? undefined : all[edited]}
-          onClose={() => setEdited(null)}
+          onClose={() => onEdit(null)}
           onDone={() => {
-            setEdited(null);
+            onEdit(null);
             onChanged();
           }}
         />
@@ -439,6 +432,7 @@ const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const [isReading, setReading] = useState(false);
+  const [edited, setEdited] = useState<number | "new" | null>(null);
   const state = useLoad(() => call<readonly State[]>("cooler.state"), []);
   const list = useRows<Reading>("cooler.reading", {
     search,
@@ -466,12 +460,21 @@ const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
       {tab === "coolers" ? (
         <ListPage
           {...frame}
-          primaryAction={add}
+          primaryAction={{
+            label: "Yeni buzdolabı",
+            isWrite: true,
+            onClick: () => setEdited("new"),
+          }}
           isLoading={state.isLoading && state.data === null}
           error={state.error}
           onRetry={state.reload}
           panel={
-            <CoolerList coolers={state.data ?? []} onChanged={state.reload} />
+            <CoolerList
+              coolers={state.data ?? []}
+              edited={edited}
+              onEdit={setEdited}
+              onChanged={state.reload}
+            />
           }
         />
       ) : (

@@ -185,7 +185,8 @@ const fillVolume = ({ boxes, directory, lines, sales }: Volume): void => {
     );
   }
   db.exec("COMMIT");
-  db.exec("ANALYZE; PRAGMA wal_checkpoint(TRUNCATE)");
+  // No ANALYZE: a program never runs it, so its own file has no statistics either.
+  db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
   db.close();
 };
 

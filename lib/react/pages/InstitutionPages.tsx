@@ -271,7 +271,7 @@ const InstitutionPage: FC<{ readonly id: string }> = ({ id }) => {
         isOpen={dialog === "remove"}
         variant="destructive"
         title={`${institution.name} silinsin mi?`}
-        description="Reçetesi ya da hesabında hareketi olan kurum silinmez."
+        description="Reçetesi, borcu ya da ödemesi olan kurum silinmez."
         confirmLabel="Kurumu sil"
         onClose={close}
         onConfirm={async () => {

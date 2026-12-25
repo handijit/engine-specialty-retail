@@ -19,7 +19,8 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
     id: "sale",
     item: "till",
     title: "Satış yapmak",
-    summary: "Ürünleri okutun, F8 ile nakit ya da F9 ile kart alın.",
+    summary:
+      "Ürünleri okutun; ödemeyi F8 ile nakit, F9 ile kredi kartıyla alın.",
     body: (
       <p>
         Okuyucu {menu("till")} sayfasında her yerde çalışır; ürünü adıyla da
@@ -354,7 +355,7 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
     summary: "Bir rafı, grubu ya da bütün dükkânı okutarak sayın.",
     body: (
       <p>
-        Sayarken satış sürebilir; program aradaki hareketleri hesaba katar. Fark
+        Sayarken satış sürebilir; program aradaki hareketleri de sayar. Fark
         ekranında eksik ve fazlayı görün, onaylayınca stok düzelir.
       </p>
     ),

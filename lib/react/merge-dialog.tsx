@@ -41,7 +41,7 @@ type Weight = {
   }[];
 };
 
-/** "Ayşe Kara kapanır; 3 satış, 5 hesap hareketi ve 2 belge bu kayda geçer. Bakiyesi: …" */
+/** "Ayşe Kara kapanır; 3 satış, 5 borç ve ödeme hareketi ve 2 belge bu kayda geçer. Bakiyesi: …" */
 const handedOver = ({
   balances,
   movements,
@@ -54,7 +54,7 @@ const handedOver = ({
       ? `${moneyOf(balance, currency)} borçlu`
       : `${moneyOf(-balance, currency)} alacaklı`
   );
-  return `${name} kapanır; ${String(sales)} satış, ${String(movements)} hesap hareketi ve ${String(papers)} belge bu kayda geçer. Bakiyesi: ${owed.length === 0 ? "yok" : owed.join(", ")}.`;
+  return `${name} kapanır; ${String(sales)} satış, ${String(movements)} borç ve ödeme hareketi ve ${String(papers)} belge bu kayda geçer. Bakiyesi: ${owed.length === 0 ? "yok" : owed.join(", ")}.`;
 };
 
 /** The message of the last merge: its "Geri al" goes once the merge is taken back, wherever from. */
@@ -116,7 +116,7 @@ const useMergeBack = (
       <ConfirmDialog
         isOpen={isAsked}
         title="Birleştirme geri alınsın mı?"
-        description={`${merged.name} yeniden açılır; kendi satışları, belgeleri ve hesabı ona döner.`}
+        description={`${merged.name} yeniden açılır; kendi satışları, belgeleri ve borcu ona döner.`}
         confirmLabel="Birleştirmeyi geri al"
         onClose={() => setAsked(false)}
         onConfirm={async () => {
@@ -166,7 +166,7 @@ const MergeDialog = ({
     <ActionDialog
       testId="merge-dialog"
       title={`Birleştir · ${person.name}`}
-      description="Seçilen kaydın hesabı ve belgeleri bu kayda geçer; o kayıt kapanır."
+      description="Seçilen kaydın satışları, borcu ve belgeleri bu kayda geçer; o kayıt kapanır."
       submitLabel="Birleştir"
       isDirty={other !== null}
       fields={["merge"]}

@@ -249,7 +249,7 @@ const GoldMovementDialog = ({
           date,
           note,
         });
-        toast.success("Hareket hesaba işlendi.");
+        toast.success("Hareket işlendi.");
         onDone();
       }}
     >

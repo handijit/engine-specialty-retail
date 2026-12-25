@@ -81,9 +81,23 @@ type Moving = "expense" | "income" | "transfer";
 /** The windows carry the words of the buttons that open them. */
 const WORDS = {
   screens: {
-    expense: { title: "Gider yaz", save: "Gideri kaydet" },
-    income: { title: "Gelir yaz" },
-    transfer: { title: "Para yatır ya da aktar", save: "Kaydet" },
+    expense: {
+      title: "Gider yaz",
+      account: "Nereden ödendi",
+      save: "Gideri kaydet",
+    },
+    income: { title: "Gelir yaz", account: "Nereye yattı" },
+    transfer: {
+      title: "Para yatır ya da aktar",
+      from: "Nereden",
+      to: "Nereye",
+      toAmount: "Geçen tutar",
+      save: "Kaydet",
+    },
+    takeBack: {
+      account: "Paranın döneceği kasa ya da banka",
+      refundAccount: "İadenin ödeneceği kasa ya da banka",
+    },
   },
 } as const;
 
@@ -172,6 +186,9 @@ const MoneyDialog = ({
   );
 };
 
+/** A till, a bank or another currency's drawer. */
+const NEW_ACCOUNT = "Yeni kasa ya da banka";
+
 /** Kasalar: the tills, the banks and what card companies are still to pay out. */
 const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
   const { call } = useEngine();
@@ -213,7 +230,7 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
           },
           {
             id: "new",
-            label: "Yeni hesap",
+            label: NEW_ACCOUNT,
             isWrite: true,
             onSelect: () => setDialog("new"),
           },
@@ -221,7 +238,7 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         search={{
           value: search,
           onChange: setSearch,
-          placeholder: "Hesap adı",
+          placeholder: "Kasa ya da banka adı",
         }}
         isLoading={list.isLoading && list.data === null}
         error={list.error}
@@ -230,10 +247,10 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         isFiltered={search !== ""}
         onClearFilter={() => setSearch("")}
         empty={{
-          title: "Henüz hesap yok.",
+          title: "Henüz kasa yok.",
           description: "İlk satışla kasa kendiliğinden açılır.",
         }}
-        footer={{ count: `${String(rows.length)} hesap` }}
+        footer={{ count: `${String(rows.length)} kasa` }}
       >
         <DataTable<Account>
           label="Kasalar"
@@ -247,7 +264,7 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
             [
               {
                 key: "name",
-                label: "Hesap",
+                label: "Ad",
                 isAlwaysVisible: true,
                 render: ({ name }) => name,
               },
@@ -260,7 +277,8 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
               {
                 key: "balance",
                 label: "Bakiye",
-                isMoney: true,
+                // Gold stands in grams among the liras: a figure, not always money.
+                isNumeric: true,
                 isAlwaysVisible: true,
                 render: ({ balance, currency }) => moneyOf(balance, currency),
               },
@@ -272,7 +290,7 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
       {dialog === "new" ? (
         <ProgramRecordDialog
           record="account"
-          title="Yeni hesap"
+          title={NEW_ACCOUNT}
           fields={
             currencies.length > 1
               ? FIELDS
@@ -364,7 +382,7 @@ const SettleDialog = ({
         <FormGridItem span={6}>
           <Field
             label="Kesilen komisyon"
-            hint={`Hesaba yatan ${formatMoney(total - (commission ?? 0))}`}
+            hint={`Bankaya yatan ${formatMoney(total - (commission ?? 0))}`}
             error={problem("commission")}
           >
             {(props) => (
@@ -494,7 +512,7 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
     return (
       <RecordPage
         testId="account"
-        title="Hesap"
+        title="Kasa"
         back={back}
         isLoading={load.isLoading}
         error={load.error}
@@ -552,7 +570,7 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
             content: (
               <>
                 <ContentCard
-                  title="Hesap"
+                  title="Bilgiler"
                   actions={
                     <WriteButton
                       type="button"
@@ -642,7 +660,7 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
       {dialog === "edit" ? (
         <ProgramRecordDialog
           record="account"
-          title="Hesabı düzenle"
+          title="Bilgileri düzenle"
           fields={EDIT_FIELDS}
           row={account}
           onClose={close}
@@ -661,23 +679,25 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
         />
       )}
       {undone === null || undone.undo === null ? null : (
-        <ReverseMovementDialog
-          movement={{ ...undone, undo: undone.undo }}
-          onClose={() => setUndone(null)}
-          onDone={() => {
-            setUndone(null);
-            changed();
-          }}
-          port={{
-            takeBack: (movement, { reason }) =>
-              call(
-                undone.isCollection
-                  ? "billing.collect.reverse"
-                  : "treasury.movement.reverse",
-                { movement, reason }
-              ),
-          }}
-        />
+        <TreasuryTextsProvider texts={WORDS}>
+          <ReverseMovementDialog
+            movement={{ ...undone, undo: undone.undo }}
+            onClose={() => setUndone(null)}
+            onDone={() => {
+              setUndone(null);
+              changed();
+            }}
+            port={{
+              takeBack: (movement, { reason }) =>
+                call(
+                  undone.isCollection
+                    ? "billing.collect.reverse"
+                    : "treasury.movement.reverse",
+                  { movement, reason }
+                ),
+            }}
+          />
+        </TreasuryTextsProvider>
       )}
     </>
   );

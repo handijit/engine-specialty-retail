@@ -113,7 +113,7 @@ const taskTours = (
         target: '[data-testid="register"]',
         title: "Ödemeyi alın",
         content:
-          "Nakit için F8'e, kart için F9'a basın. Bir kısmı nakit, bir kısmı kartsa ödeme penceresinde Ödeme ekle'yi kullanın.",
+          "Nakit için F8'e, kredi kartı için F9'a basın. Ödeme ikiye bölünecekse ödeme penceresinde Ödeme ekle'yi kullanın.",
         route: { view: "till" },
       },
       {

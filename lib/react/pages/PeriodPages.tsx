@@ -346,7 +346,7 @@ const PaidDialog = ({
             </Field>
           </FormGridItem>
           <FormGridItem span={6}>
-            <Field label="Hesaba geçtiği gün" error={problem("date")}>
+            <Field label="Bankaya yattığı gün" error={problem("date")}>
               {(props) => (
                 <DateField
                   {...props}

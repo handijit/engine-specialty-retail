@@ -322,16 +322,16 @@ const SCREENS: readonly Screen[] = [
     open: steps(at("Kasa"), press("Gün sonu")),
   },
   {
-    name: "Kasa hesapları",
+    name: "Kasalar",
     open: steps(at("Kasa"), tab(/^Kasalar/)),
     dialogs: [
       dialog("Gider yaz"),
       more("Para yatır ya da aktar"),
-      more("Yeni hesap"),
+      more("Yeni kasa ya da banka"),
     ],
   },
   {
-    name: "Kasa hesabı",
+    name: "Bir kasa",
     open: steps(at("Kasa"), tab(/^Kasalar/), row(/^Kasa/)),
   },
   { name: "Hurda alım", open: { menu: "Hurda alım" } },

@@ -720,7 +720,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         isOpen={dialog === "remove"}
         variant="destructive"
         title={`${supplier.name} silinsin mi?`}
-        description="Belgesi ya da hesabında hareketi olan kayıt silinmez."
+        description="Belgesi, borcu ya da ödemesi olan kayıt silinmez."
         confirmLabel="Kaydı sil"
         onClose={close}
         onConfirm={async () => {

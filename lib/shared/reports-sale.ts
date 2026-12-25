@@ -236,7 +236,7 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     group: "treasury",
     title: "Kart alacağı",
     description:
-      "Kartla ödenen satışlar gibi sonradan yatan para: yazılan, yatan ve kalan.",
+      "Kredi kartıyla ödenen satışlar gibi sonradan yatan para: yazılan, yatan ve kalan.",
     keywords: "pos bloke banka komisyon",
     source: `SELECT m.id AS id, m.date AS day, a.name AS account, COALESCE(m.description, '') AS note,
         MAX(m.amount, 0) AS came, MAX(-m.amount, 0) AS went, m.amount AS net
@@ -244,14 +244,16 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     rowKey: "id",
     columns: [
       reportColumn.day("day", "Gün"),
-      reportColumn.text("account", "Hesap", { width: 24 }),
+      reportColumn.text("account", "Alacak", { width: 24 }),
       reportColumn.text("note", "Açıklama", { width: 28 }),
       money("came", "Yazılan"),
       money("went", "Yatan ve düşen"),
       money("net", "Kalan"),
     ],
     filters: [reportFilter.period("day")],
-    groupings: [{ key: "account", label: "Hesaba göre", columns: ["account"] }],
+    groupings: [
+      { key: "account", label: "Alacağa göre", columns: ["account"] },
+    ],
     defaultGrouping: "account",
     sort: { key: "day", direction: "desc" },
   }),

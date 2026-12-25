@@ -207,7 +207,8 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
     {
       key: "balance",
       label: hasGold ? "Lira" : "Borç",
-      isMoney: true,
+      // Said in words where the shop owes ("… alacaklı"): a figure, not a bare amount.
+      isNumeric: true,
       isAlwaysVisible: true,
       render: ({ balance }) => owedText(balance, "TRY"),
     },
@@ -223,7 +224,7 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
           .map(([field, label, currency]) => ({
             key: field,
             label,
-            isMoney: true,
+            isNumeric: true,
             render: (row: Person) =>
               owedText(
                 // The card keeps gold in ten-thousandths of a gram, an account in milligrams.
@@ -828,7 +829,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         isOpen={dialog === "remove"}
         variant="destructive"
         title={`${person.name} silinsin mi?`}
-        description="Hesabında hareket ya da adına satış olan kayıt silinmez."
+        description="Satışı, borcu ya da ödemesi olan kayıt silinmez."
         confirmLabel="Kaydı sil"
         onClose={close}
         onConfirm={async () => {

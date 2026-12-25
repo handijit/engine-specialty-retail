@@ -5,7 +5,7 @@ import type { RecordDefinition } from "@handijitcom/engine-kit";
 /** An account's amounts are in the currency chosen on it: a dollar till is never in lira. */
 const OWN_CURRENCY = { field: "currency" } as const;
 
-/** Kasa hesabı (`treasury.account`): a till, a bank account or what a card company owes. */
+/** Kasa (`treasury.account`): a till, a bank account or what a card company owes. */
 const CASH_ACCOUNT = defineRecord({
   id: "account",
   module: "treasury",
@@ -13,13 +13,13 @@ const CASH_ACCOUNT = defineRecord({
   channel: "treasury.account",
   terms: { one: "cashAccount", many: "cashAccount.plural" },
   fields: {
-    name: ACCOUNT_FIELDS.name,
+    name: { ...ACCOUNT_FIELDS.name, label: "Ad" },
     kind: {
       ...ACCOUNT_FIELDS.kind,
       options: [
         { value: "cash", label: "Kasa" },
-        { value: "bank", label: "Banka hesabı" },
-        { value: "pos", label: "Alacak hesabı" },
+        { value: "bank", label: "Banka" },
+        { value: "pos", label: "Alacak" },
       ],
     },
     currency: ACCOUNT_FIELDS.currency,
@@ -31,7 +31,7 @@ const CASH_ACCOUNT = defineRecord({
     },
     settlement_account_id: {
       ...ACCOUNT_FIELDS.settlement_account_id,
-      label: "Yattığı hesap",
+      label: "Yattığı banka",
     },
     opening_balance: {
       ...ACCOUNT_FIELDS.opening_balance,

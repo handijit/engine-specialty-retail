@@ -883,7 +883,7 @@ const RecipientDialog = ({
       {...(buyer === ""
         ? {}
         : {
-            description: `Satışın borcu ve ödemesi ${buyer} hesabında kalır.`,
+            description: `Satışın borcu ve ödemesi ${buyer} adına kalır.`,
           })}
       submitLabel="Fatura kes"
       isDirty={contact !== null}

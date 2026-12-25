@@ -126,9 +126,9 @@ const ENGINE_TERMS = createTerms({
   employee: "Personel",
   "employee.plural": "Personel",
   "employee.acc": "personeli",
-  cashAccount: "Kasa hesabı",
-  "cashAccount.plural": "Kasa hesapları",
-  "cashAccount.acc": "kasa hesabını",
+  cashAccount: "Kasa",
+  "cashAccount.plural": "Kasalar",
+  "cashAccount.acc": "kasayı",
 });
 
 export { ENGINE_TERMS };

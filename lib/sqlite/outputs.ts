@@ -393,7 +393,7 @@ const registerOutputs = (
         party.accounts
           .forContact(contact as ContactId)
           .find((each) => each.currency === code) ??
-        refuse("NOT_FOUND", "Bu kişinin henüz hesabı yok."),
+        refuse("NOT_FOUND", "Bu kişinin henüz hareketi yok."),
       range: {
         ...(typeof from === "string" ? { from } : {}),
         ...(typeof to === "string" ? { to } : {}),

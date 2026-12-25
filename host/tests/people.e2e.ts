@@ -23,7 +23,7 @@ test("a person written twice becomes one", async () => {
   // The one found is taken with a press; nothing is typed.
   await button(dialog(page), /Bunu kullan|Kullan|Seç/).click();
   // What goes over is said before it is asked.
-  await said(page, /0 satış, 0 hesap hareketi ve 0 belge/);
+  await said(page, /0 satış, 0 borç ve ödeme hareketi ve 0 belge/);
   await button(dialog(page), "Birleştir").click();
   await said(page, "İki kayıt birleştirildi.");
   await menu(page, "Kişiler");
