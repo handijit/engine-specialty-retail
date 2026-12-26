@@ -527,7 +527,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
               nextStep: {
                 label: "Tutanağı yazdır",
                 onClick: () =>
-                  void print({ output: OUTPUT.countDifference, record: id }),
+                  print({ output: OUTPUT.countDifference, record: id }),
               },
             }
           : isOpen
@@ -536,7 +536,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   label: "Saymayı bitir",
                   isWrite: true,
                   onClick: () =>
-                    void setStatus("reviewing", "Sayım onayı bekliyor."),
+                    setStatus("reviewing", "Sayım onayı bekliyor."),
                 },
               }
             : {
@@ -553,7 +553,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   id: "print",
                   label: "Farkları yazdır",
                   onSelect: () =>
-                    void print({ output: OUTPUT.countDifference, record: id }),
+                    print({ output: OUTPUT.countDifference, record: id }),
                 },
               ]
             : []
@@ -563,7 +563,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             id: "excel",
             label: "Excel'e aktar",
             onSelect: () =>
-              void excel({ output: OUTPUT.countDifference, record: id }),
+              excel({ output: OUTPUT.countDifference, record: id }),
           },
           ...(session.status === "reviewing"
             ? [
@@ -571,8 +571,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   id: "reopen",
                   label: "Saymaya devam et",
                   isWrite: true,
-                  onSelect: () =>
-                    void setStatus("open", "Sayıma devam ediliyor."),
+                  onSelect: () => setStatus("open", "Sayıma devam ediliyor."),
                 },
               ]
             : []),

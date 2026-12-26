@@ -164,7 +164,7 @@ const OfficialPricesPage: FC = () => {
                       disabled={file.result.changed === 0 || day === ""}
                       disabledReason="Bu listede değişen fiyat yok."
                       onClick={() => {
-                        void run(
+                        return run(
                           "pricing.officialList.import",
                           { day, rows: file.rows, dryRun: false },
                           {

@@ -290,7 +290,7 @@ const HeldDialog = ({
                   type="button"
                   size={UISize.SMALL}
                   onClick={() => {
-                    void register
+                    return register
                       .act("pos.cart.resume", () => ({
                         cart: cart.id,
                         version: cart.version,

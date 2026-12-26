@@ -590,7 +590,7 @@ const Shortages = ({ frame, onChanged }: TabProps): ReactElement => {
                       aria-label={`Notu kapat: ${product_name}`}
                       onClick={(event) => {
                         event.stopPropagation();
-                        void run(
+                        return run(
                           "replenish.shortage.close",
                           { id, version },
                           { done: "Eksik notu kapandı.", onUndone: changed }
@@ -941,8 +941,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
     }
   };
   const { label, tone } = statusOf(ORDER_STATUSES, order.status);
-  const printOrder = (): void =>
-    void print({ output: OUTPUT.purchaseOrder, record: id });
+  const printOrder = () => print({ output: OUTPUT.purchaseOrder, record: id });
   return (
     <>
       <RecordPage
@@ -961,7 +960,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
                 label: "Siparişi ver",
                 isWrite: true,
                 onClick: () =>
-                  void run(
+                  run(
                     "replenish.order.finalize",
                     { id, version: order.version },
                     {
@@ -988,7 +987,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
             id: "file",
             label: "Dosyaya kaydet (CSV)",
             onSelect: () =>
-              void saveFile({
+              saveFile({
                 channel: "replenish.export",
                 input: { id },
                 title: "Siparişi kaydet",

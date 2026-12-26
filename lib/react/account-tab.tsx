@@ -9,12 +9,12 @@ import {
   StatementTable,
   TableCard,
   useNavigation,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { StatementRange } from "@handijitcom/app-kit/react";
 import { today } from "@handijitcom/date";
 import { CURRENCIES } from "@handijitcom/engine-specialty-retail";
 import {
-  Button,
   ChipGroup,
   DataTable,
   formatDate,
@@ -254,20 +254,21 @@ const AccountTab = ({
         })}
         range={range}
         onRangeChange={setRange}
-        onPrint={() => void print(paper)}
-        onExport={() => void excel(paper)}
+        onPrint={() => print(paper)}
+        onExport={() => excel(paper)}
         isLoading={statement.isLoading && statement.data === null}
         error={statement.error}
         onRetry={statement.reload}
         emptyText="Bu tarihler arasında hareket yok."
         footer={
-          <Button
+          <WriteButton
+            isWrite={false}
             type="button"
             size={UISize.SMALL}
             variant={UIVariant.GHOST}
             disabled={account === undefined}
             onClick={() =>
-              void print({
+              print({
                 output: "reconciliation",
                 record: contact,
                 params: { currency, ...range },
@@ -275,7 +276,7 @@ const AccountTab = ({
             }
           >
             Mutabakat mektubu
-          </Button>
+          </WriteButton>
         }
       />
       {undone === null ? null : (

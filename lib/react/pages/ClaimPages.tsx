@@ -305,8 +305,8 @@ const NoticeList = ({ frame }: { readonly frame: Frame }): ReactElement => {
     ({ id }) => id,
     ({ kind, source }) => `${labelOf(NOTICE_KINDS, kind)}, ${source}`
   );
-  const done = (): void =>
-    void run<{ done: number }>(
+  const done = () =>
+    run<{ done: number }>(
       "claims.notice.markDone",
       { notices: chosen.map(({ id }) => id), note: "" },
       { done: "Bildirimler yapıldı yazıldı.", onUndone: list.reload }
@@ -942,8 +942,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
                 {
                   id: "print",
                   label: "Dökümü yazdır",
-                  onSelect: () =>
-                    void print({ output: "claim-back", record: id }),
+                  onSelect: () => print({ output: "claim-back", record: id }),
                 },
               ]),
           ...(lines.length === 0
@@ -1128,7 +1127,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
                                     aria-label={`Reçeteden çıkar: ${row.name}`}
                                     onClick={(event) => {
                                       event.stopPropagation();
-                                      void run(
+                                      return run(
                                         "claims.claim.removeLine",
                                         { line: row.id, version: row.version },
                                         {

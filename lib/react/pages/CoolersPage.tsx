@@ -390,7 +390,7 @@ const CoolerList = ({
                   aria-label={`Buzdolabını sil: ${row.name}`}
                   onClick={(event) => {
                     event.stopPropagation();
-                    void run(
+                    return run(
                       SETTINGS_CHANNELS.save,
                       {
                         key: SETTING.coolers,

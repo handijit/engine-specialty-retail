@@ -299,7 +299,7 @@ const TermsTable = ({
                   aria-label={`Alış koşulunu sil: ${product_name}`}
                   onClick={(event) => {
                     event.stopPropagation();
-                    void run(
+                    return run(
                       "replenish.supplier-term:remove",
                       { id, version },
                       { done: "Alış koşulu silindi.", onUndone: onChanged }

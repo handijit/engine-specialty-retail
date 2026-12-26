@@ -352,7 +352,7 @@ const NewReceivingPage: FC<{
       nextStep={{
         label: "Ürünleri okutmaya geç",
         isWrite: true,
-        onClick: () => void start(),
+        onClick: () => start(),
       }}
       tabs={[
         {

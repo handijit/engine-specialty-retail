@@ -151,7 +151,7 @@ const EmployeeList = ({
                     aria-label={`Personeli sil: ${name}`}
                     onClick={(event) => {
                       event.stopPropagation();
-                      void run(
+                      return run(
                         "staff.employee:remove",
                         { id, version },
                         { done: "Personel silindi.", onUndone: list.reload }

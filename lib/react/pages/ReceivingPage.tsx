@@ -781,7 +781,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
   };
   const slip = {
     label: "Fişi yazdır",
-    onClick: () => void print({ output: OUTPUT.receivingSlip, record: id }),
+    onClick: () => print({ output: OUTPUT.receivingSlip, record: id }),
   };
   const { label, tone } = statusOf(RECEIVING_STATUSES, receiving.status);
   const scanTab = {
@@ -869,7 +869,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                       size={UISize.SMALL}
                       variant={UIVariant.GHOST}
                       aria-label={`Okutmayı geri al: ${name}`}
-                      onClick={() => void takeBack(scan)}
+                      onClick={() => takeBack(scan)}
                     >
                       Geri al
                     </WriteButton>
@@ -904,7 +904,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
               ? {
                   label: "Etiketleri bas",
                   isWrite: true,
-                  onClick: () => void printLabels(labels, load.reload),
+                  onClick: () => printLabels(labels, load.reload),
                 }
               : slip
         }
@@ -1081,7 +1081,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                                       size={UISize.SMALL}
                                       variant={UIVariant.GHOST}
                                       aria-label={`Çıkar: ${line.name}`}
-                                      onClick={() => void removeLine(line.line)}
+                                      onClick={() => removeLine(line.line)}
                                     >
                                       Çıkar
                                     </WriteButton>

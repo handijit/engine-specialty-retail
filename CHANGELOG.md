@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-26
+
+### Fixed
+
+- A button that writes, prints or saves a file by the press alone says it is at work until the answer and takes no second
+  press: the steps and menus of the record pages, the rows' "Sil", "Çıkar" and "Geri al", the labels, the statement's
+  print and Excel, a day pressed in "Gün sonları", "Beklet", "Devam et" and "Satışa ekle" at the till. The till's quick
+  presses (the quantity, the quick keys) are taken one after another as before.
+
+### Changed
+
+- Requires `@handijitcom/app-kit` 8.25.2, `@handijitcom/ui` 4.26.1 and `@handijitcom/domain-commercial-document` 2.26.1.
+
 ## [1.0.5] - 2026-12-26
 
 ### Fixed

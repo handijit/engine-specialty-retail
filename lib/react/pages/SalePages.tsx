@@ -339,7 +339,7 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
                           ? "İade faturası kes"
                           : "Fatura kes",
                       isWrite: true,
-                      onClick: () => void openInvoice(),
+                      onClick: () => openInvoice(),
                     }
                   : {
                       label: "Faturayı aç",
@@ -354,7 +354,7 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
           {
             id: "print",
             label: "Fişi yazdır",
-            onSelect: () => void print({ output: slip, record: id }),
+            onSelect: () => print({ output: slip, record: id }),
           },
           ...(isLive &&
           sale.kind === "sale" &&

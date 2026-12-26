@@ -339,7 +339,7 @@ const UnitPage: FC<{ readonly id: string }> = ({ id }) => {
         nextStep={{
           label: "Etiket bas",
           isWrite: true,
-          onClick: () => void printLabel(),
+          onClick: () => printLabel(),
         }}
         secondaryActions={[
           {

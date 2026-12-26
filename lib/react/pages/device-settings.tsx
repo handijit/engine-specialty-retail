@@ -177,16 +177,16 @@ const ScalePortField = ({
       setBusy(false);
     }
   };
-  const look = (): void =>
-    void attempt(async () => {
+  const look = () =>
+    attempt(async () => {
       const seen = ask<readonly DeviceChoice[]>("hardware:scale-ports");
       asked.current = requestSerialPort();
       // A request nothing was chosen for ends when the next one is made.
       asked.current.catch(() => undefined);
       setPorts(await seen);
     });
-  const choose = (id: string): void =>
-    void attempt(async () => {
+  const choose = (id: string) =>
+    attempt(async () => {
       await ask("hardware:scale-choose", { id });
       if ((await asked.current) === null)
         toast.error("Terazinin portu açılamadı.");
@@ -209,27 +209,29 @@ const ScalePortField = ({
       </FormGridItem>
       <FormGridItem span={12}>
         <div className="retail-chosen__actions">
-          <Button
+          <WriteButton
+            isWrite={false}
             type="button"
             variant={UIVariant.SECONDARY}
             isLoading={isBusy}
             onClick={look}
           >
             {chosen.data === null ? "Teraziyi seç" : "Başka port seç"}
-          </Button>
+          </WriteButton>
           {chosen.data === null ? null : (
-            <Button
+            <WriteButton
+              isWrite={false}
               type="button"
               variant={UIVariant.GHOST}
               onClick={() =>
-                void attempt(async () => {
+                attempt(async () => {
                   await ask("hardware:scale-forget");
                   chosen.reload();
                 })
               }
             >
               Teraziyi kaldır
-            </Button>
+            </WriteButton>
           )}
         </div>
       </FormGridItem>
@@ -245,7 +247,8 @@ const ScalePortField = ({
             {({ id }) => (
               <div id={id} className="retail-chosen__actions">
                 {ports.map((port) => (
-                  <Button
+                  <WriteButton
+                    isWrite={false}
                     key={port.id}
                     type="button"
                     size={UISize.SMALL}
@@ -253,7 +256,7 @@ const ScalePortField = ({
                     onClick={() => choose(port.id)}
                   >
                     {port.name}
-                  </Button>
+                  </WriteButton>
                 ))}
               </div>
             )}

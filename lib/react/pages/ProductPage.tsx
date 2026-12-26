@@ -441,7 +441,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         nextStep={{
           label: "Etiket bas",
           isWrite: true,
-          onClick: () => void printLabel(),
+          onClick: () => printLabel(),
         }}
         actions={[
           ...(isCounted
@@ -501,7 +501,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                 id: "open",
                 label: "Satışa aç",
                 isWrite: true,
-                onSelect: () => void setActive(true),
+                onSelect: () => setActive(true),
               },
           {
             id: "remove",
@@ -609,7 +609,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                             size={UISize.SMALL}
                             variant={UIVariant.GHOST}
                             aria-label={`Barkodu sil: ${code}`}
-                            onClick={() => void removeBarcode(code)}
+                            onClick={() => removeBarcode(code)}
                           >
                             Sil
                           </WriteButton>

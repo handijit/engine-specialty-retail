@@ -261,9 +261,7 @@ const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         label="Gün sonları"
         rows={rows}
         getRowKey={({ id }) => id}
-        onRowActivate={({ id }) =>
-          void print({ output: "cash-close", record: id })
-        }
+        onRowActivate={({ id }) => print({ output: "cash-close", record: id })}
         columns={readColumns<DayEnd>("final", [
           {
             key: "day",

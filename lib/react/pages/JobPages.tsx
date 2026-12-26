@@ -668,7 +668,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
   const advance = (to: "workshop" | "ready", done: string) => ({
     isWrite: true,
     onClick: () =>
-      void run(
+      run(
         "repairs.advance",
         { job: id, version: job.version, to },
         { done }
@@ -719,7 +719,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
           {
             id: "print",
             label: "Fişi yazdır",
-            onSelect: () => void print({ output: "repair-slip", record: id }),
+            onSelect: () => print({ output: "repair-slip", record: id }),
           },
           ...(status === "open" && isRepair
             ? [

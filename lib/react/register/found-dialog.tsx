@@ -75,7 +75,7 @@ const FoundDialog = ({
             size={UISize.SMALL}
             aria-label={`Satışa ekle: ${offer.name}${offer.piece === null ? "" : `, ${offer.piece.code}`}`}
             onClick={() =>
-              void register
+              register
                 .act("pos.cart.add", ({ id }) => ({
                   cart: id,
                   ...offered(found, offer),

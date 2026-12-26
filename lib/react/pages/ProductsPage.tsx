@@ -17,7 +17,6 @@ import {
   OUTPUT,
 } from "@handijitcom/engine-specialty-retail";
 import {
-  Button,
   ConfirmDialog,
   DataTable,
   formatDate,
@@ -254,7 +253,7 @@ const LabelList = ({ frame, onChanged }: TabProps): ReactElement => {
       primaryAction={{
         label: "Etiketleri bas",
         isWrite: true,
-        onClick: () => void print([], changed),
+        onClick: () => print([], changed),
       }}
       search={{ value: search, onChange: setSearch, placeholder: "Ürün adı" }}
       isLoading={list.isLoading}
@@ -282,7 +281,7 @@ const LabelList = ({ frame, onChanged }: TabProps): ReactElement => {
                 size={UISize.SMALL}
                 variant={UIVariant.SECONDARY}
                 onClick={() =>
-                  void print(
+                  print(
                     selection.chosen.map(({ id }) => id),
                     changed
                   )
@@ -653,16 +652,17 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
                 align: "end",
                 render: ({ id, kind }) =>
                   kind === "held_for_customer" ? (
-                    <Button
+                    <WriteButton
+                      isWrite={false}
                       type="button"
                       size={UISize.SMALL}
                       variant={UIVariant.SECONDARY}
                       onClick={() =>
-                        void print({ output: OUTPUT.depositSlip, record: id })
+                        print({ output: OUTPUT.depositSlip, record: id })
                       }
                     >
                       Fiş yazdır
-                    </Button>
+                    </WriteButton>
                   ) : null,
               },
               {
@@ -809,7 +809,7 @@ const useProductActions = (): NonNullable<Frame["moreActions"]> => {
             id: "scale",
             label: "Terazi listesini kaydet",
             onSelect: () =>
-              void saveFile({
+              saveFile({
                 channel: "labels.scale.export",
                 title: "Terazi listesi",
               }),

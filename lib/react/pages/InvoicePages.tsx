@@ -170,7 +170,7 @@ const InvoicePage: FC<{ readonly id: string }> = ({ id }) => {
                 label: "Faturayı kes",
                 isWrite: true,
                 onClick: () =>
-                  void act(async () => {
+                  act(async () => {
                     await call("billing.invoice.issue", {
                       invoice: id,
                       version: invoice.version,
@@ -196,7 +196,7 @@ const InvoicePage: FC<{ readonly id: string }> = ({ id }) => {
                   isWrite: true,
                   isDanger: true,
                   onSelect: () =>
-                    void act(async () => {
+                    act(async () => {
                       await call("billing.invoice:remove", {
                         id,
                         version: invoice.version,

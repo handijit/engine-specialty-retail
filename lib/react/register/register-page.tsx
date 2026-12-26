@@ -103,14 +103,15 @@ const DoneAlert = ({
       testId="sale-done"
       action={
         <div className="retail-chosen__actions">
-          <Button
+          <WriteButton
+            isWrite={false}
             type="button"
             size={UISize.SMALL}
             variant={UIVariant.SECONDARY}
-            onClick={() => void print({ output: "sale-slip", record: done.id })}
+            onClick={() => print({ output: "sale-slip", record: done.id })}
           >
             Fişi yazdır
-          </Button>
+          </WriteButton>
           {done.medicines.length === 0 ? null : (
             <WriteButton
               type="button"
@@ -472,7 +473,7 @@ const OpenRegister = ({
               variant={UIVariant.SECONDARY}
               disabled={(cart?.lines.length ?? 0) === 0}
               onClick={() =>
-                void act("pos.cart.hold", ({ id, version }) => ({
+                act("pos.cart.hold", ({ id, version }) => ({
                   cart: id,
                   version,
                 })).then(held.reload)

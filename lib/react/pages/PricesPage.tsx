@@ -186,7 +186,7 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
           label: "Önceki günü kopyala",
           isWrite: true,
           onClick: () =>
-            void run(
+            run(
               "pricing.daily.copyPrevious",
               { day },
               { done: "Önceki günün fiyatları yazıldı.", onUndone: load.reload }

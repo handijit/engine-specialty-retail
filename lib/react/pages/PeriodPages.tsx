@@ -493,7 +493,7 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
           label: "Kontrol et",
           isWrite: true,
           onClick: () =>
-            void run<{ issues: readonly unknown[] }>(
+            run<{ issues: readonly unknown[] }>(
               "claims.period.check",
               { period: id, version },
               { done: "Dönem kontrol edildi." }
@@ -510,7 +510,7 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
               label: "Faturayı yeniden kes",
               isWrite: true,
               onClick: () =>
-                void run(
+                run(
                   "claims.period.invoice",
                   { period: id, version },
                   { done: "Fatura kesildi." }
@@ -540,7 +540,7 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                   id: "print",
                   label: "İcmali yazdır",
                   onSelect: () =>
-                    void print({ output: "period-summary", record: id }),
+                    print({ output: "period-summary", record: id }),
                 },
               ]
             : []),

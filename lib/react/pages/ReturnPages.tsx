@@ -683,7 +683,7 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
   const printList = {
     id: "print",
     label: "Yazdır",
-    onSelect: () => void print({ output: OUTPUT.returnList, record: id }),
+    onSelect: () => print({ output: OUTPUT.returnList, record: id }),
   };
   return (
     <>
@@ -702,8 +702,7 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
             ? {
                 label: "Listeyi kesinleştir",
                 isWrite: true,
-                onClick: () =>
-                  void setStatus("final", "İade listesi kesinleşti."),
+                onClick: () => setStatus("final", "İade listesi kesinleşti."),
               }
             : isFinal
               ? {
@@ -724,7 +723,7 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
                         label: "Yeniden aç",
                         isWrite: true,
                         onSelect: () =>
-                          void setStatus("draft", "İade listesi açıldı."),
+                          setStatus("draft", "İade listesi açıldı."),
                       },
                     ]
                   : []),
@@ -850,7 +849,7 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
                                     variant={UIVariant.GHOST}
                                     aria-label={`Çıkar: ${name}`}
                                     onClick={() =>
-                                      void run(
+                                      run(
                                         "expiry.returnList.remove",
                                         { list: id, line },
                                         {
