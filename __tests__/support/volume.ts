@@ -15,6 +15,10 @@ type Volume = {
   readonly debts: number;
   /** Prescriptions given; every tenth is cancelled five days later. */
   readonly claims: number;
+  /** Invoices of the sales, the customers taking turns; a few are drafts and a few cancelled. */
+  readonly invoices: number;
+  /** Orders given to the supplier, a few of them drafts and a few cancelled. */
+  readonly orders: number;
 };
 
 /** Days the sales are spread over. */
@@ -29,13 +33,22 @@ const DEBTS = 10;
 const idOf = (kind: number, n: string): string =>
   `printf('00000000-0000-7%03d-8000-%012x', ${String(kind)}, ${n})`;
 
-/** Fills the file of a shop that made one sale, took one box in and has one customer in debt. */
+/** Every so many documents one is a draft, and one is cancelled. */
+const DRAFTS = 100;
+const CANCELLED = 50;
+
+/**
+ * Fills the file of a shop that made one sale and invoiced it, took one box in, gave one order and
+ * has one customer in debt.
+ */
 const fillVolume = ({
   boxes,
   claims,
   debts,
   directory,
+  invoices,
   lines,
+  orders,
   sales,
 }: Volume): void => {
   const db = new DatabaseSync(join(directory, "data", "data.sqlite"));
@@ -56,7 +69,7 @@ const fillVolume = ({
   };
   db.exec("BEGIN");
   db.exec(`CREATE TEMP TABLE numbers (n INTEGER PRIMARY KEY);
-    WITH RECURSIVE r (n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM r WHERE n + 1 < ${String(Math.max(sales * lines, boxes, claims))})
+    WITH RECURSIVE r (n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM r WHERE n + 1 < ${String(Math.max(sales * lines, boxes, claims, invoices, orders))})
       INSERT INTO numbers SELECT n FROM r;
     CREATE TEMP TABLE goods AS SELECT ROW_NUMBER() OVER (ORDER BY v.id) - 1 AS at, v.id, p.name
       FROM product_variant v JOIN product_product p ON p.id = v.product_id
@@ -270,6 +283,48 @@ const fillVolume = ({
     debit: `t.debit * ${String(DEBTS)}`,
     debit_base: `t.debit_base * ${String(DEBTS)}`,
   });
+  for (const [type, kind, count, more] of [
+    [
+      "sales_invoice",
+      16,
+      invoices,
+      {
+        account_id: idOf(10, `n.n % ${String(people)}`),
+        party_name: `'Borçlu ' || n.n % ${String(people)}`,
+        origin_id: idOf(1, "n.n"),
+        search: `'h' || n.n || ' borclu ' || n.n % ${String(people)}`,
+      },
+    ],
+    ["purchase_order", 17, orders, { search: "'h' || n.n" }],
+  ] as const) {
+    const id = idOf(kind, "n.n");
+    const unlessDraft = (value: string): string =>
+      `CASE WHEN n.n % ${String(DRAFTS)} = 1 THEN NULL ELSE ${value} END`;
+    copy(
+      "commercialdocument_document",
+      `type = '${type}' AND status = 'final'`,
+      numbersTo(count),
+      {
+        id,
+        created_at: moment("n.n"),
+        updated_at: moment("n.n"),
+        date: day("n.n"),
+        status: `COALESCE(${unlessDraft("t.status")}, 'draft')`,
+        number: unlessDraft("'H' || n.n"),
+        finalized_at: unlessDraft(moment("n.n")),
+        ...more,
+      }
+    );
+    copy(
+      "commercialdocument_line",
+      `document_id = (SELECT id FROM commercialdocument_document WHERE type = '${type}' AND id NOT LIKE '00000000-%')`,
+      numbersTo(count),
+      { id: idOf(kind + 10, "n.n"), document_id: id }
+    );
+    db.exec(`INSERT INTO commercialdocument_event (id, created_at, updated_at, document_id, kind, reason, date)
+      SELECT ${idOf(kind + 20, "n.n")}, ${moment("n.n")}, ${moment("n.n")}, ${id}, 'cancelled', 'Yanlış', ${day("n.n")}
+      FROM temp.numbers n WHERE n.n < ${String(count)} AND n.n % ${String(CANCELLED)} = 2`);
+  }
   const each = Math.floor(boxes / medicines / LOTS);
   for (const table of ["stock_summary", "stock_item_total", "stock_balance"]) {
     db.exec(

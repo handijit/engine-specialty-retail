@@ -100,6 +100,31 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
           .id,
       }
     );
+    // The invoice of that sale, and one order.
+    const invoice = shop.call<Row>("billing.invoice.draft", {
+      sale: shop.rows("pos.sale")[0]?.id,
+    });
+    shop.call("billing.invoice.issue", {
+      invoice: invoice.id,
+      version: invoice.version,
+    });
+    const {
+      orders: [ordered],
+    } = shop.call<{ orders: string[] }>("replenish.createOrders", {
+      rows: [
+        {
+          product: ids[1],
+          supplier: shop.supplier().id,
+          quantity: 10 * ONE,
+          unitPrice: 60 * ONE,
+        },
+      ],
+    });
+    const { id: order, version } = shop.call<Row>(
+      "replenish.order:get",
+      ordered
+    );
+    shop.call("replenish.order.finalize", { id: order, version });
     // And one prescription, whose answer is taken back on a later day for every tenth copy.
     shop.receive("8690000000029", ["RECETE"]);
     shop.given("RECETE");
@@ -117,6 +142,8 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
       boxes: COUNT * 10,
       debts: COUNT / 2.5,
       claims: COUNT * 2,
+      invoices: COUNT * 1.2,
+      orders: COUNT / 8,
     });
 
     const taken: Record<string, number> = {};
@@ -237,6 +264,44 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
       shop.call("outputs.render", { output: "cash-close", record: closed })
     );
     time("day ends", 1_000, () => shop.call("treasury.day.list", {}));
+    // Every filter the lists of invoices and orders have, and the words typed over them.
+    const debtor = shop.rows("party.contact", { search: "borclu 7" })[0]?.id;
+    for (const [list, ways] of [
+      [
+        "billing.invoice",
+        {
+          "every one": {},
+          searched: { search: "h4567" },
+          drafts: { filters: { status: ["draft"] } },
+          issued: { filters: { status: ["final"] } },
+          cancelled: { filters: { status: ["cancelled"] } },
+          "of a month": {
+            filters: { date: { from: "2026-12-01", to: "2026-12-22" } },
+          },
+          "of a kind": { filters: { type: ["sales_return"] } },
+          "without an e-document": { filters: { "no-e-document": true } },
+          "of a person": { filters: { contact: [debtor] } },
+        },
+      ],
+      [
+        "replenish.order",
+        {
+          "every one": {},
+          searched: { search: "h4567" },
+          drafts: { filters: { status: ["draft"] } },
+          given: { filters: { status: ["final"] } },
+          "come in part": { filters: { status: ["partial"] } },
+          "every one, one row": { limit: 1 },
+        },
+      ],
+    ] as const)
+      for (const [way, query] of Object.entries(ways))
+        time(
+          `list ${list}, ${way}`,
+          1_000,
+          () => shop.rows(list, { limit: 50, ...query }),
+          3
+        );
     time("sales list", 1_000, () => shop.rows("pos.sale"));
     time("sales list, searched", 1_000, (turn) =>
       shop.rows("pos.sale", { search: `h${String(at(turn))}` })
