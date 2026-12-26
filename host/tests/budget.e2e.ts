@@ -389,7 +389,7 @@ const TASKS: readonly Task[] = [
       await menu(page, "Kasa");
       await button(page, "Gün sonu").click();
       await field(page, /^Sayılan tutar \(TL\)/).fill("2000");
-      await field(page, /^Sayılan tutar \(g has\)/).fill("35");
+      await field(page, /^Sayılan altın \(g has\)/).fill("35");
       await field(page, "Çeyrek altın").fill("25");
       await field(page, "Hurda 22 ayar").fill("0");
       await field(page, "Hurda 22 ayar: farkın nedeni").fill("Eritmeye gitti");
