@@ -6,6 +6,12 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- "Mal kabul" for an order compares what came with what the order still waits for. With two open receipts of one order the
+  second showed the old quantity as right and was then refused; now the difference is on the screen before "Kesinleştir",
+  the dialog names it ("Süt: siparişte 4 kaldı, 12 geldi") and what is over is written as a line of its own.
+
 ## [1.0.6] - 2026-12-26
 
 ### Fixed

@@ -639,6 +639,97 @@ describe("a receipt for an order", () => {
     expect(shop.onHand(milk.id)).toBe(12 * ONE);
     expect(waiting()).toEqual([0, 0]);
   });
+
+  it("waits for what another open receipt of the order left, and shows the rest as more", () => {
+    const shop = openShop();
+    const supplier = shop.supplier();
+    const milk = shop.product({ name: "Süt", purchase_price: 12 * ONE });
+    const {
+      orders: [id],
+    } = shop.call<{ orders: string[] }>("replenish.createOrders", {
+      rows: [
+        {
+          product: milk.id,
+          supplier: supplier.id,
+          quantity: 10 * ONE,
+          unitPrice: 50 * ONE,
+        },
+      ],
+    });
+    const { version } = shop.call<Row>("replenish.order:get", id);
+    shop.call("replenish.order.finalize", { id, version });
+    const [first, second, third] = [1, 2, 3].map(() =>
+      start(shop, { source: "manual", supplier: supplier.id, order: id })
+    ) as [Row, Row, Row];
+    const read = ({ id: receiving }: Row, quantity: number) =>
+      shop.call("purchase.receiving.scan", {
+        id: receiving,
+        product: milk.id,
+        quantity: quantity * ONE,
+      });
+    read(first, 6);
+    read(second, 12);
+    expect(compare(shop, second)).toMatchObject({
+      lines: [{ expected: 10 * ONE, received: 12 * ONE, state: "surplus" }],
+      totals: { subtotal: 60_000 },
+    });
+    post(shop, first);
+    // Seen before it is made final; what came is owed whole, at the order's price.
+    expect(compare(shop, second)).toMatchObject({
+      lines: [
+        {
+          expected: 4 * ONE,
+          received: 12 * ONE,
+          state: "surplus",
+          amount: 60_000,
+        },
+      ],
+      differences: 1,
+      totals: { subtotal: 60_000 },
+    });
+    const before = owed(shop, supplier.id);
+    post(shop, second);
+    expect(compare(shop, second).lines).toMatchObject([
+      { quantity: 4 * ONE, amount: 20_000 },
+      { quantity: 8 * ONE, amount: 40_000 },
+    ]);
+    expect(owed(shop, supplier.id) - before).toBe(before * 2);
+    expect(shop.onHand(milk.id)).toBe(18 * ONE);
+    expect(shop.call<Row>("replenish.order:get", id).status).toBe("completed");
+
+    // "Hepsi geldi" adds nothing the order does not wait for, and what is read is a line of its own.
+    expect(
+      shop.call("purchase.receiving.fill", { id: third.id })
+    ).toMatchObject({ filled: 0 });
+    read(third, 1);
+    post(shop, third);
+    expect(compare(shop, third).lines).toMatchObject([{ quantity: ONE }]);
+
+    // A receipt whose order was cancelled meanwhile still opens; it is not made final.
+    const {
+      orders: [gone],
+    } = shop.call<{ orders: string[] }>("replenish.createOrders", {
+      rows: [{ product: milk.id, supplier: supplier.id, quantity: ONE }],
+    });
+    shop.call("replenish.order.finalize", {
+      id: gone,
+      version: shop.call<Row>("replenish.order:get", gone).version,
+    });
+    const late = start(shop, {
+      source: "manual",
+      supplier: supplier.id,
+      order: gone,
+    });
+    read(late, 1);
+    shop.call("replenish.order.cancel", { id: gone, reason: "Vazgeçildi" });
+    expect(compare(shop, late)).toMatchObject({ lines: [{ expected: ONE }] });
+    expect(
+      shop.refused("purchase.receiving.post", {
+        id: late.id,
+        version: late.version,
+      }).message
+    ).not.toBe("");
+  });
 });
 
 describe("the net cost", () => {

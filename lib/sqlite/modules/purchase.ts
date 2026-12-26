@@ -183,6 +183,38 @@ const purchaseModule = (
   };
   const expectedOf = (line: DocumentLine): number =>
     mulDiv(line.quantity, purchases.factorOf(line), ONE);
+  /**
+   * What each line of an open receipt still has to come. Another receipt of the same order may have
+   * brought some of it since this one was opened: the order's line waits for what is left.
+   */
+  const awaitedOn = (
+    row: ReceivingRow,
+    lines: readonly DocumentLine[]
+  ): readonly number[] => {
+    const left = new Map<string, number>();
+    if (
+      row.source === "order" &&
+      (row.status === "scanning" || row.status === "checked")
+    )
+      for (const { id } of read.all<{ id: string }>(
+        `SELECT DISTINCT o.document_id AS id FROM commercialdocument_line l
+          JOIN commercialdocument_line o ON o.id = l.source_line_id
+          WHERE l.document_id = ? AND l.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM commercialdocument_event e
+            WHERE e.document_id = o.document_id AND e.kind = 'cancelled')`,
+        row.document_id
+      ))
+        for (const { lineId, remaining } of documents.remaining(
+          id,
+          "purchase_invoice"
+        ))
+          left.set(lineId, remaining as number);
+    return lines.map((line) =>
+      Math.min(
+        expectedOf(line),
+        left.get(line.sourceLineId as string) ?? Number.POSITIVE_INFINITY
+      )
+    );
+  };
   /** The price a product was last bought for, without VAT: its supplier's term, else its card. */
   const lastPrice = (head: VariantHead): number => cardCost(head);
 
@@ -245,22 +277,24 @@ const purchaseModule = (
    * wrote it.
    */
   const linesToPost = (row: ReceivingRow): readonly LineInput[] => {
-    const lines = documentOf(row).lines as readonly LineInput[];
+    const kept = documentOf(row).lines;
+    const lines = kept as readonly LineInput[];
     if (row.source === "file") return lines;
     const received = receivedOf(row.id);
     if (row.source === "order") {
+      const awaited = awaitedOn(row, kept);
       const arrived = arrivedOn(
-        lines.map((line) => ({
+        lines.map((line, index) => ({
           variant: variantOfLine(line),
-          expected: line.quantity,
+          expected: awaited[index] as number,
         })),
         received
       );
       return [
         ...lines.flatMap((line, index) => {
           const got = arrived[index] as number;
-          const ordered = Math.min(got, line.quantity);
-          // An order's line takes no more than was ordered: the rest is a line of its own.
+          const ordered = Math.min(got, awaited[index] as number);
+          // An order's line takes no more than it waits for: the rest is a line of its own.
           const apart = Object.fromEntries(
             Object.entries(line).filter(
               ([key]) => key !== "id" && key !== "sourceLineId"
@@ -295,10 +329,11 @@ const purchaseModule = (
     const heads = new Map<string, VariantHead | null>(
       document.lines.map((line) => [line.id, headOfLine(line)])
     );
+    const awaited = awaitedOn(row, document.lines);
     const arrived = arrivedOn(
-      document.lines.map((line) => ({
+      document.lines.map((line, index) => ({
         variant: heads.get(line.id)?.variantId ?? null,
-        expected: expectedOf(line),
+        expected: awaited[index] as number,
       })),
       received
     );
@@ -308,7 +343,7 @@ const purchaseModule = (
     const lines = document.lines.map((line, index) => {
       const head = heads.get(line.id) ?? null;
       const origin = purchases.originOf(line);
-      const expected = expectedOf(line);
+      const expected = awaited[index] as number;
       const got = arrived[index] as number;
       return {
         line: line.id,
@@ -328,7 +363,7 @@ const purchaseModule = (
         /** For an order, what is owed for the ones that came. */
         amount:
           row.source === "order" && isOpen
-            ? mulDiv(line.baseAmount, got, expected)
+            ? mulDiv(line.baseAmount, got, expectedOf(line))
             : line.baseAmount,
         expected,
         received: got,

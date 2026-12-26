@@ -292,6 +292,78 @@ describe("the orders", () => {
     );
   });
 
+  it("stand where their goods do, there and back: one whole line of two is a part", () => {
+    const shop = openShop();
+    const depot = shop.supplier();
+    const [milk, salt] = ["Süt", "Tuz"].map((name) => shop.product({ name }));
+    const {
+      orders: [id],
+    } = shop.call<{ orders: string[] }>("replenish.createOrders", {
+      rows: [milk, salt].map((product) => ({
+        product: product!.id,
+        supplier: depot.id,
+        quantity: 10 * ONE,
+        unitPrice: ONE,
+      })),
+    });
+    const { version } = shop.call<Row>("replenish.order:get", id);
+    const status = () => {
+      const { status: now } = shop.call<Row>("replenish.order:get", id);
+      // The list says what the order's own page does, and its filter finds it there alone.
+      for (const each of ["draft", "final", "partial", "completed"])
+        expect(
+          shop.rows("replenish.order", { filters: { status: [each] } }).length
+        ).toBe(each === now ? 1 : 0);
+      return now;
+    };
+    expect(status()).toBe("draft");
+    shop.call("replenish.order.finalize", { id, version });
+    expect(status()).toBe("final");
+    const receive = (number: string, product: Row, quantity: number) => {
+      const receiving = shop.call<Row>("purchase.receiving.start", {
+        source: "manual",
+        supplier: depot.id,
+        order: id,
+        number,
+      });
+      const { lines } = shop.call<{
+        lines: { line: string; name: string }[];
+      }>("purchase.receiving.compare", { id: receiving.id });
+      for (const { line, name } of lines)
+        shop.call("purchase.receiving.line", {
+          id: receiving.id,
+          line,
+          ...(name === product.name
+            ? { quantity: quantity * ONE }
+            : { remove: true }),
+        });
+      shop.call("purchase.receiving.fill", { id: receiving.id });
+      const { version: now } = shop.call<Row>(
+        "purchase.receiving:get",
+        receiving.id
+      );
+      expect(status()).not.toBe("completed");
+      return shop.call<Row>("purchase.receiving.post", {
+        id: receiving.id,
+        version: now,
+      });
+    };
+    const cancel = ({ id: receiving }: Row) =>
+      shop.call("purchase.receiving.cancel", {
+        id: receiving,
+        version: shop.call<Row>("purchase.receiving:get", receiving).version,
+        reason: "Yanlış",
+      });
+    const first = receive("F1", milk!, 10);
+    expect(status()).toBe("partial");
+    const second = receive("F2", salt!, 10);
+    expect(status()).toBe("completed");
+    cancel(second);
+    expect(status()).toBe("partial");
+    cancel(first);
+    expect(status()).toBe("final");
+  });
+
   it("start from notes at the counter that close by themselves or by hand", () => {
     const shop = openShop();
     const milk = shop.product({ name: "Süt" });

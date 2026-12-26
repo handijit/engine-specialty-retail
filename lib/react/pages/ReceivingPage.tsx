@@ -600,6 +600,17 @@ const PostDialog = ({
   const [shelfLabels, setShelfLabels] = useState(true);
   const [acceptExtras, setAcceptExtras] = useState(false);
   const hasExtras = receiving.source === "file" && compared.extras.length > 0;
+  /** What came over what the order waits for, by name for the first few. */
+  const surplus = compared.lines
+    .filter(({ state }) => state === "surplus")
+    .map(
+      ({ expected, name, received, unit }) =>
+        `${name}: siparişte ${quantity(expected, unit)} kaldı, ${quantity(received, unit)} geldi`
+    );
+  const surplusText =
+    surplus.length === 0
+      ? ""
+      : ` Fazla gelen ayrı satır yazılır (${surplus.slice(0, 3).join("; ")}${surplus.length > 3 ? "; …" : ""}).`;
   return (
     <ActionDialog
       title="Mal kabulü kesinleştir"
@@ -607,7 +618,7 @@ const PostDialog = ({
         compared.differences > 0 && receiving.source === "file"
           ? `${formatNumber(compared.differences)} üründe belgeyle fark var. Stoğa okutulan miktar girer, belge tedarikçinin yazdığı gibi kalır.`
           : compared.differences > 0 && receiving.source === "order"
-            ? `${formatNumber(compared.differences)} üründe siparişle fark var. Stoğa ve borca gelen miktar yazılır, gelmeyen ürün siparişte beklemeye devam eder.`
+            ? `${formatNumber(compared.differences)} üründe siparişle fark var. Stoğa ve borca gelen miktar yazılır, gelmeyen ürün siparişte beklemeye devam eder.${surplusText}`
             : "Okutulan ürünler stoğa girer. Kesinleşen mal kabul değiştirilmez, gerekirse iptal edilir."
       }
       submitLabel="Kesinleştir"
