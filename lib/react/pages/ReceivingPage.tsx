@@ -607,6 +607,9 @@ const PostDialog = ({
       ({ expected, name, received, unit }) =>
         `${name}: siparişte ${quantity(expected, unit)} kaldı, ${quantity(received, unit)} geldi`
     );
+  const missingText = compared.lines.some(({ state }) => state === "missing")
+    ? " Gelmeyen ürün siparişte beklemeye devam eder."
+    : "";
   const surplusText =
     surplus.length === 0
       ? ""
@@ -618,7 +621,7 @@ const PostDialog = ({
         compared.differences > 0 && receiving.source === "file"
           ? `${formatNumber(compared.differences)} üründe belgeyle fark var. Stoğa okutulan miktar girer, belge tedarikçinin yazdığı gibi kalır.`
           : compared.differences > 0 && receiving.source === "order"
-            ? `${formatNumber(compared.differences)} üründe siparişle fark var. Stoğa ve borca gelen miktar yazılır, gelmeyen ürün siparişte beklemeye devam eder.${surplusText}`
+            ? `${formatNumber(compared.differences)} üründe siparişle fark var. Stoğa ve borca gelen miktar yazılır.${missingText}${surplusText}`
             : "Okutulan ürünler stoğa girer. Kesinleşen mal kabul değiştirilmez, gerekirse iptal edilir."
       }
       submitLabel="Kesinleştir"
