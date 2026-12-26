@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-27
+
 ### Fixed
 
 - "Mal kabul" for an order compares what came with what the order still waits for. With two open receipts of one order the
@@ -17,7 +19,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
-- Requires `@handijitcom/domain-commercial-document` 2.27.0, `@handijitcom/report` 1.8.3 and `@handijitcom/electron` 2.8.1.
+- Requires `@handijitcom/domain-commercial-document` 2.27.0, `@handijitcom/report` 1.8.3,
+  `@handijitcom/engine-kit` 2.28.1 and `@handijitcom/electron` 2.8.1.
 
 ## [1.0.6] - 2026-12-26
 
