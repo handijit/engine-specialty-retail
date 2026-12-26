@@ -314,6 +314,18 @@ describe("the orders", () => {
         expect(
           shop.rows("replenish.order", { filters: { status: [each] } }).length
         ).toBe(each === now ? 1 : 0);
+      for (const several of [
+        ["draft", "final"],
+        ["final", "partial"],
+        ["partial", "completed"],
+        ["draft", "completed"],
+      ])
+        expect(
+          shop.call("replenish.order:list", {
+            filters: { status: several },
+            limit: 1,
+          })
+        ).toMatchObject({ total: several.includes(String(now)) ? 1 : 0 });
       return now;
     };
     expect(status()).toBe("draft");

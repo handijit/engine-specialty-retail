@@ -11,6 +11,12 @@ All notable changes to this package are documented here. The format follows
 - "Mal kabul" for an order compares what came with what the order still waits for. With two open receipts of one order the
   second showed the old quantity as right and was then refused; now the difference is on the screen before "Kesinleştir",
   the dialog names it ("Süt: siparişte 4 kaldı, 12 geldi") and what is over is written as a line of its own.
+- The invoices' and the orders' filters read the page's rows, not every document: with 60,000 invoices "Durum" and
+  "e-Belgesi girilmemiş", with 6,250 orders "Durum" answer within 300 ms.
+
+### Changed
+
+- Requires `@handijitcom/domain-commercial-document` 2.27.0.
 
 ## [1.0.6] - 2026-12-26
 

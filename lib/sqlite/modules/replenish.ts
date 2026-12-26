@@ -201,26 +201,13 @@ const replenishModule = (
   };
 
   // --- Sipariş ----------------------------------------------------------------------------
-  const isPartial = (id: string): boolean => {
-    const left = documents.remaining(id, "purchase_invoice");
-    const document = documents.get(id) as CommercialDocument;
-    const ordered = document.lines.reduce(
-      (sum, line) => sum + line.quantity,
-      0
-    );
-    const rest = left.reduce(
-      (sum, line) => sum + (line.remaining as number),
-      0
-    );
-    return rest < ordered;
-  };
-  const orderStatus = ({ id, status }: DocumentSummary): string =>
+  const orderStatus = ({ progress, status }: DocumentSummary): string =>
     status === "closed"
       ? "completed"
-      : status === "final" && isPartial(id)
+      : status === "final" && (progress?.delivered ?? 0) > 0
         ? "partial"
         : status;
-  const orderService = documentRecordService(documents, {
+  const allOrders = documentRecordService(documents, {
     types: ["purchase_order"],
     row: (document) => ({
       status: orderStatus(document),
@@ -233,13 +220,39 @@ const replenishModule = (
       delivery_date: document.deliveryDate,
     }),
     filters: {
-      status: (row, wanted) =>
-        !Array.isArray(wanted) ||
-        wanted.length === 0 ||
-        wanted.includes(row.status),
+      stands: (row, wanted) =>
+        (wanted as readonly unknown[]).includes(row.status),
     },
     header: { date: "date", note: "note", delivery_date: "deliveryDate" },
   }) as unknown as RecordService;
+  /** What the documents call where an order stands; what came in part is a final one to them. */
+  const STATES: Readonly<Record<string, string>> = {
+    completed: "closed",
+    partial: "final",
+  };
+  /** Only given orders and those come in part are told apart by their rows; the documents find the rest. */
+  const orderService: RecordService = {
+    ...allOrders,
+    list: ({ filters: { status, ...filters }, ...query }) => {
+      const wanted = Array.isArray(status) ? (status as string[]) : [];
+      return allOrders.list({
+        ...query,
+        filters: {
+          ...filters,
+          ...(wanted.length === 0
+            ? {}
+            : {
+                status: [
+                  ...new Set(wanted.map((each) => STATES[each] ?? each)),
+                ],
+              }),
+          ...(wanted.includes("final") === wanted.includes("partial")
+            ? {}
+            : { stands: wanted }),
+        },
+      });
+    },
+  };
   const partyName = (document: CommercialDocument): string =>
     (document.party as { name: string }).name;
   const orderOf = (id: string): CommercialDocument => {
