@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-26
+
+### Changed
+
+- "Hurda alım" is one screen: the gold with its weight and worth, the total at the foot, and whom it is bought from
+  and who serves, both of which may stay empty. "Ödemeye geç" opens the payment at once; above the threshold the
+  seller's identity is asked there, as before.
+
 ## [1.0.2] - 2026-12-26
 
 ### Added

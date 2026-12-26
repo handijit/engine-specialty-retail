@@ -156,11 +156,12 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
     id: "buyback",
     item: "buyback",
     title: "Hurda ve sarrafiye almak",
-    summary: "Tartın, değeri görün, kimliği alın, ödeyin.",
+    summary: "Tek ekranda tartın, değerini görün, ödeyin.",
     body: (
       <p>
         {menu("buyback")}&apos;da altını tartın ya da gramını yazın; değer günün
-        alış fiyatından gelir. Tutar kimlik eşiğini aşarsa program kimlik
+        alış fiyatından gelir. Müşteri seçmek zorunlu değildir. Ödemeye
+        geç&apos;e basınca tutar kimlik eşiğini aşıyorsa program kimlik
         bilgisini sorar. Fiş, gider pusulasının yerine geçmez.
       </p>
     ),

@@ -34,7 +34,6 @@ test("a large purchase keeps the seller's identity with its photo", async () => 
 
   await menu(page, "Hurda alım");
   await find(page.getByRole("combobox", { name: "Müşteri" }), "Ayşe");
-  await button(page, "İleri").click();
   await choose(
     page.getByRole("combobox", { name: "Hurda", exact: true }),
     "Hurda 22 ayar"

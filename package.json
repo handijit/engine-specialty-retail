@@ -1,6 +1,6 @@
 {
   "name": "@handijitcom/engine-specialty-retail",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "The Özel perakende engine of Han Dijit desktop programs: its modules on @handijitcom/engine-kit, the retail_ schema and the migration chain of the domain packages, records, operations and screens.",
   "author": "Ahmet ilhan <ahmetilhan.dev@gmail.com>",
   "license": "MIT",

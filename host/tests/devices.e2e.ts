@@ -39,7 +39,6 @@ test("the scale is chosen by the user and weighs the scrap", async () => {
   await expect(page.getByText(/Teraziden değer gelmiyor/)).toBeVisible();
 
   await menu(page, "Hurda alım");
-  await page.getByRole("button", { name: "İleri" }).click();
   const weigh = page.getByRole("button", { name: /Teraziden al/ }).first();
   await expect(weigh).toBeDisabled();
   await say(page, "ST,GS,+0004.20 g");

@@ -1,8 +1,8 @@
 import { useEngine } from "@handijitcom/app-kit/program-react";
 import {
   ContentCard,
+  NewRecordPage,
   useNavigation,
-  Wizard,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -129,7 +129,7 @@ const ItemCard = ({
   </ContentCard>
 );
 
-/** Hurda alım: who brings it, what it weighs and is worth, then how the shop pays. */
+/** Hurda alım on one screen: what is brought, weighs and is worth, and from whom; then the payment. */
 const BuybackPage: FC = () => {
   const { call, print, term } = useEngine();
   const navigation = useNavigation<Route>();
@@ -139,7 +139,7 @@ const BuybackPage: FC = () => {
   const [staff, setStaff] = useState<string | null>(null);
   const [items, setItems] = useState<readonly Item[]>([first(1)]);
   const [isPaying, setPaying] = useState(false);
-  // The purchase just made: its page opens once the wizard has nothing left to lose.
+  // The purchase just made: its page opens once the form has nothing left to lose.
   const [done, setDone] = useState<string | null>(null);
   useEffect(() => {
     if (done !== null) navigation.replace({ view: "sale", id: done });
@@ -148,10 +148,10 @@ const BuybackPage: FC = () => {
   const total = items.reduce((sum, item) => sum + paidFor(item), 0);
   return (
     <>
-      <Wizard
+      <NewRecordPage
         title={term("buybackMenu")}
-        testId="buyback-wizard"
-        finishLabel="Ödemeye geç"
+        testId="buyback-page"
+        saveLabel="Ödemeye geç"
         isDirty={
           done === null &&
           (contact !== null ||
@@ -160,88 +160,71 @@ const BuybackPage: FC = () => {
             items.some(({ goods }) => goods !== NO_GOODS))
         }
         onCancel={() => navigation.navigate({ view: "today" })}
-        onFinish={() => setPaying(true)}
-        steps={[
-          {
-            id: "person",
-            label: "Getiren",
-            description:
-              "Eşiğin üstündeki alımda kimliği ödeme sırasında sorulur.",
-            isOptional: true,
-            render: () => (
-              <FormGrid>
-                <FormGridItem span={6}>
-                  <PersonField
-                    label={term("customer")}
-                    kinds={customers}
-                    placeholder="Seçilmedi"
-                    value={contact}
-                    onChange={setContact}
-                  />
-                </FormGridItem>
-                <FormGridItem span={6}>
-                  <StaffField value={staff} onChange={setStaff} />
-                </FormGridItem>
-              </FormGrid>
-            ),
-          },
-          {
-            id: "gold",
-            label: "Tartı ve değer",
-            validate: () =>
-              items.some((item) => item.value === null || paidFor(item) <= 0)
-                ? "Alınan altını seçip tartın."
-                : null,
-            render: () => (
-              <>
-                {items.map((item, at) => (
-                  <ItemCard
-                    key={item.key}
-                    item={item}
-                    position={at + 1}
-                    onChange={(patch) =>
-                      setItems((all) =>
-                        all.map((each) =>
-                          each.key === item.key ? { ...each, ...patch } : each
-                        )
-                      )
-                    }
-                    onRemove={
-                      items.length === 1
-                        ? undefined
-                        : () =>
-                            setItems((all) =>
-                              all.filter(({ key }) => key !== item.key)
-                            )
-                    }
-                  />
-                ))}
-                <div className="retail-chosen__actions">
-                  <WriteButton
-                    type="button"
-                    variant={UIVariant.SECONDARY}
-                    onClick={() => {
-                      keys.current += 1;
-                      setItems([...items, first(keys.current)]);
-                    }}
-                  >
-                    Altın ekle
-                  </WriteButton>
-                </div>
-                <TotalsList
-                  items={[
-                    {
-                      term: "Ödenecek toplam",
-                      description: formatMoney(total),
-                      isTotal: true,
-                    },
-                  ]}
-                />
-              </>
-            ),
-          },
-        ]}
-      />
+        onSave={() => setPaying(true)}
+        validate={() =>
+          items.some((item) => item.value === null || paidFor(item) <= 0)
+            ? "Alınan altını seçip tartın."
+            : null
+        }
+        summary={
+          <TotalsList
+            items={[
+              {
+                term: "Ödenecek toplam",
+                description: formatMoney(total),
+                isTotal: true,
+              },
+            ]}
+          />
+        }
+      >
+        {items.map((item, at) => (
+          <ItemCard
+            key={item.key}
+            item={item}
+            position={at + 1}
+            onChange={(patch) =>
+              setItems((all) =>
+                all.map((each) =>
+                  each.key === item.key ? { ...each, ...patch } : each
+                )
+              )
+            }
+            onRemove={
+              items.length === 1
+                ? undefined
+                : () =>
+                    setItems((all) => all.filter(({ key }) => key !== item.key))
+            }
+          />
+        ))}
+        <div className="retail-chosen__actions">
+          <WriteButton
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={() => {
+              keys.current += 1;
+              setItems([...items, first(keys.current)]);
+            }}
+          >
+            Altın ekle
+          </WriteButton>
+        </div>
+        <FormGrid>
+          <FormGridItem span={6}>
+            <PersonField
+              label={term("customer")}
+              kinds={customers}
+              placeholder="Seçilmedi"
+              value={contact}
+              onChange={setContact}
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <StaffField value={staff} onChange={setStaff} />
+          </FormGridItem>
+        </FormGrid>
+      </NewRecordPage>
       {isPaying ? (
         <PayDialog
           title={`${formatMoney(total)} ödeme`}
