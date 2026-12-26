@@ -6,6 +6,18 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-26
+
+### Fixed
+
+- "Hurda alım": a gold added and left empty is no unsaved change, so leaving the page asks nothing; an amount typed under
+  "Ödenecek" is one.
+
+### Changed
+
+- Requires `@handijitcom/domain-treasury` 3.18.2 (the gold till's count is named in grams, the statement and the cash
+  flow read faster) and `@handijitcom/report` 1.8.2 (grouped reports open faster).
+
 ## [1.0.4] - 2026-12-26
 
 ### Changed

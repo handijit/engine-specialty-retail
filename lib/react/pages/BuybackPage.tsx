@@ -156,8 +156,10 @@ const BuybackPage: FC = () => {
           done === null &&
           (contact !== null ||
             staff !== null ||
-            items.length > 1 ||
-            items.some(({ goods }) => goods !== NO_GOODS))
+            // A gold added and left empty is nothing to lose.
+            items.some(
+              ({ goods, offer }) => goods !== NO_GOODS || offer !== null
+            ))
         }
         onCancel={() => navigation.navigate({ view: "today" })}
         onSave={() => setPaying(true)}

@@ -32,6 +32,11 @@ test("a large purchase keeps the seller's identity with its photo", async () => 
   writeFileSync(photo, PHOTO);
   await answerDialogs(app, { open: photo, save: photo });
 
+  // A gold added and left empty is nothing to lose: the menu goes on without a question.
+  await menu(page, "Hurda alım");
+  await button(page, "Altın ekle").click();
+  await menu(page, "Fiyatlar");
+  await expect(page.getByTestId("buyback-page")).toHaveCount(0);
   await menu(page, "Hurda alım");
   await find(page.getByRole("combobox", { name: "Müşteri" }), "Ayşe");
   await choose(
