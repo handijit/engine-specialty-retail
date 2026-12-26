@@ -11,6 +11,8 @@ import { cash } from "./support/till";
 import { fillVolume } from "./support/volume";
 
 const COUNT = Number(process.env["SCALE"] ?? 0);
+/** The measurements to take, by a part of their names: `SCALE_ONLY="sales list|search box"`. */
+const ONLY = new RegExp(process.env["SCALE_ONLY"] ?? "");
 
 const WORDS = [
   "Bisküvi",
@@ -158,6 +160,7 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
       ask: (turn: number) => unknown,
       turns = 10
     ): void => {
+      if (!ONLY.test(name)) return;
       const times = Array.from({ length: turns }, (_, turn) => {
         const start = process.threadCpuUsage();
         ask(turn);
@@ -366,14 +369,14 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
       }),
       slices
     );
-    expect(run.isFinished).toBe(true);
+    expect(run.isFinished).toBe(ONLY.test("a slice of a bulk change"));
     time(
       "a slice of its undo",
       1_000,
       step("pricing.bulkChange.undo", { id: run.id }),
       slices
     );
-    expect(run.isFinished).toBe(true);
+    expect(run.isFinished).toBe(ONLY.test("a slice of its undo"));
     process.stdout.write(`${JSON.stringify(taken, null, 2)}\n`);
     expect(over).toEqual([]);
   });
