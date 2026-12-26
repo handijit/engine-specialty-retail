@@ -302,9 +302,7 @@ const SupplierReturnPage: FC = () => {
         nextStep={{
           label: "İadeyi kaydet",
           isWrite: true,
-          onClick: () => {
-            if (!isBusy) void save();
-          },
+          onClick: () => (isBusy ? undefined : save()),
         }}
         tabs={[
           {

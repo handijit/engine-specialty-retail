@@ -250,6 +250,7 @@ const BuybackPage: FC = () => {
               identity,
             });
             if (payments.some(({ method }) => method === "cash"))
+              // eslint-disable-next-line handijit/no-dropped-press -- the payment is written: the drawer opens beside it
               void openDrawer();
             toast.success("Alım kaydedildi.", {
               action: {

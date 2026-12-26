@@ -438,6 +438,7 @@ const NewReceivingPage: FC<{
                         if (file === undefined) return;
                         setMissing(null);
                         setError(null);
+                        // eslint-disable-next-line handijit/no-dropped-press -- a chosen file is read, no button is pressed
                         void file
                           .text()
                           .then((text) =>

@@ -192,9 +192,7 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
         primaryAction={{
           label: "Siparişi oluştur",
           isWrite: true,
-          onClick: () => {
-            if (!isBusy) void create();
-          },
+          onClick: () => (isBusy ? undefined : create()),
         }}
         onOpenFilter={() => setFiltering(true)}
         search={{ value: search, onChange: setSearch, placeholder: "Ürün adı" }}

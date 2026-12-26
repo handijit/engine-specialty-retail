@@ -590,6 +590,7 @@ const OpenRegister = ({
             register.next();
             if (exchange !== undefined) endExchange();
             if (payments.some((paid) => paid.method === "cash"))
+              // eslint-disable-next-line handijit/no-dropped-press -- the payment is written: the drawer opens beside it
               void openDrawer();
           }}
         >

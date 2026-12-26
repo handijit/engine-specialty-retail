@@ -608,6 +608,7 @@ const CompleteDialog = ({
             payments,
           }
         );
+        // eslint-disable-next-line handijit/no-dropped-press -- the payment is written: the drawer opens beside it
         if (payments.some(({ method }) => method === "cash")) void openDrawer();
         toast.success(
           change > 0

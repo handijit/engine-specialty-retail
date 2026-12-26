@@ -201,9 +201,7 @@ const NewCountPage: FC = () => {
       nextStep={{
         label: "Saymaya başla",
         isWrite: true,
-        onClick: () => {
-          if (!isBusy) void start();
-        },
+        onClick: () => (isBusy ? undefined : start()),
       }}
       tabs={[
         {
