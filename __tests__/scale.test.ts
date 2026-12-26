@@ -104,7 +104,12 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
     shop.receive("8690000000029", ["RECETE"]);
     shop.given("RECETE");
     for (let n = 0; n < COUNT / 100; n += 1)
-      shop.product({ name: `İlaç kutusu ${String(n)}`, tracking: "box" });
+      shop.product({
+        name: `İlaç kutusu ${String(n)}`,
+        tracking: "box",
+        medicine: true,
+        controlled: n % 10 === 0,
+      });
     fillVolume({
       directory: shop.directory,
       sales: COUNT * 4,
@@ -207,6 +212,31 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
         shop.add({ id: ids[row(turn + 10)] } as Row, 1)
       );
     }
+    const readDay = () =>
+      shop.call<{
+        tills: {
+          summary: { expected: number; session: { id: string } };
+          comparisons: { label: string; expected: number }[];
+        }[];
+      }>("treasury.session.read");
+    time("day end, opened", 1_000, readDay);
+    let closed = "";
+    time("day end, closed", 1_000, () => {
+      closed = shop.call<{ id: string }>("treasury.session.close", {
+        counts: readDay().tills.map(({ comparisons, summary }) => ({
+          sessionId: summary.session.id,
+          counted: summary.expected,
+          comparisons: comparisons.map((row) => ({
+            ...row,
+            reported: row.expected,
+          })),
+        })),
+      }).id;
+    });
+    time("day end's paper", 1_000, () =>
+      shop.call("outputs.render", { output: "cash-close", record: closed })
+    );
+    time("day ends", 1_000, () => shop.call("treasury.day.list", {}));
     time("sales list", 1_000, () => shop.rows("pos.sale"));
     time("sales list, searched", 1_000, (turn) =>
       shop.rows("pos.sale", { search: `h${String(at(turn))}` })
@@ -228,13 +258,18 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
     time("Bugün", 1_000, () => shop.call("dashboard.today"));
     time("expiry list", 1_000, () => shop.call("expiry.list", {}));
     time("order suggestion", 1_000, () => shop.call("replenish.suggest", {}));
+    // As it opens, and as a plain list.
     for (const { filters = [], id, title } of REPORTS)
-      time(`report ${title}`, 1_000, () =>
-        shop.call("dashboard.report.page", {
-          id,
-          request: { filters: required(filters), limit: 50 },
-        })
-      );
+      for (const plain of [{}, { grouping: null }])
+        time(
+          `report ${title}${"grouping" in plain ? ", plain" : ""}`,
+          1_000,
+          () =>
+            shop.call("dashboard.report.page", {
+              id,
+              request: { filters: required(filters), limit: 50, ...plain },
+            })
+        );
     time(
       "bulk change preview",
       3_000,

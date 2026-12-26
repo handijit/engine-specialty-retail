@@ -172,6 +172,8 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
     groupings: [BY_INSTITUTION],
     sort: { key: "day", direction: "desc" },
   }),
+  // CROSS JOIN keeps the order: from the few controlled medicines to their movements, never through
+  // every movement of the shop. What is left is carried along, not added up again on every row.
   defineReport({
     id: "claims.controlled",
     group: "claims",
@@ -183,18 +185,19 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
         u.symbol AS unit, COALESCE(n.serial_no, '') AS serial_no,
         CASE WHEN m.direction = 1 THEN m.quantity ELSE 0 END AS came,
         CASE WHEN m.direction = -1 THEN m.quantity ELSE 0 END AS went,
-        (SELECT SUM(x.direction * x.quantity) FROM stock_movement x JOIN stock_warehouse w ON w.id = x.warehouse_id
-          WHERE x.variant_id = m.variant_id AND w.kind <> 'virtual' AND x.id <= m.id) AS remaining,
+        m.remaining AS remaining,
         COALESCE(h.name, t.customer_name, '') AS patient,
         COALESCE(NULLIF(c.external_ref, ''), c.no, NULLIF(t.note, ''), '') AS prescription,
         COALESCE(NULLIF(c.prescriber, ''), '') AS prescriber
-      FROM stock_movement m JOIN product_variant v ON v.id = m.variant_id JOIN product_product p ON p.id = v.product_id
-      JOIN product_unit u ON u.id = p.base_unit_id
-      JOIN (SELECT DISTINCT product_id FROM retail_controlled_mark WHERE is_controlled = 1 AND deleted_at IS NULL) f
-        ON f.product_id = p.id AND (SELECT o.is_controlled FROM retail_controlled_mark o
+      FROM (SELECT x.id, x.date, x.direction, x.quantity, x.serial_id, x.source_type, x.source_id, v.product_id,
+          SUM(x.direction * x.quantity) OVER (PARTITION BY x.variant_id ORDER BY x.id) AS remaining
+        FROM (SELECT DISTINCT product_id FROM retail_controlled_mark WHERE is_controlled = 1 AND deleted_at IS NULL) f
+        CROSS JOIN product_variant v ON v.product_id = f.product_id CROSS JOIN stock_movement x ON x.variant_id = v.id
+        JOIN stock_warehouse k ON k.id = x.warehouse_id AND k.kind <> 'virtual') m
+      JOIN product_product p ON p.id = m.product_id AND (SELECT o.is_controlled FROM retail_controlled_mark o
           WHERE o.product_id = p.id AND o.valid_from <= m.date AND o.deleted_at IS NULL
           ORDER BY o.created_at DESC, o.id DESC LIMIT 1) = 1
-      JOIN stock_warehouse k ON k.id = m.warehouse_id AND k.kind <> 'virtual'
+      JOIN product_unit u ON u.id = p.base_unit_id
       LEFT JOIN stock_serial n ON n.id = m.serial_id
       LEFT JOIN pos_cart t ON m.source_type = 'pos.cart' AND t.id = m.source_id
       LEFT JOIN retail_claim c ON c.cart_id = t.id LEFT JOIN party_contact h ON h.id = c.patient_contact_id`,

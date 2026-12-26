@@ -14,6 +14,8 @@ All notable changes to this package are documented here. The format follows
   press: the steps and menus of the record pages, the rows' "Sil", "Çıkar" and "Geri al", the labels, the statement's
   print and Excel, a day pressed in "Gün sonları", "Beklet", "Devam et" and "Satışa ekle" at the till. The till's quick
   presses (the quantity, the quick keys) are taken one after another as before.
+- "Kontrole tabi ilaç defteri" reads the movements of the controlled medicines alone, not every movement of the shop: with
+  2.5 million movements its plain list took over a second. Its rows are the same.
 
 ### Changed
 
