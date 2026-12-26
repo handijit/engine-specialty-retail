@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-26
+
+### Changed
+
+- "Gün sonu" is one screen: the tills one under another, "Sarrafiye ve hurda" below them, the Z report, a reason only where
+  something differs, and one button. The notes and coins are opened beside a till's total when wanted. Requires
+  `@handijitcom/domain-treasury` 3.18.
+
 ## [1.0.3] - 2026-12-26
 
 ### Changed

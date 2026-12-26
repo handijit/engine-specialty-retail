@@ -249,7 +249,7 @@ const taskTours = (
         target: action("Gün sonu yap"),
         title: "Kasayı sayın",
         content:
-          "Her paradan kaç tane olduğunu ve Z raporunun tutarını yazın. Kasada olması gereken tutar yanında yazar.",
+          "Kasadaki tutarı ve Z raporunu yazın. İsterseniz Adetler'e basıp her paradan kaç tane olduğunu yazın, toplamı program bulur. Olması gereken tutar yanında yazar.",
         route: { view: "till", tab: "day-ends" },
       },
       {

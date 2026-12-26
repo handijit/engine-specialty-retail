@@ -381,25 +381,19 @@ const TASKS: readonly Task[] = [
     },
   },
   {
-    // The last ones: they close the day. The host is a market (5 with the report) and a
-    // goldsmith's (6 with the gold's own till and its count) in one: both are asked here.
+    // The last ones: they close the day. The host is a market and a goldsmith's (the gold's own
+    // till and its count) in one: both are asked here, on the one screen.
     id: "M6, K5",
-    budget: 7,
+    budget: 4,
     run: async ({ page }) => {
       await menu(page, "Kasa");
       await button(page, "Gün sonu").click();
-      await field(page, "200 TL").fill("10");
-      await button(page, "İleri").click();
-      await field(page, /^(Sayılan|Has)/).fill("35");
-      await button(page, "İleri").click();
+      await field(page, /^Sayılan tutar \(TL\)/).fill("2000");
+      await field(page, /^Sayılan tutar \(g has\)/).fill("35");
       await field(page, "Çeyrek altın").fill("25");
       await field(page, "Hurda 22 ayar").fill("0");
-      for (const note of await page
-        .getByRole("textbox", { name: /nedeni/ })
-        .all())
-        await note.fill("Eritmeye gitti");
-      await button(page, "İleri").click();
-      await field(page, /^Fark nedeni/).fill("Bankaya yatırıldı");
+      await field(page, "Hurda 22 ayar: farkın nedeni").fill("Eritmeye gitti");
+      await field(page, /^Fark nedeni · Nakit/).fill("Bankaya yatırıldı");
       await button(page, "Kasayı kapat").click();
       await button(page, /[Yy]azdır/).click();
       await closePreview(page);

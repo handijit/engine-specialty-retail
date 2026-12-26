@@ -56,7 +56,7 @@ const GoldCount = ({
 }: {
   readonly items: readonly Item[];
   readonly counted: Counted;
-  /** The step was asked to go on: what is missing says so under its box. */
+  /** The day was asked to close: what is missing says so under its box. */
   readonly isChecked: boolean;
   readonly onChange: (counted: Counted) => void;
 }): ReactElement => (
@@ -117,7 +117,7 @@ const DayEndWizard = (): ReactElement => {
   const [counted, setCounted] = useState<Counted>({});
   const [isGoldChecked, setGoldChecked] = useState(false);
   const closed = useRef<string | null>(null);
-  // The gold's step is known before the wizard is drawn: its steps do not change under the user.
+  // The gold is known before the screen is drawn: its sections do not change under the user.
   const day = useLoad(() => call<ReadDay>("treasury.session.read"), []);
   if (day.data === null)
     return (
@@ -157,7 +157,9 @@ const DayEndWizard = (): ReactElement => {
         open: () => Promise.resolve(),
         close: async (counts) => {
           const { id } = await call<{ id: string }>("treasury.session.close", {
-            counts: counts.map((count) => omit(count, "handoverAccountId")),
+            counts: counts.map((count) =>
+              omit(count, "handoverAccountId", "expected")
+            ),
             items: items.map(({ product }) => ({
               product,
               ...(counted[product] ?? UNCOUNTED),
