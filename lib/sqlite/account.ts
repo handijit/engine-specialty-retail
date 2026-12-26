@@ -1,3 +1,4 @@
+import { instantToZonedTime } from "@handijitcom/date";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
 import type {
   AccountId,
@@ -160,32 +161,49 @@ const createAccounts = ({
         {
           ledger,
           sources,
-          // An invoice made from a sale posts no debt, and still has its line.
+          // An invoice made from a sale posts no debt, and still has its line. One cancelled on a
+          // later day keeps it, and has another on that day; on its own day it never was. An older
+          // one may have been cancelled in the days asked for, so they are not cut from the start.
           documents: (accountId, range) =>
             documents
               .list({
                 types: [...SALES_INVOICE_TYPES],
                 accountIds: [accountId],
-                ...(range.from === undefined ? {} : { from: range.from }),
                 ...(range.to === undefined ? {} : { to: range.to }),
                 limit: Number.MAX_SAFE_INTEGER,
               })
-              .rows.filter(
-                ({ cancelledAt, finalizedAt, origin }) =>
-                  finalizedAt !== null &&
-                  cancelledAt === null &&
-                  // An institution's month has its invoice on the debt's own line.
-                  origin?.type !== PERIOD_SOURCE
-              )
-              .map((invoice) => ({
-                id: invoice.id,
-                date: invoice.date,
-                postedAt: invoice.finalizedAt as string,
-                document: "invoice",
-                documentId: invoice.id,
-                number: invoice.number as string,
-                label: `Fatura ${invoice.number as string}`,
-              })),
+              .rows.flatMap((invoice) => {
+                const { cancelledAt, date, finalizedAt, id, origin } = invoice;
+                // An institution's month has its invoice on the debt's own line.
+                if (finalizedAt === null || origin?.type === PERIOD_SOURCE)
+                  return [];
+                const number = invoice.number as string;
+                const cut = {
+                  id: id as string,
+                  date,
+                  postedAt: finalizedAt,
+                  document: "invoice",
+                  documentId: id,
+                  number,
+                  label: `Fatura ${number}`,
+                };
+                if (cancelledAt === null) return [cut];
+                const cancelledOn = instantToZonedTime(
+                  new Date(cancelledAt)
+                ).date;
+                return cancelledOn <= date
+                  ? []
+                  : [
+                      cut,
+                      {
+                        ...cut,
+                        id: `${id}:cancelled`,
+                        date: cancelledOn,
+                        postedAt: cancelledAt,
+                        label: `Fatura ${number} iptal edildi`,
+                      },
+                    ];
+              }),
         },
         account as AccountId,
         {

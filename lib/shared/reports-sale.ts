@@ -124,7 +124,8 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
     description:
       "Elle verilen indirimler, değiştirilen fiyatlar ve yazılan gerekçeler.",
     keywords: "gerekçe indirim sınırı kasiyer veresiye limiti",
-    source: `SELECT * FROM (
+    source: (values) => ({
+      sql: `SELECT * FROM (
         SELECT ${turnId("l.id")} AS id, c.day AS day, c.receipt_no AS number, ${CASHIER_SQL}, l.name AS what,
           CASE WHEN l.unit_price <> l.list_price AND l.fixed_amount IS NULL THEN 'Fiyat değişti'
             ELSE 'Satır indirimi' END AS kind_name,
@@ -142,7 +143,9 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
         UNION ALL SELECT ${turnId("p.id")}, c.day, c.receipt_no, ${CASHIER_SQL}, 'Ödeme', 'Limit aşımı',
           c.turn * p.amount_base, ${why("p.reason")}
         FROM ${CART_DAYS_SQL} c JOIN pos_payment p ON p.cart_id = c.id
-        WHERE p.reason <> '' AND p.reverses_id IS NULL)`,
+        WHERE p.reason <> '' AND p.reverses_id IS NULL) WHERE day BETWEEN ? AND ?`,
+      params: [...periodDays(values)],
+    }),
     rowKey: "id",
     columns: [
       reportColumn.day("day", "Gün"),
@@ -153,7 +156,7 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
       money("amount", "Tutar"),
       reportColumn.text("reason", "Gerekçe", { width: 28 }),
     ],
-    filters: [reportFilter.period("day", { default: "month" })],
+    filters: [reportFilter.sourcePeriod()],
     groupings: [
       BY_CASHIER,
       { key: "kind", label: "Türe göre", columns: ["kind_name"] },

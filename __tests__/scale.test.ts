@@ -27,13 +27,15 @@ const required = (
   Object.fromEntries(
     filters
       .filter((filter) => filter.required)
-      .map(({ key, type }) => [
-        key,
-        type === "dateRange"
-          ? { from: "2026-12-01", to: "2026-12-22" }
-          : type === "date"
-            ? "2026-12-22"
-            : 60,
+      .map((filter) => [
+        filter.key,
+        filter.type === "choice"
+          ? filter.default
+          : filter.type === "dateRange"
+            ? { from: "2026-12-01", to: "2026-12-22" }
+            : filter.type === "date"
+              ? "2026-12-22"
+              : 60,
       ])
   );
 const barcodeOf = (index: number): string => {
@@ -98,6 +100,9 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
           .id,
       }
     );
+    // And one prescription, whose answer is taken back on a later day for every tenth copy.
+    shop.receive("8690000000029", ["RECETE"]);
+    shop.given("RECETE");
     for (let n = 0; n < COUNT / 100; n += 1)
       shop.product({ name: `İlaç kutusu ${String(n)}`, tracking: "box" });
     fillVolume({
@@ -106,6 +111,7 @@ describe.skipIf(COUNT === 0)("a shop with many products", () => {
       lines: 10,
       boxes: COUNT * 10,
       debts: COUNT / 2.5,
+      claims: COUNT * 2,
     });
 
     const taken: Record<string, number> = {};

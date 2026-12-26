@@ -139,10 +139,10 @@ const AccountTab = ({
   const account = accounts.find((each) => each.currency === currency);
   const statement = useLoad(
     () =>
-      call<{ rows: readonly StatementLine[] } | null>(
-        "party.account.statement",
-        { contact, currency, ...range }
-      ),
+      call<{
+        readonly opening: number;
+        readonly rows: readonly StatementLine[];
+      } | null>("party.account.statement", { contact, currency, ...range }),
     // A payment or a movement changes the balances: the statement is read again with them.
     [contact, currency, range, JSON.stringify(accounts)]
   );
@@ -237,6 +237,7 @@ const AccountTab = ({
       <StatementTable
         isSupplier={isSupplier}
         currency={currency}
+        opening={statement.data?.opening ?? 0}
         rows={(statement.data?.rows ?? []).map((line) => {
           const onOpen = openerOf(line);
           return {

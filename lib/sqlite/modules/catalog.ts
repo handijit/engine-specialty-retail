@@ -34,6 +34,7 @@ import { z } from "zod";
 import { IN, refuse } from "../kit";
 import type { Prices } from "../prices";
 import type { Scan } from "../scan";
+import { ALWAYS } from "../schema";
 import { hit } from "../world";
 import type { RetailWorld, StoredRow } from "../world";
 
@@ -89,6 +90,7 @@ const catalogModule = (
   { prices, scan }: { readonly prices: Prices; readonly scan: Scan }
 ): OperationTable => {
   const {
+    clock,
     data,
     item,
     operations,
@@ -178,9 +180,46 @@ const catalogModule = (
     };
   };
 
+  const marks = world.store<
+    StoredRow & { readonly valid_from: string; readonly is_controlled: number }
+  >("controlled_mark");
+  /** The days a card has been controlled since; null when it is not, or always was. */
+  const controlledSince = (id: string): string | null => {
+    const [last] = marks.list({
+      where: "product_id = ?",
+      params: [id],
+      orderBy: "created_at DESC, id DESC",
+      limit: 1,
+    });
+    return last?.is_controlled === 1 && last.valid_from !== ALWAYS
+      ? last.valid_from
+      : null;
+  };
+  /** From which day the register reads the card by its mark: a new card's holds from the beginning. */
+  const keepMark = (
+    id: string,
+    { card, value, values }: ProductRecordChange
+  ) => {
+    const isControlled = value("controlled") === true;
+    const from = (values.controlled_from ?? null) as string | null;
+    if (from !== null && from > clock.today())
+      refuse("INVALID", "Bu tarih ileride olamaz.", {
+        field: "controlled_from",
+      });
+    const wasControlled = card?.flags.includes("controlled") ?? false;
+    if (isControlled === wasControlled && from === null) return;
+    marks.insert({
+      product_id: id,
+      valid_from: from ?? (card === null ? ALWAYS : clock.today()),
+      is_controlled: isControlled ? 1 : 0,
+    });
+  };
+
   const openingSource = (id: string) => ({ type: "retail.opening", id });
   /** What the card keeps in the shop's stock policy, and the first count of a new card. */
-  const saveStock = (id: string, { card, values }: ProductRecordChange) => {
+  const saveCard = (id: string, change: ProductRecordChange) => {
+    const { card, values } = change;
+    keepMark(id, change);
     const has = (name: string): boolean => Object.hasOwn(values, name);
     if (has("critical") || has("shelf"))
       item.settings({
@@ -305,13 +344,15 @@ const catalogModule = (
           critical,
           order_multiple: policy?.multiple ?? null,
           shelf: policy?.shelf ?? null,
+          controlled_from: null,
+          controlled_since: controlledSince(card.id),
           equivalent_group: equivalentOf(card),
           opening_stock: null,
           is_critical: critical !== null && stock.onHand(variant.id) < critical,
         };
       },
       input: withFields,
-      save: saveStock,
+      save: saveCard,
       undoInsert: (id) => {
         stock.reverse(openingSource(id));
       },

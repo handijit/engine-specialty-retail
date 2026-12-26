@@ -89,6 +89,8 @@ type Product = {
   readonly tobacco: boolean;
   readonly medicine: boolean;
   readonly controlled: boolean;
+  /** Null when it is not controlled, or always was. */
+  readonly controlled_since: string | null;
   readonly cold_chain: boolean;
   readonly critical: number | null;
   readonly order_multiple: number | null;
@@ -688,6 +690,12 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                               .map(({ label }) => label)
                               .join(", ") || "Yok"
                           }
+                        />
+                      )}
+                      {product.controlled_since === null ? null : (
+                        <Fact
+                          label="Kontrole tabi olduğu gün"
+                          value={formatDate(product.controlled_since)}
                         />
                       )}
                       {fields.label.includes("equivalent_group") ? (

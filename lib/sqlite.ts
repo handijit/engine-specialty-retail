@@ -19,5 +19,9 @@ export type {
   SectorRow,
   SectorWriter,
 } from "./sqlite/sector-writer";
-export { RETAIL_SCHEMA_V1_SQL, RETAIL_TABLES } from "./sqlite/schema";
+export {
+  RETAIL_SCHEMA_V1_SQL,
+  RETAIL_SCHEMA_V2_SQL,
+  RETAIL_TABLES,
+} from "./sqlite/schema";
 export type { RetailWorld } from "./sqlite/world";

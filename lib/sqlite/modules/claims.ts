@@ -14,15 +14,17 @@ import type { RecordService } from "@handijitcom/engine-kit";
 import {
   allOf,
   fieldOf,
+  hasWord,
   inClause,
   operation,
   operationTable,
   rangeClause,
   readPage,
   searchClause,
+  searchOver,
   tableRecord,
 } from "@handijitcom/engine-kit/sqlite";
-import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import type { Clause, OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { approvalInput, completeInput, serialsOf } from "../claims";
@@ -63,6 +65,22 @@ type PeriodIssue = {
 
 const CLAIM_FROM = `retail_claim t LEFT JOIN party_contact p ON p.id = t.patient_contact_id
   LEFT JOIN party_contact i ON i.id = t.institution_contact_id`;
+/** The prescriptions every word finds, in their own text or their patient's. */
+const found = (search: string): Clause => {
+  const { params, sql } = searchOver(
+    [
+      hasWord("s.search"),
+      `s.patient_contact_id IN (SELECT id FROM party_contact WHERE ${hasWord("search")})`,
+    ],
+    search
+  );
+  return sql === ""
+    ? { sql, params }
+    : {
+        sql: `t.rowid IN (SELECT s.rowid FROM retail_claim s WHERE s.deleted_at IS NULL AND ${sql})`,
+        params,
+      };
+};
 const CLAIM_SELECT = `t.id, t.version, t.created_at, t.updated_at, t.deleted_at, t.no AS number, t.claim_on,
   t.patient_contact_id AS patient, p.name AS patient_name, t.institution_contact_id AS institution,
   i.name AS institution_name, t.kind, NULLIF(t.external_ref, '') AS external_ref,
@@ -136,7 +154,7 @@ const claimsModule = (
         from: CLAIM_FROM,
         where: allOf([
           { sql: "t.deleted_at IS NULL", params: [] },
-          searchClause("(t.search || ' ' || p.search)", search),
+          found(search),
           inClause("t.status", filters.status),
           inClause("t.kind", filters.kind),
           inClause("t.institution_contact_id", filters.institution),
@@ -671,10 +689,7 @@ const claimsModule = (
         input: z.object({ claim: IN.id, version: IN.version, reason }),
         undo: "Reçete reddedildi",
         run: ({ claim, reason: why, version }) => {
-          const row = claims.need(claim);
-          if (row.status !== "draft")
-            refuse("WRONG_STATUS", "Yalnız taslak reçete reddedildi yazılır.");
-          claimStore.update(claim, version, { status: "rejected", note: why });
+          claims.reject(claim, version, why);
           return detail(claim);
         },
       }),

@@ -144,6 +144,12 @@ const PRODUCT = defineRecord({
     tobacco: { kind: "boolean", label: "Tütün" },
     medicine: { kind: "boolean", label: "İlaç" },
     controlled: { kind: "boolean", label: "Kontrole tabi" },
+    // Asked with a change of the mark, and never kept on the card: the register reads its days.
+    controlled_from: {
+      kind: "date",
+      label: "Kontrole tabi: şu günden geçerli",
+      help: "Boş bırakılırsa bugünden geçerlidir. Yanlış işareti düzeltirken tarihi geriye alın; kontrole tabi ilaç defteri o günden sonra yeni işaretle okunur.",
+    },
     cold_chain: { kind: "boolean", label: "Soğuk zincir" },
     critical: {
       kind: "number",
@@ -256,7 +262,8 @@ const productRecord = ({
       ...(isLoose ? [] : ["origin", "net_weight", "scale_plu"]),
       ...PRODUCT_FLAGS.map(({ value }) => value).filter(
         (flag) => !flags.includes(flag)
-      )
+      ),
+      ...(flags.includes("controlled") ? [] : ["controlled_from"])
     ),
   };
 };

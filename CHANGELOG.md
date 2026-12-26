@@ -6,6 +6,33 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-26
+
+### Added
+
+- `RETAIL_SCHEMA_V2_SQL`, the second migration step: `retail_claim_answer` keeps each answer to a prescription on its
+  own day, `retail_controlled_mark` from which day a medicine is a controlled one. A file of an earlier version takes
+  both when it is opened, with what it knows of its past.
+- "Kontrole tabi: şu günden geçerli" on the card of a medicine: today unless another day is written, never a later one.
+
+### Changed
+
+- "Tamir ve emanet durumu" and "Bekleyen İTS bildirimleri" say how things stand now and ask for no day. The first opens
+  on what waits to be handed over; what was handed over or cancelled in the last year is behind its status filter.
+- "Kaydedilen ve reddedilen reçeteler" lists answers by the day they were given and always asks for a period.
+- "İndirimler ve sınır aşımları" always asks for a period, like the other reports of the sales: without one it read
+  every sale there ever was.
+- A search reads the prescriptions from an index of their own (`retail_claim_search_idx`, in the same step), so Ctrl+K
+  stays quick in a pharmacy with a hundred thousand of them.
+- Requires @handijitcom/app-kit ^8.25.0: a statement of account opens with the balance brought forward.
+
+### Fixed
+
+- A prescription cancelled on a later day no longer leaves the day it was approved or refused: it is taken off on the
+  day of the cancellation.
+- Changing the controlled mark of a medicine no longer rewrites the lines the register already had.
+- An invoice cancelled on a later day stays in the customer's statement on its own day, with the cancellation on its.
+
 ## [1.0.1] - 2026-12-26
 
 ### Fixed

@@ -23,7 +23,12 @@ import type {
   EngineModuleSpec,
 } from "@handijitcom/engine-kit/sqlite";
 
-import { ENGINE, RETAIL_SCHEMA_V1_SQL, RETAIL_TABLES } from "./schema";
+import {
+  ENGINE,
+  RETAIL_SCHEMA_V1_SQL,
+  RETAIL_SCHEMA_V2_SQL,
+  RETAIL_TABLES,
+} from "./schema";
 
 /** The packages' tables, in the engine document's order (section 3.3). */
 const PACKAGE_MODULES: readonly EngineModuleSpec[] = [
@@ -53,7 +58,7 @@ const RETAIL_MODULE: EngineModule = defineEngineModule({
   name: ENGINE.name,
   layer: "engine",
   tables: RETAIL_TABLES,
-  steps: [RETAIL_SCHEMA_V1_SQL],
+  steps: [RETAIL_SCHEMA_V1_SQL, RETAIL_SCHEMA_V2_SQL],
 });
 
 /** The migration chain (engine document section 3.3): it only ever grows. */

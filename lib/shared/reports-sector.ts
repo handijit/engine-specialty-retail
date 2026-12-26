@@ -1,3 +1,4 @@
+import { zonedTimeToInstant } from "@handijitcom/date";
 import {
   defineReport,
   labelSql,
@@ -5,7 +6,12 @@ import {
   reportColumn,
   reportFilter,
 } from "@handijitcom/report";
-import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
+import type {
+  FilterValues,
+  ReportColumn,
+  ReportDefinition,
+  ReportFilter,
+} from "@handijitcom/report";
 
 import { CARATS, COIN_GRAMS, coinCarat, finenessOf } from "./gold";
 import {
@@ -53,6 +59,38 @@ const BY_INSTITUTION = {
   columns: ["institution"],
 };
 
+/** The instants a period begins and ends at: the day of every row would take longer to read than the report. */
+const periodInstants = (values: FilterValues): string[] => {
+  const [from, to] = periodDays(values);
+  return [
+    new Date(zonedTimeToInstant(from, "00:00")).toISOString(),
+    new Date(zonedTimeToInstant(to, "23:59:59") + 1_000).toISOString(),
+  ];
+};
+
+/** The pieces nobody has come for yet, whatever is being done to them. */
+const WAITING = "waiting";
+const isOver = (status: string): boolean =>
+  status === "delivered" || status === "cancelled";
+const WAITING_STATUSES = JOB_STATUSES.filter(({ value }) => !isOver(value))
+  .map(({ value }) => `'${value}'`)
+  .join(", ");
+/** Never every job there ever was: one step of them, and of what is over the last year. */
+const JOB_FILTER: ReportFilter = {
+  key: "status",
+  label: "Durum",
+  type: "choice",
+  required: true,
+  default: WAITING,
+  options: [
+    { value: WAITING, label: "Teslim bekleyenler" },
+    ...JOB_STATUSES.map(({ label, value }) => ({
+      value,
+      label: isOver(value) ? `${label} (son 1 yıl)` : label,
+    })),
+  ],
+};
+
 /** The jeweller's and the pharmacy's own reports. */
 const SECTOR_REPORTS: readonly ReportDefinition[] = [
   defineReport({
@@ -93,13 +131,21 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
     group: "claims",
     title: "Kaydedilen ve reddedilen reçeteler",
     description:
-      "Takip numarası elle yazılan reçeteler ve kurumun reddettikleri.",
+      "Takip numarası elle yazılan reçeteler ve kurumun reddettikleri, yazıldıkları gün. Sonraki bir gün iptal edilen, o gün düşülür.",
     keywords: "ret takip no elle",
-    source: `SELECT c.id AS id, c.no AS number, c.claim_on AS day, h.name AS patient, i.name AS institution,
-        ${labelSql("c.kind", CLAIM_KINDS)} AS kind_name, c.auth_no AS auth_no, c.status AS status,
-        CASE c.status WHEN 'rejected' THEN 'Reddedildi' ELSE 'Onaylı' END AS status_name, c.note AS note,
-        c.patient_share AS patient_share, c.institution_share AS institution_share
-      FROM retail_claim c ${PATIENT_JOIN} WHERE c.status IN ('approved', 'rejected') AND c.deleted_at IS NULL`,
+    source: (values) => ({
+      sql: `SELECT a.id AS id, c.no AS number, report_day(a.at) AS day, h.name AS patient, i.name AS institution,
+        ${labelSql("c.kind", CLAIM_KINDS)} AS kind_name, a.auth_no AS auth_no, a.status AS status,
+        CASE WHEN a.reverses_id IS NOT NULL THEN 'Geri alındı' WHEN a.status = 'rejected' THEN 'Reddedildi'
+          ELSE 'Onaylı' END AS status_name, a.note AS note,
+        a.turn * a.patient_share AS patient_share, a.turn * a.institution_share AS institution_share
+      FROM (SELECT *, CASE WHEN reverses_id IS NULL THEN 1 ELSE -1 END AS turn FROM retail_claim_answer) a
+      JOIN retail_claim c ON c.id = a.claim_id ${PATIENT_JOIN}
+      WHERE a.at >= ? AND a.at < ? AND a.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM retail_claim_answer x
+        WHERE (x.reverses_id = a.id OR x.id = a.reverses_id) AND x.deleted_at IS NULL
+          AND report_day(x.at) = report_day(a.at))`,
+      params: periodInstants(values),
+    }),
     rowKey: "id",
     columns: [
       reportColumn.day("day", "Tarih"),
@@ -114,7 +160,7 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
       reportColumn.text("note", "Neden", { width: 24 }),
     ],
     filters: [
-      reportFilter.period("day", { default: "month" }),
+      reportFilter.sourcePeriod(),
       reportFilter.choice("status", "Durum", {
         column: "status",
         options: [
@@ -131,7 +177,7 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
     group: "claims",
     title: "Kontrole tabi ilaç defteri",
     description:
-      "Kontrole tabi ilaçların her girişi ve çıkışı, hastası, reçetesi ve kalan miktarıyla.",
+      "Kontrole tabi ilaçların her girişi ve çıkışı, hastası, reçetesi ve kalan miktarıyla. İlacın o gün kontrole tabi olduğu satırlar yazılır.",
     keywords: "kırmızı yeşil reçete defter",
     source: `SELECT m.id AS id, m.date AS day, p.name AS name, p.name_sort AS name_sort, p.search AS product_search,
         u.symbol AS unit, COALESCE(n.serial_no, '') AS serial_no,
@@ -144,7 +190,10 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
         COALESCE(NULLIF(c.prescriber, ''), '') AS prescriber
       FROM stock_movement m JOIN product_variant v ON v.id = m.variant_id JOIN product_product p ON p.id = v.product_id
       JOIN product_unit u ON u.id = p.base_unit_id
-      JOIN product_flag f ON f.product_id = p.id AND f.flag = 'controlled' AND f.deleted_at IS NULL
+      JOIN (SELECT DISTINCT product_id FROM retail_controlled_mark WHERE is_controlled = 1 AND deleted_at IS NULL) f
+        ON f.product_id = p.id AND (SELECT o.is_controlled FROM retail_controlled_mark o
+          WHERE o.product_id = p.id AND o.valid_from <= m.date AND o.deleted_at IS NULL
+          ORDER BY o.created_at DESC, o.id DESC LIMIT 1) = 1
       JOIN stock_warehouse k ON k.id = m.warehouse_id AND k.kind <> 'virtual'
       LEFT JOIN stock_serial n ON n.id = m.serial_id
       LEFT JOIN pos_cart t ON m.source_type = 'pos.cart' AND t.id = m.source_id
@@ -208,7 +257,6 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
       reportColumn.code("lot_no", "Lot no"),
       reportColumn.day("expires_on", "Son tarih"),
     ],
-    filters: [reportFilter.period("day")],
     groupings: [
       { key: "kind", label: "Bildirime göre", columns: ["kind_name"] },
     ],
@@ -395,9 +443,10 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
     id: "repairs.jobs",
     group: "repairs",
     title: "Tamir ve emanet durumu",
-    description: "Bırakılan ürünler, aşaması, gram farkı ve alınan ücret.",
-    keywords: "atölye termin gram farkı",
-    source: (values) => ({
+    description:
+      "Teslim bekleyen ürünler, aşaması, gram farkı ve alınan ücret. Teslim edilenler ve iptaller durumundan seçilir.",
+    keywords: "atölye termin gram farkı teslim",
+    source: ({ status }) => ({
       sql: `SELECT j.id AS id, o.code AS number, o.opened_on AS day, substr(o.planned_end, 1, 10) AS due_on,
           h.name AS person, j.piece AS piece, COALESCE(w.name, '') AS workshop,
           CASE t.code ${JOB_KINDS.map(({ code, label }) => `WHEN '${code}' THEN '${label}'`).join(" ")} END AS kind_name,
@@ -409,8 +458,14 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
         FROM retail_job j JOIN workorder_work_order o ON o.id = j.work_order_id JOIN workorder_type t ON t.id = o.type_id
         JOIN party_account a ON a.id = o.customer_account_id JOIN party_contact h ON h.id = a.contact_id
         LEFT JOIN party_contact w ON w.id = j.workshop_contact_id
-        WHERE j.deleted_at IS NULL AND o.opened_on BETWEEN ? AND ?`,
-      params: [...periodDays(values)],
+        WHERE j.deleted_at IS NULL AND ${
+          status === WAITING
+            ? `o.status IN (${WAITING_STATUSES})`
+            : // What is over is locked: it changed last on the day it ended.
+              `o.status = ? AND (o.status IN (${WAITING_STATUSES})
+              OR report_day(o.updated_at) > date(${TODAY_SQL}, '-1 year'))`
+        }`,
+      params: status === WAITING ? [] : [status as string],
     }),
     rowKey: "id",
     columns: [
@@ -426,7 +481,7 @@ const SECTOR_REPORTS: readonly ReportDefinition[] = [
       grams("difference", "Fark"),
       money("fee", "Ücret"),
     ],
-    filters: [reportFilter.sourcePeriod()],
+    filters: [JOB_FILTER],
     groupings: [
       { key: "status", label: "Duruma göre", columns: ["status_name"] },
       { key: "workshop", label: "Atölyeye göre", columns: ["workshop"] },

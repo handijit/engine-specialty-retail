@@ -576,21 +576,79 @@ const SCHEMA = defineSchema(ENGINE.prefix, {
   },
 });
 
+/** The tables of the second step: a program has shipped with the first. */
+const LATER = defineSchema(ENGINE.prefix, {
+  // What was written of a prescription's answer, each on its own day; what a later one replaces or
+  // a cancellation ends is taken back by a row of that day, so a past day's report stays.
+  claim_answer: {
+    columns: {
+      claim_id: ref("retail_claim"),
+      at: instant,
+      status: choice(["approved", "rejected"]),
+      auth_no: text,
+      patient_share: scaled("kurus"),
+      institution_share: scaled("kurus"),
+      note: text,
+      reverses_id: optionalRef("retail_claim_answer"),
+    },
+    index: [["claim_id"], ["at"], ["reverses_id"]],
+  },
+  // From which day a medicine is, or is no longer, a controlled one: the register reads each of its
+  // days by the last row written that holds for it.
+  controlled_mark: {
+    columns: {
+      product_id: ref("product_product"),
+      valid_from: day,
+      is_controlled: flag(),
+    },
+    index: [["product_id"]],
+  },
+});
+
 /** The declarations of the tables by their short name, for the store. */
-const RETAIL_TABLE = SCHEMA.table;
+const RETAIL_TABLE = { ...LATER.table, ...SCHEMA.table };
 
 /** A table of the engine by its name without the prefix. */
 type RetailTableName = keyof typeof RETAIL_TABLE;
 
 const RETAIL_SCHEMA_V1_SQL = SCHEMA.sql;
-/** The declarations of the tables, for the undo stack, the sample and the backup. */
-const RETAIL_TABLES = SCHEMA.tables;
+/** The day a mark holds from when it was on the card from the beginning. */
+const ALWAYS = "1900-01-01";
+/** What a file of version 1 has, on the days it knows: the sale's, else the last change's. */
+const KEPT_BEFORE_SQL = `INSERT INTO retail_claim_answer (id, version, created_at, updated_at, claim_id, at, status,
+    auth_no, patient_share, institution_share, note)
+  SELECT c.id, 1, c.updated_at, c.updated_at, c.id,
+    COALESCE((SELECT t.completed_at FROM pos_cart t WHERE t.id = c.cart_id), c.updated_at),
+    CASE c.status WHEN 'rejected' THEN 'rejected' ELSE 'approved' END, c.auth_no, c.patient_share,
+    c.institution_share, CASE c.status WHEN 'cancelled' THEN '' ELSE c.note END
+  FROM retail_claim c WHERE c.deleted_at IS NULL
+    AND (c.status IN ('approved', 'rejected') OR (c.status = 'cancelled' AND c.auth_no <> ''));
+INSERT INTO retail_claim_answer (id, version, created_at, updated_at, claim_id, at, status, auth_no,
+    patient_share, institution_share, note, reverses_id)
+  SELECT substr(c.id, 1, 14) || '8' || substr(c.id, 16), 1, c.updated_at, c.updated_at, c.id, c.updated_at,
+    'approved', c.auth_no, c.patient_share, c.institution_share, c.note, c.id
+  FROM retail_claim c WHERE c.deleted_at IS NULL AND c.status = 'cancelled' AND c.auth_no <> '';
+INSERT INTO retail_controlled_mark (id, version, created_at, updated_at, product_id, valid_from, is_controlled)
+  SELECT f.product_id, 1, MIN(f.created_at), MIN(f.created_at), f.product_id, '${ALWAYS}', 1
+  FROM product_flag f WHERE f.flag = 'controlled' AND f.deleted_at IS NULL GROUP BY f.product_id;`;
+/** A schema opens with the settings table, which the first step has made. */
+const RETAIL_SCHEMA_V2_SQL = `${LATER.sql.slice(defineSchema(ENGINE.prefix, {}).sql.length)}
+-- What the search of the prescriptions reads: without it, every one of them whole.
+CREATE INDEX retail_claim_search_idx ON retail_claim (patient_contact_id, search) WHERE deleted_at IS NULL;
+${KEPT_BEFORE_SQL}`;
 const SETTING_TABLE = RETAIL_TABLE.setting;
+/** The declarations of the tables, for the undo stack, the sample and the backup. */
+const RETAIL_TABLES = Object.freeze([
+  ...SCHEMA.tables,
+  ...LATER.tables.filter(({ name }) => name !== SETTING_TABLE.name),
+]);
 
 export type { RetailTableName };
 export {
+  ALWAYS,
   ENGINE,
   RETAIL_SCHEMA_V1_SQL,
+  RETAIL_SCHEMA_V2_SQL,
   RETAIL_TABLE,
   RETAIL_TABLES,
   SETTING_TABLE,

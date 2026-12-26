@@ -33,6 +33,7 @@ const useProductFields = (): Readonly<
       "tobacco",
       "medicine",
       "controlled",
+      "controlled_from",
       "cold_chain"
     ),
   };

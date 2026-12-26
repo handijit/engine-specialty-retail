@@ -126,7 +126,7 @@ describe("a piece left for repair", () => {
       {
         id: "repairs.jobs",
         request: {
-          filters: { period: { from: "2026-12-01", to: "2026-12-31" } },
+          filters: { status: "delivered" },
           limit: 10,
         },
       }

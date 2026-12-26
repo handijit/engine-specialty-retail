@@ -53,6 +53,11 @@ type ClaimLineRow = StoredRow & {
   readonly institution_amount: number;
   readonly patient_amount: number;
 };
+/** What was written of a claim's answer, or a row that takes one back. */
+type AnswerRow = StoredRow &
+  Pick<ClaimRow, "auth_no" | "institution_share" | "patient_share"> & {
+    readonly status: "approved" | "rejected";
+  };
 type PeriodRow = StoredRow & {
   readonly institution_contact_id: string;
   readonly period: string;
@@ -102,6 +107,8 @@ type Claims = {
     version: number,
     approval: Approval
   ) => ClaimRow;
+  /** Written down as turned down, with why. */
+  readonly reject: (claim: string, version: number, reason: string) => ClaimRow;
   readonly complete: (input: z.output<typeof completeInput>) => {
     readonly sale: string;
     readonly change: number;
@@ -129,9 +136,10 @@ const createClaims = (
     readonly scan: Scan;
   }
 ): Claims => {
-  const { headOf, outputs, program, read, registry } = world;
+  const { clock, headOf, outputs, program, read, registry } = world;
   const { pos } = sales;
   const claims = world.store<ClaimRow>("claim");
+  const answers = world.store<AnswerRow>("claim_answer");
   const claimLines = world.store<ClaimLineRow>("claim_line");
   const periods = world.store<PeriodRow>("claim_period");
 
@@ -167,6 +175,44 @@ const createClaims = (
               "Reçetenin faturası dönem sonunda kuruma kesilir; ayrı fatura kesilmez.",
           }
     );
+
+  /** What the report says of a claim today; what it said before is taken back, today too. */
+  const say = (row: ClaimRow): ClaimRow => {
+    const at = clock.now();
+    for (const {
+      id,
+      auth_no,
+      institution_share,
+      patient_share,
+      status,
+    } of answers.list({
+      where: `claim_id = ? AND reverses_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM retail_claim_answer x WHERE x.reverses_id = retail_claim_answer.id
+          AND x.deleted_at IS NULL)`,
+      params: [row.id],
+    }))
+      answers.insert({
+        claim_id: row.id,
+        at,
+        status,
+        auth_no,
+        patient_share,
+        institution_share,
+        note: row.status === "cancelled" ? row.note : "",
+        reverses_id: id,
+      });
+    if (row.status !== "cancelled")
+      answers.insert({
+        claim_id: row.id,
+        at,
+        status: row.status,
+        auth_no: row.auth_no,
+        patient_share: row.patient_share,
+        institution_share: row.institution_share,
+        note: row.note,
+      });
+    return row;
+  };
 
   // --- Lines ------------------------------------------------------------------------------
   const inStock = (serial: string): boolean =>
@@ -357,21 +403,28 @@ const createClaims = (
     const period = row.claim_on.slice(0, 7);
     openPeriod(row.institution_contact_id, period, group);
     const isSame = row.period === period && row.group_code === group;
-    return claims.update(id, version, {
-      status: "approved",
-      auth_no: authNo,
-      patient_share: patientShare,
-      price_difference: priceDifference,
-      exam_fee: examFee,
-      institution_share: institutionShare,
-      period,
-      group_code: group,
-      seq_no:
-        seqNo ??
-        (isSame ? row.seq_no : null) ??
-        nextSeq(row.institution_contact_id, period, group),
-      check_status: "unchecked",
-    });
+    return say(
+      claims.update(id, version, {
+        status: "approved",
+        auth_no: authNo,
+        patient_share: patientShare,
+        price_difference: priceDifference,
+        exam_fee: examFee,
+        institution_share: institutionShare,
+        period,
+        group_code: group,
+        seq_no:
+          seqNo ??
+          (isSame ? row.seq_no : null) ??
+          nextSeq(row.institution_contact_id, period, group),
+        check_status: "unchecked",
+      })
+    );
+  };
+  const reject: Claims["reject"] = (id, version, note) => {
+    if (need(id).status !== "draft")
+      refuse("WRONG_STATUS", "Yalnız taslak reçete reddedildi yazılır.");
+    return say(claims.update(id, version, { status: "rejected", note }));
   };
 
   // --- Giving the medicines ---------------------------------------------------------------
@@ -513,10 +566,12 @@ const createClaims = (
           ],
         });
     }
-    return claims.update(id, version, { status: "cancelled", note: reason });
+    return say(
+      claims.update(id, version, { status: "cancelled", note: reason })
+    );
   };
 
-  return { need, linesOf, add, approve, complete, cancel };
+  return { need, linesOf, add, approve, reject, complete, cancel };
 };
 
 export type { Approval, ClaimLineRow, ClaimRow, Claims, PeriodRow };

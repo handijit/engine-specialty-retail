@@ -13,6 +13,8 @@ type Volume = {
   readonly boxes: number;
   /** Debts not paid yet, `DEBTS` to a customer. */
   readonly debts: number;
+  /** Prescriptions given; every tenth is cancelled five days later. */
+  readonly claims: number;
 };
 
 /** Days the sales are spread over. */
@@ -30,6 +32,7 @@ const idOf = (kind: number, n: string): string =>
 /** Fills the file of a shop that made one sale, took one box in and has one customer in debt. */
 const fillVolume = ({
   boxes,
+  claims,
   debts,
   directory,
   lines,
@@ -53,7 +56,7 @@ const fillVolume = ({
   };
   db.exec("BEGIN");
   db.exec(`CREATE TEMP TABLE numbers (n INTEGER PRIMARY KEY);
-    WITH RECURSIVE r (n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM r WHERE n + 1 < ${String(Math.max(sales * lines, boxes))})
+    WITH RECURSIVE r (n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM r WHERE n + 1 < ${String(Math.max(sales * lines, boxes, claims))})
       INSERT INTO numbers SELECT n FROM r;
     CREATE TEMP TABLE goods AS SELECT ROW_NUMBER() OVER (ORDER BY v.id) - 1 AS at, v.id, p.name
       FROM product_variant v JOIN product_product p ON p.id = v.product_id
@@ -179,6 +182,39 @@ const fillVolume = ({
     SELECT date, m.warehouse_id, variant_id, SUM(quantity * (status = 'in_stock')), SUM(quantity * (status = 'sold')), 0
     FROM stock_movement m JOIN stock_serial_state s ON s.serial_id = m.serial_id
     WHERE m.id LIKE '00000000-0000-7007-%' GROUP BY date, m.warehouse_id, variant_id`);
+  copy("retail_claim", "1", numbersTo(claims), {
+    id: idOf(13, "n.n"),
+    no: "'H' || n.n",
+    cart_id: "NULL",
+    seq_no: "1 + n.n",
+    claim_on: day("n.n"),
+    period: `substr(${day("n.n")}, 1, 7)`,
+    search: "'h' || n.n",
+    created_at: moment("n.n"),
+    updated_at: moment("n.n"),
+    status: "CASE n.n % 10 WHEN 0 THEN 'cancelled' ELSE t.status END",
+  });
+  const answer = {
+    claim_id: idOf(13, "n.n"),
+    created_at: moment("n.n"),
+    updated_at: moment("n.n"),
+  };
+  copy("retail_claim_answer", "1", numbersTo(claims), {
+    ...answer,
+    id: idOf(14, "n.n"),
+    at: moment("n.n"),
+  });
+  copy(
+    "retail_claim_answer",
+    "1",
+    `SELECT n FROM temp.numbers WHERE n < ${String(claims)} AND n % 10 = 0`,
+    {
+      ...answer,
+      id: idOf(15, "n.n"),
+      at: `strftime('%Y-%m-%dT%H:%M:%fZ', ${moment("n.n")}, '+5 days')`,
+      reverses_id: idOf(14, "n.n"),
+    }
+  );
   const people = Math.floor(debts / DEBTS);
   copy(
     "party_contact",

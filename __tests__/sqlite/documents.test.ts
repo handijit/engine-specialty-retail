@@ -233,9 +233,15 @@ describe("the reports", () => {
       const asked = Object.fromEntries(
         filters
           .filter((filter) => filter.required)
-          .map(({ key, type }) => [
-            key,
-            type === "dateRange" ? period : type === "date" ? TODAY : 60,
+          .map((filter) => [
+            filter.key,
+            filter.type === "choice"
+              ? filter.default
+              : filter.type === "dateRange"
+                ? period
+                : filter.type === "date"
+                  ? TODAY
+                  : 60,
           ])
       );
       expect({ id, total: page(shop, id, asked).total }).toEqual({

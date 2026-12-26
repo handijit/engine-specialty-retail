@@ -3,8 +3,6 @@ import { REPORTS } from "@handijitcom/engine-specialty-retail";
 
 /** Reports that ask for a day and still show what is there now, each with why. */
 const SHOWS_NOW: Readonly<Record<string, string>> = {
-  "repairs.jobs": "the period picks the jobs by their arrival, not a day",
-  "claims.notices": "what is still to be told, by the day it came up",
   "expiry.soon": "the period is of the use-by dates",
 };
 const DATED = REPORTS.filter(
@@ -64,4 +62,4 @@ const changedSince = (
       : [`${id} of ${day}: ${before[id] ?? ""} → ${rows}`]
   );
 
-export { changedSince, reportsOn, SHOWS_NOW };
+export { changedSince, DATED, reportsOn, SHOWS_NOW };
