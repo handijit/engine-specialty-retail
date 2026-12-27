@@ -169,6 +169,7 @@ const MergeDialog = ({
       description="Seçilen kaydın satışları, borcu ve belgeleri bu kayda geçer; o kayıt kapanır."
       submitLabel="Birleştir"
       isDirty={other !== null}
+      reads={[weight]}
       fields={["merge"]}
       onClose={onClose}
       check={(): Readonly<Record<string, string>> =>

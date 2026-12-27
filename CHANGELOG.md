@@ -20,6 +20,15 @@ All notable changes to this package are documented here. The format follows
   moment it was the value of the grams typed before. The payment waits for the ways to pay and for whether an identity is asked.
 - "İade al" shows only the chosen sale's lines and waits for what they are worth; an exchange is paid with the worth of the
   products on the screen. A receipt of an order waits for the order, a product added to one by hand for how it is tracked.
+- The page of a supplier order that was called off opens. Its lines were refused, so the page never came; nothing of it
+  is shown as on its way.
+- An employee's account of a past month stays as it was when a later change is made (`@handijitcom/domain-employee` 1.8).
+
+### Changed
+
+- The forms take `reads` (app-kit 8.27): until what they are written from has arrived the save says "Bilgiler okunuyor.",
+  and a read that failed says why with "Yeniden dene".
+- Requires `@handijitcom/app-kit` 8.27.0, `@handijitcom/domain-employee` 1.8.1 and `@handijitcom/domain-treasury` 3.18.3.
 
 ## [1.0.7] - 2026-12-27
 

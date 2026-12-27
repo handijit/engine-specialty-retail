@@ -455,11 +455,6 @@ const PayDialog = ({
                 ? "Yazılan ödeme tutardan fazla."
                 : null;
 
-  // Whose identity is asked and which ways there are is said by the read: nothing is paid before.
-  const closed = load.isLoading
-    ? "Bilgiler okunuyor."
-    : (load.error ?? missing);
-
   const submit = async (): Promise<void> => {
     const unsaid = {
       ...check(),
@@ -542,7 +537,8 @@ const PayDialog = ({
         Object.keys(more).length > 0 ||
         Object.values(identity).some(Boolean)
       }
-      error={error ?? load.error}
+      error={error}
+      reads={[load]}
       onClose={() => {
         // Nobody bought: the photo of their document is not kept.
         if (identity.attachment !== null)
@@ -550,9 +546,9 @@ const PayDialog = ({
         onClose();
       }}
       onSubmit={submit}
-      {...(closed === null
+      {...(missing === null
         ? {}
-        : { isSubmitDisabled: true, submitDisabledReason: closed })}
+        : { isSubmitDisabled: true, submitDisabledReason: missing })}
       testId="pay-dialog"
     >
       <FormGrid>

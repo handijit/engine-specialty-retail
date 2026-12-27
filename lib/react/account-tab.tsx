@@ -11,7 +11,7 @@ import {
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
-import type { StatementRange } from "@handijitcom/app-kit/react";
+import type { FormRead, StatementRange } from "@handijitcom/app-kit/react";
 import { today } from "@handijitcom/date";
 import { CURRENCIES } from "@handijitcom/engine-specialty-retail";
 import {
@@ -70,9 +70,10 @@ const useAccounts = (
   contact: string,
   round: number
 ): {
-  readonly error: string | null;
-  /** The first answer is not here yet: what is owed is not known. */
-  readonly isLoading: boolean;
+  /** What a page and a form about the money wait for. */
+  readonly read: FormRead;
+  /** The accounts have been read: what is owed is known. */
+  readonly isKnown: boolean;
   readonly accounts: readonly Account[];
   readonly balances: Balances;
 } => {
@@ -90,8 +91,8 @@ const useAccounts = (
     accounts.map(({ balance, currency }) => [currency, balance])
   );
   return {
-    error: load.error,
-    isLoading: load.isLoading && load.data === null,
+    read: load,
+    isKnown: load.data !== null,
     accounts,
     balances,
   };

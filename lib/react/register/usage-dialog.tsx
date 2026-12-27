@@ -93,7 +93,7 @@ const UsageDialog = ({
       testId="usage-dialog"
       fields={["timesPerDay", "days", "dose"]}
       isDirty={typed !== null}
-      isLoading={known.isLoading}
+      reads={[known]}
       onClose={onClose}
       check={() =>
         usage.timesPerDay === null && usage.instructions.trim() === ""
@@ -142,11 +142,7 @@ const UsageDialog = ({
             </Field>
           </FormGridItem>
           <FormGridItem span={12}>
-            <PatternState
-              isLoading={known.isLoading}
-              error={known.error}
-              onRetry={known.reload}
-            >
+            <PatternState isLoading={known.isLoading}>
               <FormGrid>
                 <FormGridItem span={6}>
                   <Field label="Günde" error={problem("timesPerDay")}>

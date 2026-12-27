@@ -265,8 +265,9 @@ const replenishModule = (
   };
   const orderLines = (id: string) => {
     const document = orderOf(id);
+    const isCancelled = document.cancelledAt !== null;
     const left = new Map(
-      document.status === "draft"
+      document.status === "draft" || isCancelled
         ? []
         : documents
             .remaining(id, "purchase_invoice")
@@ -279,7 +280,8 @@ const replenishModule = (
       name: line.description,
       unit: world.headOf((line.item as { id: string }).id).unit,
       quantity: line.quantity,
-      waiting: left.get(line.id) ?? line.quantity,
+      // Nothing is on its way of an order that was called off.
+      waiting: isCancelled ? 0 : (left.get(line.id) ?? line.quantity),
       unitPrice: line.unitPrice,
       amount: line.baseAmount,
     }));

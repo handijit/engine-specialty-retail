@@ -682,6 +682,7 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
       isDirty={asked.length > 0}
       saveLabel={way === "exchange" ? "Yeni satışa geç" : "İadeyi al"}
       onSave={save}
+      reads={[chosen, preview]}
       onCancel={() => navigation.back()}
       validate={() =>
         sale === null
@@ -692,9 +693,7 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
                   ({ line, returnable }) => (back[line.id] ?? 0) > returnable
                 )
               ? "Satılandan fazlası geri alınamaz."
-              : preview.isLoading
-                ? "İade tutarı hesaplanıyor."
-                : preview.error
+              : null
       }
       {...(worth === null
         ? {}
@@ -802,9 +801,6 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
             },
           ])}
         />
-      )}
-      {chosen.error === null ? null : (
-        <Alert tone="danger">{chosen.error}</Alert>
       )}
       {sale === null || sold === null ? null : (
         <FormGrid>

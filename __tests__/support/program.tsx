@@ -26,6 +26,7 @@ const MAIN: Readonly<Record<string, unknown>> = {
   },
   "encryption:state": { status: "off" },
   "update:get-state": { status: "idle" },
+  "backup:list": [],
 };
 
 /** What the preload exposes, with every channel there. */

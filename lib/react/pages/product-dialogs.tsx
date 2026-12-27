@@ -185,6 +185,7 @@ const ScrapDialog = ({
       title={`Fire yaz · ${product.name}`}
       submitLabel="Fire yaz"
       isDirty={quantity !== null || reason !== null || note !== ""}
+      reads={[reasons]}
       fields={["quantity", "lot", "reason"]}
       onClose={onClose}
       check={() => ({
@@ -508,6 +509,7 @@ const ReturnListDialog = ({
       title="İade listesine ekle"
       description={`${String(lots.length)} lot tedarikçiye geri gidecek ürünlerin listesine yazılır; stok, liste iade edilince düşer.`}
       submitLabel="Listeye ekle"
+      reads={[drafts]}
       isDirty={supplier !== null}
       fields={["supplier"]}
       onClose={onClose}

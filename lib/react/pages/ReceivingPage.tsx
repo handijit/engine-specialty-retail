@@ -266,7 +266,7 @@ const HandDialog = ({
         : { description: `${card.data.name} lot ve son tarihle izleniyor.` })}
       submitLabel="Ekle"
       isDirty={product !== given || lot !== "" || expiresOn !== ""}
-      isLoading={card.isLoading}
+      reads={[card]}
       fields={["product", "quantity", "lot", "expiresOn"]}
       onClose={onClose}
       check={() => ({
@@ -387,6 +387,7 @@ const MapDialog = ({
       description={`Faturadaki satır: ${line.supplierName ?? line.name}. Seçiminiz bu tedarikçinin sonraki faturalarında hatırlanır.`}
       submitLabel="Eşle"
       isDirty={product !== line.product}
+      reads={[cartons]}
       fields={["product", "productUnit"]}
       onClose={onClose}
       check={() => (product === null ? { product: "Ürünü seçin." } : {})}

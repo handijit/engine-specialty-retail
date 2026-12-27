@@ -409,7 +409,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     isOn: hasTerms,
   });
   const papers = usePages<Paper>("purchase.documents", { supplier: id }, round);
-  const { accounts, balances, isLoading: isReading } = useAccounts(id, round);
+  const { accounts, balances, isKnown, read } = useAccounts(id, round);
   const mergeBack = useMergeBack(id, round, () => setRound((now) => now + 1));
   // A goldsmith's wholesalers are on Cariler with everybody else.
   const isAmongPeople = hasGold && menu.includes("people");
@@ -425,14 +425,17 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     close();
     setRound(round + 1);
   };
-  if (load.data === null)
+  if (load.data === null || !isKnown)
     return (
       <RecordPage
         title={term("supplier")}
         back={back}
-        isLoading={load.isLoading}
-        error={load.error}
-        onRetry={load.reload}
+        isLoading={load.isLoading || read.isLoading}
+        error={load.error ?? read.error}
+        onRetry={() => {
+          load.reload();
+          read.reload();
+        }}
         tabs={[{ id: "summary", label: "Özet", content: null }]}
       />
     );
@@ -686,7 +689,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           onSaved={changed}
         />
       ) : null}
-      {(dialog === "pay" || dialog === "collect") && !isReading ? (
+      {(dialog === "pay" || dialog === "collect") && !read.isLoading ? (
         <SettleAccountDialog
           person={supplier}
           balances={balances}

@@ -6,6 +6,7 @@ import {
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
+import type { FormRead } from "@handijitcom/app-kit/react";
 import { SETTINGS_CHANNELS } from "@handijitcom/engine-kit";
 import { SETTING } from "@handijitcom/engine-specialty-retail";
 import type { Cooler } from "@handijitcom/engine-specialty-retail";
@@ -87,7 +88,9 @@ const ReadingDialog = ({
   coolers,
   onClose,
   onDone,
+  reads,
 }: {
+  readonly reads: readonly FormRead[];
   readonly coolers: readonly State[];
   readonly onClose: () => void;
   readonly onDone: () => void;
@@ -111,6 +114,7 @@ const ReadingDialog = ({
       description="Kaydedilen sıcaklık sonradan değişmez."
       submitLabel="Kaydet"
       isDirty={value !== null || note !== ""}
+      reads={reads}
       fields={["cooler", "value", "note"]}
       check={(): Readonly<Record<string, string>> => ({
         ...(name === null ? { cooler: "Dolabı seçin." } : {}),
@@ -545,9 +549,12 @@ const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
           />
         </ListPage>
       )}
-      {isReading && !(state.isLoading && state.data === null) ? (
+      {isReading ? (
         <ReadingDialog
+          // The cooler to read next is chosen once they are known.
+          key={String(state.data === null)}
           coolers={state.data ?? []}
+          reads={[state]}
           onClose={() => setReading(false)}
           onDone={() => {
             setReading(false);

@@ -120,6 +120,7 @@ const GoingBackDialog = ({
       title="Ürün ekle"
       submitLabel="Ekle"
       isDirty={product !== null}
+      reads={[load]}
       fields={["product", "quantity", "lot", "code", "unitPrice"]}
       onClose={onClose}
       check={() => ({

@@ -608,22 +608,25 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     () => call<Person>("party.contact:get", id),
     [id, round]
   );
-  const { accounts, balances, isLoading: isReading } = useAccounts(id, round);
+  const { accounts, balances, isKnown, read } = useAccounts(id, round);
   const mergeBack = useMergeBack(id, round, () => setRound((now) => now + 1));
   const back = {
     label: term("peopleMenu"),
     onClick: () => navigation.navigate({ view: "people" }),
   };
   const person = load.data;
-  if (person === null)
+  if (person === null || !isKnown)
     return (
       <RecordPage
         testId="person"
         title={term("contact")}
         back={back}
-        isLoading={load.isLoading}
-        error={load.error}
-        onRetry={load.reload}
+        isLoading={load.isLoading || read.isLoading}
+        error={load.error ?? read.error}
+        onRetry={() => {
+          load.reload();
+          read.reload();
+        }}
         tabs={[]}
       />
     );
@@ -806,7 +809,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             : []),
         ]}
       />
-      {dialog === "collect" && !isReading ? Collect : null}
+      {dialog === "collect" && !read.isLoading ? Collect : null}
       {dialog === "gold" ? (
         <GoldMovementDialog person={person} onClose={close} onDone={changed} />
       ) : null}
