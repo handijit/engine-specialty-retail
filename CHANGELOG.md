@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.12] - 2026-12-28
+
+### Fixed
+
+- The tabs of "Fiyatlar" stay in their place while the day's prices are read: the line under the heading says "Fiyatlar
+  okunuyor" in the meantime, and "Fiyatlar okunamadı" when they could not be. It was missing since 1.0.9.
+
 ## [1.0.11] - 2026-12-27
 
 ### Fixed

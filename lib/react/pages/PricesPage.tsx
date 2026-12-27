@@ -182,10 +182,12 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
       <RecordPage
         testId="prices"
         title={term("pricesMenu")}
-        // Nothing is said of a day that is still read.
+        // Nothing is said of a day that is still read; the line stays, or the tabs would move.
         meta={
           read === null
-            ? undefined
+            ? load.isLoading
+              ? "Fiyatlar okunuyor"
+              : "Fiyatlar okunamadı"
             : last === null
               ? `${formatDate(day)} fiyatı girilmedi`
               : `Son değişiklik ${formatDateTime(last)}`

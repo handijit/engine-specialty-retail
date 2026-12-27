@@ -126,11 +126,25 @@ it("shows no price of another day under the day that was chosen", async () => {
   expect(screen.queryByText(/4\.321,00/u)).toBeNull();
   // Whether that day has prices is not known yet.
   expect(screen.queryByText(/fiyatı girilmedi/u)).toBeNull();
+  // The line keeps its place under the heading: the tabs below it do not move.
+  expect(screen.getByText("Fiyatlar okunuyor")).toBeTruthy();
   expect(isOpen("Önceki günü kopyala")).toBe(false);
   await program.letGo();
   expect(screen.queryByText(/4\.321,00/u)).toBeNull();
   expect(screen.getByText(/fiyatı girilmedi/u)).toBeTruthy();
   expect(isOpen("Önceki günü kopyala")).toBe(true);
+});
+
+it("says that the day's prices could not be read", async () => {
+  const shop = openShop();
+  show({
+    answer: ((asked: string, input?: unknown) =>
+      asked === "pricing.daily.list"
+        ? { ok: false, code: "FAILED", message: "Okunamadı.", fields: [] }
+        : shop.answer(asked, input)) as Shop["answer"],
+  });
+  await press("link", "Fiyatlar");
+  expect(await screen.findByText("Fiyatlar okunamadı")).toBeTruthy();
 });
 
 it("neither shows nor writes a medicine's usage under the next one", async () => {
