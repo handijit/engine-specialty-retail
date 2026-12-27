@@ -58,7 +58,9 @@ const trackingOf = (card: ProductDetail): string =>
 const PAPERS = [
   {
     name: "sipariş ya da fatura",
-    sql: "SELECT 1 FROM commercialdocument_line WHERE item_id = ? AND deleted_at IS NULL",
+    // A removed draft keeps its lines: only a document that is there names the product.
+    sql: `SELECT 1 FROM commercialdocument_line l JOIN commercialdocument_document d ON d.id = l.document_id
+      WHERE l.item_id = ? AND l.deleted_at IS NULL AND d.deleted_at IS NULL`,
   },
   {
     name: "mal kabul",

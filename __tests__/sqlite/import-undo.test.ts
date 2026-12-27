@@ -160,6 +160,25 @@ it("leaves a product an order names with the stock it came with", () => {
   expect(shop.onHand(row.id)).toBe(24 * ONE);
 });
 
+it.each(["party.contact", "catalog.product"])(
+  "lets a record of %s go once the draft that named it is removed",
+  (channel) => {
+    const { row, shop, undo } = bring(channel);
+    const isProduct = channel === "catalog.product";
+    order(
+      shop,
+      isProduct ? shop.supplier().id : row.id,
+      isProduct ? row.id : shop.product().id
+    );
+    const [draft] = shop.rows("replenish.order") as [Row];
+    shop.call("replenish.order:remove", {
+      id: draft.id,
+      version: draft.version,
+    });
+    expect(undo()).toMatchObject({ done: 1, skipped: [] });
+  }
+);
+
 it("keeps an employee a sale names, however they are taken back", () => {
   const shop = openCounter();
   const [first, second] = ["Ayşe", "Can"].map((name) =>
