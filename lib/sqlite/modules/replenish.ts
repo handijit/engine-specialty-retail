@@ -7,6 +7,7 @@ import {
 import { breakdownRows } from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
+  DocumentProgress,
   DocumentSummary,
 } from "@handijitcom/domain-commercial-document";
 import { documentRecordService } from "@handijitcom/domain-commercial-document/sqlite";
@@ -201,10 +202,11 @@ const replenishModule = (
   };
 
   // --- Sipariş ----------------------------------------------------------------------------
+  /** A final order always says how far its lines were carried on. */
   const orderStatus = ({ progress, status }: DocumentSummary): string =>
     status === "closed"
       ? "completed"
-      : status === "final" && (progress?.delivered ?? 0) > 0
+      : status === "final" && (progress as DocumentProgress).delivered > 0
         ? "partial"
         : status;
   const allOrders = documentRecordService(documents, {
@@ -340,32 +342,26 @@ const replenishModule = (
   );
 
   // --- Öneri ------------------------------------------------------------------------------
-  /** What is on the way: ordered and not received yet, by product. */
-  const onOrder = (): Map<string, number> => {
-    const waiting = new Map<string, number>();
-    for (const { id } of documents.list({
-      types: ["purchase_order"],
-      status: ["draft", "final"],
-      limit: Number.MAX_SAFE_INTEGER,
-    }).rows) {
-      const document = documents.get(id) as CommercialDocument;
-      const left = new Map(
-        document.status === "draft"
-          ? document.lines.map((line) => [line.id, line.quantity as number])
-          : documents
-              .remaining(id, "purchase_invoice")
-              .map((line) => [line.lineId, line.remaining as number])
-      );
-      for (const line of document.lines) {
-        const variant = (line.item as { id: string }).id;
-        waiting.set(
-          variant,
-          (waiting.get(variant) ?? 0) + (left.get(line.id) as number)
-        );
-      }
-    }
-    return waiting;
-  };
+  /** What is on the way, by product: what the orders still wait for, read at once and not order by order. */
+  const onOrder = (): Map<string, number> =>
+    new Map(
+      read
+        .all<{ variant: string; waiting: number }>(
+          `SELECT l.item_id AS variant, SUM(CASE d.status WHEN 'draft' THEN l.quantity
+            ELSE MAX(l.quantity - COALESCE(g.delivered_quantity, 0), 0) END) AS waiting
+            FROM commercialdocument_document d
+            JOIN commercialdocument_line l ON l.document_id = d.id AND l.deleted_at IS NULL
+            LEFT JOIN commercialdocument_line_progress g ON g.line_id = l.id
+            WHERE d.type = 'purchase_order' AND d.status IN ('draft', 'final') AND d.deleted_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM commercialdocument_event e
+                WHERE e.document_id = d.id AND e.kind IN ('cancelled', 'rejected'))
+              AND COALESCE((SELECT e.kind FROM commercialdocument_event e
+                WHERE e.document_id = d.id AND e.kind IN ('closed', 'reopened')
+                ORDER BY e.created_at DESC, e.id DESC LIMIT 1), '') <> 'closed'
+            GROUP BY l.item_id`
+        )
+        .map(({ variant, waiting }) => [variant, waiting])
+    );
   type Candidate = {
     readonly variant: string;
     readonly product: string;

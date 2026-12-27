@@ -376,6 +376,71 @@ describe("the orders", () => {
     expect(status()).toBe("final");
   });
 
+  it("are on the way for what they still wait for: drafts too, neither cancelled ones nor what came", () => {
+    const shop = openShop();
+    const depot = shop.supplier();
+    // Far below its critical level a product stays in the suggestion whatever is on the way.
+    const [milk, salt] = ["Süt", "Tuz"].map((name) =>
+      shop.product({ name, critical: 1_000 * ONE })
+    ) as [Row, Row];
+    const waiting = () => suggest(shop).map(({ onOrder }) => onOrder / ONE);
+    const order = (rows: readonly (readonly [Row, number])[]): string =>
+      shop.call<{ orders: [string] }>("replenish.createOrders", {
+        rows: rows.map(([product, quantity]) => ({
+          product: product.id,
+          supplier: depot.id,
+          quantity: quantity * ONE,
+          unitPrice: ONE,
+        })),
+      }).orders[0];
+    const give = (id: string): string => {
+      const { version } = shop.call<Row>("replenish.order:get", id);
+      shop.call("replenish.order.finalize", { id, version });
+      return id;
+    };
+    const receive = (id: string, product: Row, quantity: number): Row => {
+      const receiving = shop.call<Row>("purchase.receiving.start", {
+        source: "manual",
+        supplier: depot.id,
+        order: id,
+      });
+      shop.call("purchase.receiving.scan", {
+        id: receiving.id,
+        product: product.id,
+        quantity: quantity * ONE,
+      });
+      return shop.call<Row>("purchase.receiving.post", {
+        id: receiving.id,
+        version: receiving.version,
+      });
+    };
+    expect(waiting()).toEqual([0, 0]);
+    order([[milk, 3]]);
+    expect(waiting()).toEqual([3, 0]);
+    const given = give(
+      order([
+        [milk, 10],
+        [salt, 7],
+      ])
+    );
+    expect(waiting()).toEqual([13, 7]);
+    const came = receive(given, milk, 4);
+    expect(waiting()).toEqual([9, 7]);
+    // More than was ordered is not taken off what the others wait for.
+    receive(given, salt, 9);
+    expect(waiting()).toEqual([9, 0]);
+    const gone = give(order([[salt, 5]]));
+    expect(waiting()).toEqual([9, 5]);
+    shop.call("replenish.order.cancel", { id: gone, reason: "Vazgeçildi" });
+    expect(waiting()).toEqual([9, 0]);
+    shop.call("purchase.receiving.cancel", {
+      id: came.id,
+      version: shop.call<Row>("purchase.receiving:get", came.id).version,
+      reason: "Yanlış",
+    });
+    expect(waiting()).toEqual([13, 0]);
+  });
+
   it("start from notes at the counter that close by themselves or by hand", () => {
     const shop = openShop();
     const milk = shop.product({ name: "Süt" });

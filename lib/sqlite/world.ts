@@ -509,10 +509,25 @@ const createWorld = (
   });
 
   const missing = (): never => refuse("NOT_FOUND", "Ürün bulunamadı.");
-  const headOf = ({
-    ownVat,
-    ...row
-  }: HeadRow): VariantHead & {
+  /** The VAT of the goods of one list: a rate hangs on the card's own and its group, so each is asked for once. */
+  const vatOnce = (): typeof product.vat.resolve => {
+    const kept = new Map<string, ReturnType<typeof product.vat.resolve>>();
+    return (card, purpose) => {
+      const key = JSON.stringify([
+        purpose,
+        card.groupId,
+        card.vatRate,
+        card.exemptionCode,
+      ]);
+      const vat = kept.get(key) ?? product.vat.resolve(card, purpose);
+      kept.set(key, vat);
+      return vat;
+    };
+  };
+  const headOf = (
+    { ownVat, ...row }: HeadRow,
+    vatOf = product.vat.resolve
+  ): VariantHead & {
     readonly brand: string;
   } => {
     const card = {
@@ -521,12 +536,12 @@ const createWorld = (
       vatRate: ownVat as Pct2 | null,
       exemptionCode: row.exemptionCode,
     };
-    const sale = product.vat.resolve(card, "sale");
+    const sale = vatOf(card, "sale");
     return {
       ...row,
       vatRate: sale.rate,
       exemptionCode: sale.exemptionCode,
-      purchaseVatRate: product.vat.resolve(card, "purchase").rate,
+      purchaseVatRate: vatOf(card, "purchase").rate,
     };
   };
   const headWhere = (where: string, id: string): VariantHead => {
@@ -535,13 +550,15 @@ const createWorld = (
   };
   const variantOf = (id: string): VariantHead =>
     headWhere("p.id = ? ORDER BY v.created_at, v.id LIMIT 1", id);
-  const headsWhere: RetailWorld["headsWhere"] = (where, params) =>
-    read
+  const headsWhere: RetailWorld["headsWhere"] = (where, params) => {
+    const vatOf = vatOnce();
+    return read
       .all<HeadRow>(
         `${HEAD_SQL} AND ${where} ORDER BY p.name_sort, p.id`,
         ...params
       )
-      .map(headOf);
+      .map((row) => headOf(row, vatOf));
+  };
   const outputs = createOutputs({
     data,
     store: createDocTemplateStore(data),

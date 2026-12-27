@@ -15,6 +15,8 @@ All notable changes to this package are documented here. The format follows
   the dialog names it ("Süt: siparişte 4 kaldı, 12 geldi") and what is over is written as a line of its own.
 - The invoices' and the orders' filters read the page's rows, not every document: with 60,000 invoices "Durum" and
   "e-Belgesi girilmemiş", with 6,250 orders "Durum" answer within 300 ms.
+- "Sipariş önerisi" reads what is on the way at once, not order by order, and a list of goods asks for each group's VAT
+  once, not for each of its goods. The suggestion is the same.
 - "Saymaya başla", "Siparişi oluştur" and "İadeyi kaydet" (to a supplier) say they are at work until the answer.
 
 ### Changed
