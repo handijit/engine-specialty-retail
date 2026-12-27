@@ -636,6 +636,25 @@ const RETAIL_SCHEMA_V2_SQL = `${LATER.sql.slice(defineSchema(ENGINE.prefix, {}).
 -- What the search of the prescriptions reads: without it, every one of them whole.
 CREATE INDEX retail_claim_search_idx ON retail_claim (patient_contact_id, search) WHERE deleted_at IS NULL;
 ${KEPT_BEFORE_SQL}`;
+/**
+ * What "Sil" and an import taken back ask, once a row: which papers name this person, product or
+ * employee. Without these every paper of the shop is read for each of them.
+ */
+const RETAIL_SCHEMA_V3_SQL = (
+  [
+    ["receiving_scan", "variant_id"],
+    ["count_entry", "variant_id"],
+    ["return_list_line", "variant_id"],
+    ["shortage_note", "variant_id"],
+    ["return_list", "supplier_contact_id"],
+    ["cooler_reading", "staff_id"],
+  ] satisfies readonly (readonly [RetailTableName, string])[]
+)
+  .map(
+    ([table, column]) =>
+      `CREATE INDEX retail_${table}_named_idx ON retail_${table} (${column}) WHERE deleted_at IS NULL;`
+  )
+  .join("\n");
 const SETTING_TABLE = RETAIL_TABLE.setting;
 /** The declarations of the tables, for the undo stack, the sample and the backup. */
 const RETAIL_TABLES = Object.freeze([
@@ -649,6 +668,7 @@ export {
   ENGINE,
   RETAIL_SCHEMA_V1_SQL,
   RETAIL_SCHEMA_V2_SQL,
+  RETAIL_SCHEMA_V3_SQL,
   RETAIL_TABLE,
   RETAIL_TABLES,
   SETTING_TABLE,

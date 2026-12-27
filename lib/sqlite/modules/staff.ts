@@ -12,7 +12,7 @@ type StaffLimits = Readonly<Record<string, number>>;
 /** Where a person's name must stay readable: they leave, they are not removed. */
 const MENTIONS = [
   "SELECT 1 FROM pos_cart WHERE staff_id = ? AND deleted_at IS NULL",
-  "SELECT 1 FROM retail_cooler_reading WHERE staff_id = ?",
+  "SELECT 1 FROM retail_cooler_reading WHERE staff_id = ? AND deleted_at IS NULL",
 ];
 
 /** `staff`: who works in the shop, and how much each may take off. */

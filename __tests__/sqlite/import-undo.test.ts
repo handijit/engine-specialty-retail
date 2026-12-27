@@ -220,21 +220,41 @@ it("finds what names a record by an index, however many papers there are", () =>
   const asked = new Set<string>();
   const { prepare } = db;
   const watch = vi.spyOn(db, "prepare").mockImplementation((sql) => {
-    if (sql.startsWith("SELECT 1 FROM")) asked.add(sql);
+    if (/^SELECT (1 FROM|\* FROM retail_)/u.test(sql)) asked.add(sql);
     return prepare.call(db, sql);
   });
   for (const [channel, row] of [
     ["party.contact", shop.supplier()],
     ["catalog.product", shop.product()],
+    ["staff.employee", shop.save("staff.employee", { name: "Can" })],
   ] as const)
     shop.call(`${channel}:remove`, { id: row.id, version: row.version });
   watch.mockRestore();
-  expect(asked.size).toBeGreaterThanOrEqual(9);
-  // Only what a shop has a few of is read whole: its receipts, its counts and its return lists.
+  for (const table of [
+    "commercialdocument_document",
+    "commercialdocument_line",
+    "workorder_work_order",
+    "retail_claim",
+    "retail_cooler_reading",
+    "retail_count_entry",
+    "retail_item_debt",
+    "retail_quick_key",
+    "retail_receiving_scan",
+    "retail_return_list",
+    "retail_return_list_line",
+    "retail_shortage_note",
+    "retail_supplier_term",
+  ])
+    expect([...asked].join("\n")).toMatch(new RegExp(`\\b${table}\\b`, "u"));
   const scanned = [...asked].flatMap((sql) =>
     (
-      db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all("x") as { detail: string }[]
+      db
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...(sql.match(/\?(?!1)/gu) ?? ["x"]).map(() => "x")) as {
+        detail: string;
+      }[]
     ).flatMap(({ detail }) => /^SCAN (\S+)/u.exec(detail)?.[1] ?? [])
   );
-  expect(scanned.toSorted()).toEqual(["c", "r", "retail_return_list", "t"]);
+  // The register's own table is read whole, once, when one employee is removed: no sheet brings them.
+  expect(scanned).toEqual(["pos_cart"]);
 });

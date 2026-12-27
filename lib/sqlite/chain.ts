@@ -27,6 +27,7 @@ import {
   ENGINE,
   RETAIL_SCHEMA_V1_SQL,
   RETAIL_SCHEMA_V2_SQL,
+  RETAIL_SCHEMA_V3_SQL,
   RETAIL_TABLES,
 } from "./schema";
 
@@ -58,7 +59,7 @@ const RETAIL_MODULE: EngineModule = defineEngineModule({
   name: ENGINE.name,
   layer: "engine",
   tables: RETAIL_TABLES,
-  steps: [RETAIL_SCHEMA_V1_SQL, RETAIL_SCHEMA_V2_SQL],
+  steps: [RETAIL_SCHEMA_V1_SQL, RETAIL_SCHEMA_V2_SQL, RETAIL_SCHEMA_V3_SQL],
 });
 
 /** The migration chain (engine document section 3.3): it only ever grows. */

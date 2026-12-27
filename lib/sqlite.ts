@@ -22,6 +22,7 @@ export type {
 export {
   RETAIL_SCHEMA_V1_SQL,
   RETAIL_SCHEMA_V2_SQL,
+  RETAIL_SCHEMA_V3_SQL,
   RETAIL_TABLES,
 } from "./sqlite/schema";
 export type { RetailWorld } from "./sqlite/world";

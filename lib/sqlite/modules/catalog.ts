@@ -64,19 +64,15 @@ const PAPERS = [
   },
   {
     name: "mal kabul",
-    // The readings are indexed under their receipt, as the count's are under its session.
-    sql: `SELECT 1 FROM retail_receiving r CROSS JOIN retail_receiving_scan s ON s.receiving_id = r.id
-      WHERE s.variant_id = ? AND s.deleted_at IS NULL`,
+    sql: "SELECT 1 FROM retail_receiving_scan WHERE variant_id = ? AND deleted_at IS NULL",
   },
   {
     name: "sayım",
-    sql: `SELECT 1 FROM retail_count_session c CROSS JOIN retail_count_entry e ON e.session_id = c.id
-      WHERE e.variant_id = ? AND e.deleted_at IS NULL`,
+    sql: "SELECT 1 FROM retail_count_entry WHERE variant_id = ? AND deleted_at IS NULL",
   },
   {
     name: "iade listesi",
-    sql: `SELECT 1 FROM retail_return_list t CROSS JOIN retail_return_list_line l ON l.list_id = t.id
-      WHERE l.variant_id = ? AND l.deleted_at IS NULL`,
+    sql: "SELECT 1 FROM retail_return_list_line WHERE variant_id = ? AND deleted_at IS NULL",
   },
 ] as const;
 

@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { packJournal } from "@handijitcom/data/sqlite";
 import { REPORTS } from "@handijitcom/engine-specialty-retail";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import { openJeweller } from "../support/jeweller";
 import { changedSince, DATED, reportsOn } from "../support/past";
@@ -406,6 +406,44 @@ describe("a day of each trade", () => {
   });
 });
 
+/** The indexes of the third step: what names a person, a product or an employee. */
+const namedIndexes = (db: DatabaseSync): string[] =>
+  db
+    .prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'retail_*_named_idx'"
+    )
+    .all()
+    .map((row) => String(row["name"]));
+
+it("a file of version 2 keeps every row when its indexes are made", () => {
+  const shop = openPharmacy();
+  shop.receive(CODES[1], ["A1", "A2"]);
+  shop.given("A1");
+  const { directory } = shop;
+  const rows = (db: DatabaseSync) =>
+    db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'retail_*' AND name <> 'retail_schema' ORDER BY name"
+      )
+      .all()
+      .map(({ name }) => [
+        name,
+        db.prepare(`SELECT * FROM ${String(name)} ORDER BY id`).all(),
+      ]);
+  const file = new DatabaseSync(join(directory, "data", "data.sqlite"));
+  const before = rows(file);
+  for (const name of namedIndexes(file)) file.exec(`DROP INDEX ${name}`);
+  file.exec("UPDATE retail_schema SET version = 2");
+  file.close();
+  shop.restart();
+  const opened = new DatabaseSync(join(directory, "data", "data.sqlite"));
+  onTestFinished(() => {
+    opened.close();
+  });
+  expect(rows(opened)).toEqual(before);
+  expect(namedIndexes(opened)).toHaveLength(6);
+});
+
 it("a file of version 1 opens with the days it knows", () => {
   const shop = openPharmacy();
   shop.receive(CODES[1], ["A1", "A2"]);
@@ -435,6 +473,9 @@ it("a file of version 1 opens with the days it knows", () => {
   const before = reports();
   const file = new DatabaseSync(join(shop.directory, "data", "data.sqlite"));
   file.exec(`DROP TABLE retail_claim_answer; DROP TABLE retail_controlled_mark; DROP INDEX retail_claim_search_idx;
+    ${namedIndexes(file)
+      .map((name) => `DROP INDEX ${name};`)
+      .join("\n")}
     UPDATE retail_schema SET version = 1;`);
   file.close();
   shop.restart();
