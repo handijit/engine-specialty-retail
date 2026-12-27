@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.11] - 2026-12-27
+
+### Fixed
+
+- "Ödenecek toplam" of "Hurda alım" says "Hesaplanıyor" while the gold is valued and "–" when its worth is not known; it was
+  0,00 TL.
+
 ## [1.0.10] - 2026-12-27
 
 ### Fixed

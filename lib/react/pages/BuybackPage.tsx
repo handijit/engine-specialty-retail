@@ -51,7 +51,8 @@ const first = (key: number): Item => ({
   read: null,
   offer: null,
 });
-const paidFor = ({ offer, value }: Item): number => offer ?? value ?? 0;
+/** What is paid for it; null until it is typed or the gold is valued. */
+const paidFor = ({ offer, value }: Item): number | null => offer ?? value;
 
 const ItemCard = ({
   item,
@@ -150,7 +151,8 @@ const BuybackPage: FC = () => {
     if (done !== null) navigation.replace({ view: "sale", id: done });
   }, [done, navigation]);
   const keys = useRef(1);
-  const total = items.reduce((sum, item) => sum + paidFor(item), 0);
+  const total = items.reduce((sum, item) => sum + (paidFor(item) ?? 0), 0);
+  const unknown = items.filter((item) => paidFor(item) === null);
   return (
     <>
       <NewRecordPage
@@ -172,7 +174,7 @@ const BuybackPage: FC = () => {
         validate={() =>
           items.some(({ goods }) => !isWeighed(goods))
             ? "Alınan altını seçip tartın."
-            : items.some((item) => paidFor(item) <= 0)
+            : items.some((item) => (paidFor(item) ?? 0) <= 0)
               ? "Ödenecek tutarı yazın."
               : null
         }
@@ -181,7 +183,13 @@ const BuybackPage: FC = () => {
             items={[
               {
                 term: "Ödenecek toplam",
-                description: formatMoney(total),
+                // A gold whose worth is not known is not one that costs nothing.
+                description:
+                  unknown.length === 0
+                    ? formatMoney(total)
+                    : unknown.some(({ read }) => read?.isLoading === true)
+                      ? "Hesaplanıyor"
+                      : "–",
                 isTotal: true,
               },
             ]}

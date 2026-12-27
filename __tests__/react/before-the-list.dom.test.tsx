@@ -58,6 +58,10 @@ const write = (name: RegExp, value: string): void => {
   fireEvent.blur(box as HTMLElement);
 };
 
+/** "Ödenecek toplam" of Hurda alım, as it stands under the form. */
+const buybackTotal = (): string | null | undefined =>
+  screen.getByText("Ödenecek toplam").nextElementSibling?.textContent;
+
 it("makes no order before the suggestion is there", async () => {
   const shop = openShop();
   shop.product({ name: "Süt", critical: 5 * ONE });
@@ -170,14 +174,19 @@ it("pays for gold only what the grams on the screen are worth", async () => {
   shop.gold("scrap");
   const program = showHolding(shop, "pos.goods.value");
   await press("link", "Hurda alım");
+  await screen.findByRole("combobox", { name: "Hurda" });
+  // Nothing weighed yet is not a gold worth nothing.
+  expect(buybackTotal()).toBe("–");
   fireEvent.click(await screen.findByRole("combobox", { name: "Hurda" }));
   fireEvent.click(await screen.findByRole("option", { name: "Hurda 22" }));
   write(/^Brüt gram/u, "10");
   await wait(300);
   expect(screen.getByText(/^Değeri [\d.,]+/u)).toBeTruthy();
+  expect(buybackTotal()).toMatch(/^[1-9][\d.,]* TL$/u);
   program.hold();
   write(/^Brüt gram/u, "2");
   await wait(300);
+  expect(buybackTotal()).toBe("Hesaplanıyor");
   expect(screen.queryByText(/^Değeri [\d.,]+/u)).toBeNull();
   await press("button", "Ödemeye geç");
   expect(screen.queryByTestId("pay-dialog")).toBeNull();
@@ -386,6 +395,12 @@ it("asks a value that was not read again", async () => {
   await wait(300);
   expect(screen.getByRole("button", { name: "Yeniden dene" })).toBeTruthy();
   expect(isOpen("Ödemeye geç")).toBe(false);
+  expect(buybackTotal()).toBe("–");
+  // An amount agreed on is what is paid, whatever the gold is worth.
+  write(/^Ödenecek/u, "500");
+  expect(buybackTotal()).toBe("500,00 TL");
+  write(/^Ödenecek/u, "");
+  expect(buybackTotal()).toBe("–");
   isDown = false;
   await press("button", "Yeniden dene");
   await wait(300);
