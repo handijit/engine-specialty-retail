@@ -42,9 +42,9 @@ const staffModule = ({
       },
     },
   }) as unknown as RecordService;
-  return record(EMPLOYEE as never, {
-    ...service,
-    remove: (item, previous) => {
+  const checked =
+    (act: RecordService["remove"]): RecordService["remove"] =>
+    (item, previous) => {
       if (
         MENTIONS.some(
           (sql) => read.one(`${sql} LIMIT 1`, item.id) !== undefined
@@ -54,8 +54,13 @@ const staffModule = ({
           "WRONG_STATUS",
           "Satışta adı geçen çalışan silinmez; Çalışıyor işaretini kaldırın."
         );
-      service.remove(item, previous);
-    },
+      return act(item, previous);
+    };
+  return record(EMPLOYEE as never, {
+    ...service,
+    remove: checked(service.remove),
+    // An import taken back removes nobody "Sil" would keep.
+    undoInsert: checked(service.undoInsert as RecordService["remove"]),
   });
 };
 

@@ -16,16 +16,12 @@ import {
 } from "@handijitcom/domain-commercial-document/sqlite";
 import type {
   CommercialDocumentService,
+  SalesInvoiceContact,
   SalesInvoices,
 } from "@handijitcom/domain-commercial-document/sqlite";
 import { createEmployeeService } from "@handijitcom/domain-employee/sqlite";
 import type { EmployeeService } from "@handijitcom/domain-employee/sqlite";
-import type {
-  Account,
-  AccountId,
-  Contact,
-  ContactId,
-} from "@handijitcom/domain-party";
+import type { ContactId } from "@handijitcom/domain-party";
 import {
   contactRecordService,
   createPartyStore,
@@ -229,7 +225,7 @@ type RetailWorld = EngineWorld & {
   /** A person's account in a currency (default lira), opened when they have none yet. */
   readonly accountOf: (contact: string, currency?: string) => string;
   /** The person an account belongs to, as they are now. */
-  readonly holderOf: (account: string) => Contact;
+  readonly holderOf: (account: string) => Holder;
   /** What a currency is worth in lira now; null when nobody wrote the day's price. */
   readonly rateOf: (currency: string) => Rate6 | null;
   /** The company's wall time now, `YYYY-MM-DDTHH:MM`. */
@@ -258,6 +254,13 @@ const HEAD_SQL = `SELECT v.id AS variantId, p.id AS productId, p.code AS code, p
   FROM product_variant v JOIN product_product p ON p.id = v.product_id
   JOIN product_unit u ON u.id = p.base_unit_id
   WHERE p.deleted_at IS NULL AND v.deleted_at IS NULL`;
+
+/** Whose account it is, as a paper names them. */
+type Holder = SalesInvoiceContact & { readonly id: ContactId };
+const HOLDER_SQL = `SELECT c.id AS id, c.name AS name, c.first_name AS firstName, c.last_name AS lastName,
+    c.tax_number AS taxNumber, c.tax_office AS taxOffice, c.address AS address, c.district AS district,
+    c.city AS city, c.country AS country, c.postal_code AS postalCode, c.email AS email,
+    c.phone_e164 AS phone, c.einvoice_status AS eInvoiceStatus FROM party_contact c`;
 
 /** The papers a person may stand on. */
 const CONTACT_PAPERS = [
@@ -375,13 +378,22 @@ const createWorld = (
   const party = createPartyStore(data, {
     cash: treasury.cashBridge,
     kinds: PARTY_KINDS,
+    // A paper and a held product keep the person they name, also when an import is taken back.
+    isContactInUse: (id) => {
+      const used = CONTACT_PAPERS.find(
+        ({ sql }) => read.one(`${sql} LIMIT 1`, id) !== undefined
+      );
+      return used === undefined
+        ? null
+        : `Bu kişi silinemez: ${used.name} içinde geçiyor.`;
+    },
     onAccountMerge: moved("party.account"),
     onContactMerge: moved("party.contact"),
     onContactUnmerge: () => {
       for (const scan of registry.scans) scan();
     },
   });
-  const cards = contactRecordService(party, {
+  const contacts = contactRecordService(party, {
     context: data,
     today: clock.today,
     keyedBy: "contact",
@@ -415,21 +427,6 @@ const createWorld = (
     const price = row?.buy ?? row?.sell ?? null;
     return price === null ? null : ((price * 100) as Rate6);
   };
-  // A paper and a held product keep the person they name.
-  const contacts: typeof cards = {
-    ...cards,
-    remove: (row, previous) => {
-      const used = CONTACT_PAPERS.find(
-        ({ sql }) => read.one(`${sql} LIMIT 1`, row.id) !== undefined
-      );
-      if (used !== undefined)
-        refuse(
-          "WRONG_STATUS",
-          `Bu kişi silinemez: ${used.name} içinde geçiyor.`
-        );
-      cards.remove(row, previous);
-    },
-  };
   const stock = createStockService(facts, {
     negativeStock: () => "allow",
     onEvent: (event) => {
@@ -452,18 +449,16 @@ const createWorld = (
       for (const listener of registry.productListeners) listener(event);
     },
   });
-  const holderOf = (account: string): Contact => {
-    const { contactId } = party.accounts.get(account as AccountId) as Account;
-    // A person on a paper is never removed, so the card is there.
-    return party.contacts.get(contactId) as Contact;
-  };
+  // A card an older version removed under its papers is still whose papers they are.
+  const holderOf = (account: string): Holder =>
+    read.one<Holder>(
+      `${HOLDER_SQL} WHERE c.id = (SELECT contact_id FROM party_account WHERE id = ?)`,
+      account
+    ) as Holder;
   const employee = createEmployeeService(data, { contacts: party.contacts });
   const documents = createCommercialDocumentService(data, {
     ledger: party.ledger,
-    partyOf: (account) => {
-      const card = holderOf(account);
-      return { ...card, phone: card.phoneE164 };
-    },
+    partyOf: holderOf,
     // Selling it already made the debt: a sale's invoice posts none.
     unpostedTypes: [...SALES_INVOICE_TYPES, "proforma"],
   });
