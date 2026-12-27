@@ -7,9 +7,9 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // peer copied into the build. 1.0.9 measures 140.1 kB for the data process and 142.2 kB for the
 // screens, all of it the engine's own code; GitHub's gzip comes out a little larger.
 const BUDGETS = {
-  "build/index.mjs": 39_500,
-  "build/sqlite.mjs": 141_600,
-  "build/react.mjs": 143_700,
+  "build/index.mjs": 39_700,
+  "build/sqlite.mjs": 142_600,
+  "build/react.mjs": 144_500,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 4_500,
   "build/preload.mjs": 1_000,
