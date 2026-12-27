@@ -140,10 +140,15 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
   const { hasGold } = useSector();
   const [pinning, setPinning] = useState<Row | null>(null);
   const load = useLoad(
-    () => call<readonly Daily[]>("pricing.daily.list", { day }),
+    async () => ({
+      day,
+      rows: await call<readonly Daily[]>("pricing.daily.list", { day }),
+    }),
     [day]
   );
-  const known = new Map((load.data ?? []).map((row) => [row.key, row]));
+  // The prices of the day before are not this one's: a cell typed over them would write them here.
+  const read = load.data?.day === day ? load.data.rows : null;
+  const known = new Map((read ?? []).map((row) => [row.key, row]));
   const rows = DAILY_PRICES.map(({ key, label }): Row => {
     const row = known.get(key);
     return {
@@ -222,7 +227,7 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
                   label="Günün fiyatı"
                   rows={rows}
                   rowKey={({ key }) => key}
-                  isLoading={load.isLoading && load.data === null}
+                  isLoading={load.isLoading && read === null}
                   error={load.error}
                   onRetry={load.reload}
                   onChange={(changes) =>

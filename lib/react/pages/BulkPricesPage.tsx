@@ -273,6 +273,11 @@ const ByRate: FC = () => {
           <WriteButton
             type="button"
             variant={UIVariant.PRIMARY}
+            // The prices of the change before are still on the screen: this one's are not seen yet.
+            isLoading={
+              (preview.isLoading && input !== null) ||
+              settledBrand !== brand.trim()
+            }
             disabled={data === null || data.total === 0}
             disabledReason="Önce grubu ya da markayı ve oranı yazın."
             onClick={() => start(input)}

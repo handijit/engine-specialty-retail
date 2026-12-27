@@ -608,7 +608,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     () => call<Person>("party.contact:get", id),
     [id, round]
   );
-  const { accounts, balances } = useAccounts(id, round);
+  const { accounts, balances, isLoading: isReading } = useAccounts(id, round);
   const mergeBack = useMergeBack(id, round, () => setRound((now) => now + 1));
   const back = {
     label: term("peopleMenu"),
@@ -806,7 +806,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             : []),
         ]}
       />
-      {dialog === "collect" ? Collect : null}
+      {dialog === "collect" && !isReading ? Collect : null}
       {dialog === "gold" ? (
         <GoldMovementDialog person={person} onClose={close} onDone={changed} />
       ) : null}

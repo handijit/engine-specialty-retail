@@ -71,6 +71,8 @@ const useAccounts = (
   round: number
 ): {
   readonly error: string | null;
+  /** The first answer is not here yet: what is owed is not known. */
+  readonly isLoading: boolean;
   readonly accounts: readonly Account[];
   readonly balances: Balances;
 } => {
@@ -87,7 +89,12 @@ const useAccounts = (
   const balances: Balances = Object.fromEntries(
     accounts.map(({ balance, currency }) => [currency, balance])
   );
-  return { error: load.error, accounts, balances };
+  return {
+    error: load.error,
+    isLoading: load.isLoading && load.data === null,
+    accounts,
+    balances,
+  };
 };
 
 /** Hesap: what stands on each of the person's accounts, and until when. */

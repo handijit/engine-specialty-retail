@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-27
+
+### Fixed
+
+- What works with a list waits for it. "Siparişi oluştur" comes with the suggestion that was asked for, "Fiyatları
+  değiştir" waits for the prices of the rate just typed, and "Yeni buzdolabı" for the coolers: written before they were
+  read, the new one took the place of all of them.
+- "Kullanım etiketi" no longer shows, or lets be saved, the usage of the medicine before while the chosen one's is read.
+- "Günün fiyatı" shows no price of the day before under the day just chosen, where a cell typed over would write it.
+- "Gider yaz", "Sıcaklık gir", "Tahsil et" and "Ödeme yap" open once the accounts, the coolers and what is owed are known.
+
 ## [1.0.7] - 2026-12-27
 
 ### Fixed

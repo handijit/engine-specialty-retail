@@ -303,7 +303,7 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
             list.reload();
           }}
         />
-      ) : dialog === null ? null : (
+      ) : dialog === null || (list.isLoading && list.data === null) ? null : (
         <MoneyDialog
           kind={dialog}
           accounts={accounts}

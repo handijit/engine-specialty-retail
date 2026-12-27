@@ -189,11 +189,16 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
     <>
       <ListPage
         {...frame}
-        primaryAction={{
-          label: "Siparişi oluştur",
-          isWrite: true,
-          onClick: () => (isBusy ? undefined : create()),
-        }}
+        // An order is made of the list on the screen: until the one asked for has come there is no button.
+        {...(load.isLoading || load.data === null
+          ? {}
+          : {
+              primaryAction: {
+                label: "Siparişi oluştur",
+                isWrite: true,
+                onClick: () => (isBusy ? undefined : create()),
+              },
+            })}
         onOpenFilter={() => setFiltering(true)}
         search={{ value: search, onChange: setSearch, placeholder: "Ürün adı" }}
         isFiltered={search !== "" || basis.group !== null}

@@ -3,10 +3,11 @@ import {
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import { WholeNumberInput } from "@handijitcom/app-kit/react";
+import { PatternState, WholeNumberInput } from "@handijitcom/app-kit/react";
 import {
   Checkbox,
   Field,
+  FormGrid,
   FormGridItem,
   Input,
   Select,
@@ -81,7 +82,9 @@ const UsageDialog = ({
         : Promise.resolve(null),
     [chosen]
   );
-  const usage = typed ?? known.data ?? NO_USAGE;
+  // Until this medicine's own is read the one before is still held: it is neither shown nor written.
+  const isRead = !known.isLoading && known.error === null;
+  const usage = typed ?? (isRead ? known.data : null) ?? NO_USAGE;
   const set = (patch: Partial<Usage>): void => setTyped({ ...usage, ...patch });
   return (
     <ActionDialog
@@ -90,6 +93,7 @@ const UsageDialog = ({
       testId="usage-dialog"
       fields={["timesPerDay", "days", "dose"]}
       isDirty={typed !== null}
+      isLoading={known.isLoading}
       onClose={onClose}
       check={() =>
         usage.timesPerDay === null && usage.instructions.trim() === ""
@@ -137,78 +141,92 @@ const UsageDialog = ({
               )}
             </Field>
           </FormGridItem>
-          <FormGridItem span={6}>
-            <Field label="Günde" error={problem("timesPerDay")}>
-              {(props) => (
-                <WholeNumberInput
-                  {...props}
-                  unit="kez"
-                  value={textOf(usage.timesPerDay)}
-                  onChange={(text) => set({ timesPerDay: countOf(text) })}
-                />
-              )}
-            </Field>
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <QuantityField
-              label="Her seferinde"
-              hint="Yarım tablet için 0,5"
-              value={usage.dose}
-              onChange={(dose) => set({ dose })}
-              error={problem("dose")}
-            />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <Field label="Ne zaman">
-              {({ id }) => (
-                <Select<string>
-                  id={id}
-                  label="Ne zaman"
-                  value={usage.timing === "" ? ANY : usage.timing}
-                  onChange={(timing) =>
-                    set({ timing: timing === ANY ? "" : (timing as Timing) })
-                  }
-                  options={[...TIMINGS]}
-                />
-              )}
-            </Field>
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <Field
-              label="Kaç gün"
-              hint="Bitmeden hatırlatma çıkar."
-              error={problem("days")}
+          <FormGridItem span={12}>
+            <PatternState
+              isLoading={known.isLoading}
+              error={known.error}
+              onRetry={known.reload}
             >
-              {(props) => (
-                <WholeNumberInput
-                  {...props}
-                  unit="gün"
-                  value={textOf(usage.days)}
-                  onChange={(text) => set({ days: countOf(text) })}
-                />
-              )}
-            </Field>
-          </FormGridItem>
-          <FormGridItem span={12}>
-            <Field label="Not">
-              {(props) => (
-                <Input
-                  {...props}
-                  maxLength={200}
-                  value={usage.instructions}
-                  onChange={(event) =>
-                    set({ instructions: event.target.value })
-                  }
-                />
-              )}
-            </Field>
-          </FormGridItem>
-          <FormGridItem span={12}>
-            <Checkbox
-              label="Sürekli kullanılıyor"
-              checked={usage.continuous}
-              onChange={(event) => set({ continuous: event.target.checked })}
-            />
+              <FormGrid>
+                <FormGridItem span={6}>
+                  <Field label="Günde" error={problem("timesPerDay")}>
+                    {(props) => (
+                      <WholeNumberInput
+                        {...props}
+                        unit="kez"
+                        value={textOf(usage.timesPerDay)}
+                        onChange={(text) => set({ timesPerDay: countOf(text) })}
+                      />
+                    )}
+                  </Field>
+                </FormGridItem>
+                <FormGridItem span={6}>
+                  <QuantityField
+                    label="Her seferinde"
+                    hint="Yarım tablet için 0,5"
+                    value={usage.dose}
+                    onChange={(dose) => set({ dose })}
+                    error={problem("dose")}
+                  />
+                </FormGridItem>
+                <FormGridItem span={6}>
+                  <Field label="Ne zaman">
+                    {({ id }) => (
+                      <Select<string>
+                        id={id}
+                        label="Ne zaman"
+                        value={usage.timing === "" ? ANY : usage.timing}
+                        onChange={(timing) =>
+                          set({
+                            timing: timing === ANY ? "" : (timing as Timing),
+                          })
+                        }
+                        options={[...TIMINGS]}
+                      />
+                    )}
+                  </Field>
+                </FormGridItem>
+                <FormGridItem span={6}>
+                  <Field
+                    label="Kaç gün"
+                    hint="Bitmeden hatırlatma çıkar."
+                    error={problem("days")}
+                  >
+                    {(props) => (
+                      <WholeNumberInput
+                        {...props}
+                        unit="gün"
+                        value={textOf(usage.days)}
+                        onChange={(text) => set({ days: countOf(text) })}
+                      />
+                    )}
+                  </Field>
+                </FormGridItem>
+                <FormGridItem span={12}>
+                  <Field label="Not">
+                    {(props) => (
+                      <Input
+                        {...props}
+                        maxLength={200}
+                        value={usage.instructions}
+                        onChange={(event) =>
+                          set({ instructions: event.target.value })
+                        }
+                      />
+                    )}
+                  </Field>
+                </FormGridItem>
+                <FormGridItem span={12}>
+                  <Checkbox
+                    label="Sürekli kullanılıyor"
+                    checked={usage.continuous}
+                    onChange={(event) =>
+                      set({ continuous: event.target.checked })
+                    }
+                  />
+                </FormGridItem>
+              </FormGrid>
+            </PatternState>
           </FormGridItem>
         </>
       )}

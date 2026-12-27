@@ -12,6 +12,8 @@ type ActionDialogProps = {
   readonly description?: ReactNode;
   readonly submitLabel: string;
   readonly isDirty?: boolean;
+  /** What is kept already is being read: there is nothing to write yet. */
+  readonly isLoading?: boolean;
   /** What is missing before the engine is asked, by field; nothing is sent while there is any. */
   readonly check?: () => Problems;
   /** Writes; a refusal is said under its field, or at the foot when it has none here. */
@@ -33,6 +35,7 @@ const ActionDialog = ({
   description,
   fields = [],
   isDirty = true,
+  isLoading = false,
   onClose,
   onSubmit,
   submitLabel,
@@ -68,7 +71,7 @@ const ActionDialog = ({
       title={title}
       submitLabel={submitLabel}
       isDirty={isDirty}
-      isSubmitting={isSaving}
+      isSubmitting={isSaving || isLoading}
       error={error}
       onClose={onClose}
       onSubmit={submit}

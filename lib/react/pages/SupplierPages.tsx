@@ -409,7 +409,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     isOn: hasTerms,
   });
   const papers = usePages<Paper>("purchase.documents", { supplier: id }, round);
-  const { accounts, balances } = useAccounts(id, round);
+  const { accounts, balances, isLoading: isReading } = useAccounts(id, round);
   const mergeBack = useMergeBack(id, round, () => setRound((now) => now + 1));
   // A goldsmith's wholesalers are on Cariler with everybody else.
   const isAmongPeople = hasGold && menu.includes("people");
@@ -686,7 +686,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           onSaved={changed}
         />
       ) : null}
-      {dialog === "pay" || dialog === "collect" ? (
+      {(dialog === "pay" || dialog === "collect") && !isReading ? (
         <SettleAccountDialog
           person={supplier}
           balances={balances}

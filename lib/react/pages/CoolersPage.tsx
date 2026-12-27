@@ -1,6 +1,7 @@
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   ListPage,
+  PatternState,
   TableCard,
   useNavigation,
   WriteButton,
@@ -461,21 +462,31 @@ const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
       {tab === "coolers" ? (
         <ListPage
           {...frame}
-          primaryAction={{
-            label: "Yeni buzdolabı",
-            isWrite: true,
-            onClick: () => setEdited("new"),
-          }}
-          isLoading={state.isLoading && state.data === null}
-          error={state.error}
-          onRetry={state.reload}
+          // The coolers are written as one list: a new one is added only to the list that was read.
+          {...(state.isLoading || state.data === null
+            ? {}
+            : {
+                primaryAction: {
+                  label: "Yeni buzdolabı",
+                  isWrite: true,
+                  onClick: () => setEdited("new"),
+                },
+              })}
           panel={
-            <CoolerList
-              coolers={state.data ?? []}
-              edited={edited}
-              onEdit={setEdited}
-              onChanged={state.reload}
-            />
+            <PatternState
+              isLoading={state.isLoading && state.data === null}
+              error={state.error}
+              onRetry={state.reload}
+            >
+              {state.data === null ? null : (
+                <CoolerList
+                  coolers={state.data}
+                  edited={edited}
+                  onEdit={setEdited}
+                  onChanged={state.reload}
+                />
+              )}
+            </PatternState>
           }
         />
       ) : (
@@ -534,7 +545,7 @@ const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
           />
         </ListPage>
       )}
-      {isReading ? (
+      {isReading && !(state.isLoading && state.data === null) ? (
         <ReadingDialog
           coolers={state.data ?? []}
           onClose={() => setReading(false)}
