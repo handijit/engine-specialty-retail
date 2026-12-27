@@ -105,6 +105,9 @@ const within = (
   text: string,
   { max, min }: { readonly min: number; readonly max: number }
 ): boolean => text !== "" && Number(text) >= min && Number(text) <= max;
+const isPort = (text: string): boolean =>
+  within(text, { min: 1, max: MOST_PORT });
+const WRITE_PORT = "Kapı numarasını yazın; çoğu yazıcıda 9100'dür.";
 
 /** Okuyucuyu dene: a read code, how fast it came and what is wrong with the scanner. */
 const ScannerTest = ({ gap }: { readonly gap: number }): ReactElement => {
@@ -180,9 +183,8 @@ const ScalePortField = ({
   const look = () =>
     attempt(async () => {
       const seen = ask<readonly DeviceChoice[]>("hardware:scale-ports");
-      asked.current = requestSerialPort();
-      // A request nothing was chosen for ends when the next one is made.
-      asked.current.catch(() => undefined);
+      // A port that cannot be asked for is one that was not opened: `choose` says it.
+      asked.current = requestSerialPort().catch(() => null);
       setPorts(await seen);
     });
   const choose = (id: string) =>
@@ -326,9 +328,7 @@ const useDeviceSettings = (): SettingsSectionState => {
       ...form.sizes,
     }),
     check: (form): Record<string, string> => ({
-      ...(within(form.port, { min: 1, max: MOST_PORT })
-        ? {}
-        : { port: "Kapı numarasını yazın; çoğu yazıcıda 9100'dür." }),
+      ...(isPort(form.port) ? {} : { port: WRITE_PORT }),
       ...(within(form.minLength, SCANNER_LIMITS.minLength)
         ? {}
         : { minLength: "2 ile 32 arasında bir sayı yazın." }),
@@ -343,6 +343,7 @@ const useDeviceSettings = (): SettingsSectionState => {
     if (form !== null) setForm({ ...form, ...patch });
   };
   const chosen = form?.printer ?? "";
+  const hasHost = (form?.host ?? "").trim() !== "";
   const known = printers.data ?? [];
   const openDrawer = async (): Promise<void> => {
     if (form === null) return;
@@ -519,8 +520,10 @@ const useDeviceSettings = (): SettingsSectionState => {
                   type="button"
                   variant={UIVariant.SECONDARY}
                   isLoading={isOpening}
-                  disabled={(form?.host ?? "").trim() === ""}
-                  disabledReason="Önce yazıcının adresini yazın."
+                  disabled={!hasHost || !isPort(form?.port ?? "")}
+                  disabledReason={
+                    hasHost ? WRITE_PORT : "Önce yazıcının adresini yazın."
+                  }
                   onClick={() => void openDrawer()}
                 >
                   Çekmeceyi aç

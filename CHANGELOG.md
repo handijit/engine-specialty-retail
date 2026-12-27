@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-27
+
+### Fixed
+
+- Labels that could not be printed say why ("Etiket basılamadı. Yazıcının açık ve bağlı olduğunu kontrol edip yeniden
+  deneyin."), in the label queue, on a card and for "Kullanım etiketi"; it was "İşlem yapılamadı".
+- A scale whose port could not be opened says so, in place of the same words.
+- "Çekmeceyi aç" in Ayarlar waits for the printer's port number and says that it is missing.
+
 ## [1.0.9] - 2026-12-27
 
 ### Fixed

@@ -1,3 +1,4 @@
+import { ProgramRefusalError } from "@handijitcom/app-kit";
 import type { ProgramBridge } from "@handijitcom/app-kit";
 import { sayError, useEngine } from "@handijitcom/app-kit/program-react";
 import { SETTING } from "@handijitcom/engine-specialty-retail";
@@ -65,7 +66,13 @@ const usePrintSheets = (): ((sheets: readonly Sheet[]) => Promise<boolean>) => {
         heightMm,
         printer,
       });
-      if (error !== null) throw new Error(error);
+      // Only a refusal's sentence is shown; any other error is a fault without words.
+      if (error !== null)
+        throw new ProgramRefusalError({
+          ok: false,
+          code: "DEVICE",
+          message: error,
+        });
     }
     return true;
   };
