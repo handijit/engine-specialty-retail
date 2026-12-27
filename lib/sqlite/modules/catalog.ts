@@ -60,19 +60,23 @@ const PAPERS = [
     name: "sipariş ya da fatura",
     // A removed draft keeps its lines: only a document that is there names the product.
     sql: `SELECT 1 FROM commercialdocument_line l JOIN commercialdocument_document d ON d.id = l.document_id
-      WHERE l.item_id = ? AND l.deleted_at IS NULL AND d.deleted_at IS NULL`,
+      WHERE l.item_type = 'product.variant' AND l.item_id = ? AND l.deleted_at IS NULL AND d.deleted_at IS NULL`,
   },
   {
     name: "mal kabul",
-    sql: "SELECT 1 FROM retail_receiving_scan WHERE variant_id = ? AND deleted_at IS NULL",
+    // The readings are indexed under their receipt, as the count's are under its session.
+    sql: `SELECT 1 FROM retail_receiving r CROSS JOIN retail_receiving_scan s ON s.receiving_id = r.id
+      WHERE s.variant_id = ? AND s.deleted_at IS NULL`,
   },
   {
     name: "sayım",
-    sql: "SELECT 1 FROM retail_count_entry WHERE variant_id = ? AND deleted_at IS NULL",
+    sql: `SELECT 1 FROM retail_count_session c CROSS JOIN retail_count_entry e ON e.session_id = c.id
+      WHERE e.variant_id = ? AND e.deleted_at IS NULL`,
   },
   {
     name: "iade listesi",
-    sql: "SELECT 1 FROM retail_return_list_line WHERE variant_id = ? AND deleted_at IS NULL",
+    sql: `SELECT 1 FROM retail_return_list t CROSS JOIN retail_return_list_line l ON l.list_id = t.id
+      WHERE l.variant_id = ? AND l.deleted_at IS NULL`,
   },
 ] as const;
 

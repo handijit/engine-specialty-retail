@@ -13,6 +13,8 @@ All notable changes to this package are documented here. The format follows
 - An import taken back ("Geri al") no longer removes a supplier, a customer or an employee the shop has used since: a person
   named by an order, a receipt, an invoice, a return list, a repair or a prescription stays, with the reason "Sil" gives.
   An invoice whose buyer was removed that way opens again, with the buyer's name.
+- What names a person or a product is found by an index, for every row of an import taken back; every document and
+  prescription of the shop was read for each.
 - A product can be removed once the draft order that listed it was removed: the draft's own lines held it.
 - "Hurda alım" waits for the value of the gold instead of saying it was not read, and a value that was not read has a
   "Yeniden dene", there, in "Ödeme al" and in "Ödeme yap".

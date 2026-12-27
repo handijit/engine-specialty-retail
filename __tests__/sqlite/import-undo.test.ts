@@ -2,7 +2,7 @@
 // row is left with that reason. Every record a sheet can bring is in the table.
 import { ALL_RECORDS } from "@handijitcom/engine-specialty-retail";
 import type { ContactId } from "@handijitcom/domain-party";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ONE } from "../support/shop";
 import type { Row } from "../support/shop";
@@ -212,4 +212,29 @@ it("opens an invoice whose buyer an older version removed", () => {
   });
   expect(shop.call("billing.invoice.detail", { invoice: id })).toBeTruthy();
   expect(shop.rows("billing.invoice")).toHaveLength(1);
+});
+
+it("finds what names a record by an index, however many papers there are", () => {
+  const shop = openCounter();
+  const { db } = shop.engine.data;
+  const asked = new Set<string>();
+  const { prepare } = db;
+  const watch = vi.spyOn(db, "prepare").mockImplementation((sql) => {
+    if (sql.startsWith("SELECT 1 FROM")) asked.add(sql);
+    return prepare.call(db, sql);
+  });
+  for (const [channel, row] of [
+    ["party.contact", shop.supplier()],
+    ["catalog.product", shop.product()],
+  ] as const)
+    shop.call(`${channel}:remove`, { id: row.id, version: row.version });
+  watch.mockRestore();
+  expect(asked.size).toBeGreaterThanOrEqual(9);
+  // Only what a shop has a few of is read whole: its receipts, its counts and its return lists.
+  const scanned = [...asked].flatMap((sql) =>
+    (
+      db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all("x") as { detail: string }[]
+    ).flatMap(({ detail }) => /^SCAN (\S+)/u.exec(detail)?.[1] ?? [])
+  );
+  expect(scanned.toSorted()).toEqual(["c", "r", "retail_return_list", "t"]);
 });

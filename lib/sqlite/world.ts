@@ -262,12 +262,12 @@ const HOLDER_SQL = `SELECT c.id AS id, c.name AS name, c.first_name AS firstName
     c.city AS city, c.country AS country, c.postal_code AS postalCode, c.email AS email,
     c.phone_e164 AS phone, c.einvoice_status AS eInvoiceStatus FROM party_contact c`;
 
-/** The papers a person may stand on. */
+/** The papers a person may stand on, each found by an index: an import taken back asks for every row. */
 const CONTACT_PAPERS = [
   {
     name: "sipariş ya da fatura",
-    sql: `SELECT 1 FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
-      WHERE a.contact_id = ? AND d.deleted_at IS NULL`,
+    sql: `SELECT 1 FROM party_account a JOIN commercialdocument_document d ON d.account_id = a.id
+      WHERE a.contact_id = ? AND a.deleted_at IS NULL AND d.deleted_at IS NULL`,
   },
   {
     name: "iade listesi",
@@ -279,12 +279,12 @@ const CONTACT_PAPERS = [
   },
   {
     name: "tamir kaydı",
-    sql: `SELECT 1 FROM workorder_work_order o JOIN party_account a ON a.id = o.customer_account_id
-      WHERE a.contact_id = ? AND o.deleted_at IS NULL`,
+    sql: `SELECT 1 FROM party_account a JOIN workorder_work_order o ON o.customer_account_id = a.id
+      WHERE a.contact_id = ? AND a.deleted_at IS NULL AND o.deleted_at IS NULL`,
   },
   {
     name: "reçete",
-    sql: "SELECT 1 FROM retail_claim WHERE ?1 IN (patient_contact_id, institution_contact_id) AND deleted_at IS NULL",
+    sql: "SELECT 1 FROM retail_claim WHERE (patient_contact_id = ?1 OR institution_contact_id = ?1) AND deleted_at IS NULL",
   },
 ] as const;
 
