@@ -253,9 +253,11 @@ const HandDialog = ({
   const [count, setCount] = useState<number | null>(ONE);
   const [lot, setLot] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
-  const hasLot = card.data?.tracking === "lot";
+  // How the product before was tracked says nothing of this one.
+  const known = card.isLoading ? null : card.data;
+  const hasLot = known?.tracking === "lot";
   const dayName = expiryName({
-    expiryKind: card.data?.expiry_kind ?? null,
+    expiryKind: known?.expiry_kind ?? null,
     isBox: false,
   });
   return (
@@ -298,7 +300,11 @@ const HandDialog = ({
               <ProductPicker
                 isRequired
                 value={product}
-                onChange={setProduct}
+                onChange={(next) => {
+                  setProduct(next);
+                  setLot("");
+                  setExpiresOn("");
+                }}
                 error={problem("product")}
               />
             </FormGridItem>
@@ -311,7 +317,7 @@ const HandDialog = ({
                   ? "Gelen miktar"
                   : "Kaç kez okutulmuş sayılsın"
               }
-              unit={code === undefined ? card.data?.unit : null}
+              unit={code === undefined ? known?.unit : null}
               value={count}
               onChange={setCount}
               error={problem("quantity")}

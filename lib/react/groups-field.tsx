@@ -123,7 +123,7 @@ const renderGroup: FieldRenderer = ({ control, label, onChange, value }) => (
 
 /** The rows of a change before it is made: how many, what is left out. */
 const Outcome = ({ children }: { readonly children: string }): ReactElement => (
-  <div role="status">
+  <div className="retail-outcome" role="status">
     <Text>{children}</Text>
   </div>
 );

@@ -6,6 +6,7 @@ import {
 import {
   ContentCard,
   ListPage,
+  PatternState,
   RecordPage,
   useNavigation,
   useOnScreen,
@@ -299,9 +300,6 @@ const NewReceivingPage: FC<{
     [order]
   );
   const problem = (): string | null => {
-    // Whom an order's goods come from is the order's own to say.
-    if (from.isLoading) return "Sipariş okunuyor.";
-    if (from.error !== null) return from.error;
     if (source === "xml")
       return xml === null ? "Size gönderilen XML dosyasını seçin." : null;
     if (source === "sheet" && sheet === null) return "Excel dosyasını seçin.";
@@ -355,6 +353,9 @@ const NewReceivingPage: FC<{
       nextStep={{
         label: "Ürünleri okutmaya geç",
         isWrite: true,
+        // Whom an order's goods come from is the order's own to say.
+        isDisabled: order !== undefined && from.data === null,
+        disabledReason: from.error ?? "Sipariş okunuyor.",
         onClick: () => start(),
       }}
       tabs={[
@@ -364,153 +365,162 @@ const NewReceivingPage: FC<{
           frame: "cards",
           content: (
             <ContentCard title="Gelen belge">
-              <FormGrid>
-                {error === null ? null : (
-                  <FormGridItem span={12}>
-                    <Alert tone="danger">{error}</Alert>
-                  </FormGridItem>
-                )}
-                {missing === null ? null : (
-                  <FormGridItem span={12}>
-                    <Alert
-                      tone="warning"
-                      title={`${missing.name} kayıtlı değil`}
-                      action={
+              <PatternState
+                isLoading={order !== undefined && from.data === null}
+                error={from.error}
+                onRetry={from.reload}
+                skeletonRows={3}
+              >
+                <FormGrid>
+                  {error === null ? null : (
+                    <FormGridItem span={12}>
+                      <Alert tone="danger">{error}</Alert>
+                    </FormGridItem>
+                  )}
+                  {missing === null ? null : (
+                    <FormGridItem span={12}>
+                      <Alert
+                        tone="warning"
+                        title={`${missing.name} kayıtlı değil`}
+                        action={
+                          <Button
+                            type="button"
+                            variant={UIVariant.SECONDARY}
+                            isLoading={isBusy}
+                            onClick={() => void start(true)}
+                          >
+                            Yeni tedarikçi olarak ekle
+                          </Button>
+                        }
+                      >
+                        Kayıtlı bir tedarikçinizse aşağıdan seçip devam edin.
+                      </Alert>
+                    </FormGridItem>
+                  )}
+                  {order === undefined ? (
+                    <FormGridItem span={12}>
+                      <SegmentedControl
+                        label="Belge"
+                        value={source}
+                        onChange={(value) => {
+                          setSource(value);
+                          setError(null);
+                          setMissing(null);
+                        }}
+                        options={[
+                          { value: "xml", label: "e-Fatura dosyası (XML)" },
+                          { value: "sheet", label: "Excel listesi" },
+                          { value: "manual", label: "Elle" },
+                        ]}
+                      />
+                    </FormGridItem>
+                  ) : (
+                    <>
+                      <Fact
+                        label="Sipariş"
+                        value={from.data?.number ?? null}
+                        onOpen={() =>
+                          navigation.navigate({ view: "order", id: order })
+                        }
+                      />
+                      <Fact
+                        label={term("supplier")}
+                        span={6}
+                        value={from.data?.party_name ?? null}
+                      />
+                    </>
+                  )}
+                  {source === "xml" ? (
+                    <FormGridItem span={12}>
+                      <FileUpload
+                        label="Fatura dosyası"
+                        hint="Size gönderilen e-Fatura ya da e-Arşiv dosyası (.xml)"
+                        accept=".xml"
+                        dropLabel="XML dosyasını buraya bırakın ya da seçin"
+                        removeLabel="Kaldır"
+                        files={
+                          xml === null
+                            ? []
+                            : [{ id: "xml", name: xml.name, size: xml.size }]
+                        }
+                        onRemove={() => setXml(null)}
+                        onSelect={([file]) => {
+                          if (file === undefined) return;
+                          setMissing(null);
+                          setError(null);
+                          // eslint-disable-next-line handijit/no-dropped-press -- a chosen file is read, no button is pressed
+                          void file
+                            .text()
+                            .then((text) =>
+                              setXml({ name: file.name, size: file.size, text })
+                            );
+                        }}
+                      />
+                    </FormGridItem>
+                  ) : null}
+                  {source === "sheet" ? (
+                    <>
+                      <FormGridItem span={4}>
                         <Button
                           type="button"
                           variant={UIVariant.SECONDARY}
-                          isLoading={isBusy}
-                          onClick={() => void start(true)}
+                          isLoading={isReading}
+                          onClick={() =>
+                            void readSheet().then((read) => {
+                              if (read !== null) setSheet(read);
+                            })
+                          }
                         >
-                          Yeni tedarikçi olarak ekle
+                          {sheet === null ? "Dosya seç" : "Başka dosya seç"}
                         </Button>
-                      }
-                    >
-                      Kayıtlı bir tedarikçinizse aşağıdan seçip devam edin.
-                    </Alert>
-                  </FormGridItem>
-                )}
-                {order === undefined ? (
-                  <FormGridItem span={12}>
-                    <SegmentedControl
-                      label="Belge"
-                      value={source}
-                      onChange={(value) => {
-                        setSource(value);
-                        setError(null);
-                        setMissing(null);
-                      }}
-                      options={[
-                        { value: "xml", label: "e-Fatura dosyası (XML)" },
-                        { value: "sheet", label: "Excel listesi" },
-                        { value: "manual", label: "Elle" },
-                      ]}
-                    />
-                  </FormGridItem>
-                ) : (
-                  <>
-                    <Fact
-                      label="Sipariş"
-                      value={from.data?.number ?? null}
-                      onOpen={() =>
-                        navigation.navigate({ view: "order", id: order })
-                      }
-                    />
-                    <Fact
-                      label={term("supplier")}
-                      span={6}
-                      value={from.data?.party_name ?? null}
-                    />
-                  </>
-                )}
-                {source === "xml" ? (
-                  <FormGridItem span={12}>
-                    <FileUpload
-                      label="Fatura dosyası"
-                      hint="Size gönderilen e-Fatura ya da e-Arşiv dosyası (.xml)"
-                      accept=".xml"
-                      dropLabel="XML dosyasını buraya bırakın ya da seçin"
-                      removeLabel="Kaldır"
-                      files={
-                        xml === null
-                          ? []
-                          : [{ id: "xml", name: xml.name, size: xml.size }]
-                      }
-                      onRemove={() => setXml(null)}
-                      onSelect={([file]) => {
-                        if (file === undefined) return;
-                        setMissing(null);
-                        setError(null);
-                        // eslint-disable-next-line handijit/no-dropped-press -- a chosen file is read, no button is pressed
-                        void file
-                          .text()
-                          .then((text) =>
-                            setXml({ name: file.name, size: file.size, text })
-                          );
-                      }}
-                    />
-                  </FormGridItem>
-                ) : null}
-                {source === "sheet" ? (
-                  <>
-                    <FormGridItem span={4}>
-                      <Button
-                        type="button"
-                        variant={UIVariant.SECONDARY}
-                        isLoading={isReading}
-                        onClick={() =>
-                          void readSheet().then((read) => {
-                            if (read !== null) setSheet(read);
-                          })
-                        }
-                      >
-                        {sheet === null ? "Dosya seç" : "Başka dosya seç"}
-                      </Button>
+                      </FormGridItem>
+                      <Fact
+                        label="Seçilen dosya"
+                        value={sheet?.fileName ?? null}
+                      />
+                    </>
+                  ) : null}
+                  {order === undefined &&
+                  (source !== "xml" || missing !== null) ? (
+                    <FormGridItem span={6}>
+                      <SupplierPicker
+                        isRequired
+                        value={supplier}
+                        onChange={setSupplier}
+                      />
                     </FormGridItem>
-                    <Fact
-                      label="Seçilen dosya"
-                      value={sheet?.fileName ?? null}
-                    />
-                  </>
-                ) : null}
-                {order === undefined &&
-                (source !== "xml" || missing !== null) ? (
-                  <FormGridItem span={6}>
-                    <SupplierPicker
-                      isRequired
-                      value={supplier}
-                      onChange={setSupplier}
-                    />
-                  </FormGridItem>
-                ) : null}
-                {source === "xml" ? null : (
-                  <>
-                    <FormGridItem span={3}>
-                      <Field label="Belge no">
-                        {(props) => (
-                          <Input
-                            {...props}
-                            maxLength={40}
-                            value={number}
-                            onChange={(event) => setNumber(event.target.value)}
-                          />
-                        )}
-                      </Field>
-                    </FormGridItem>
-                    <FormGridItem span={3}>
-                      <Field label="Belge tarihi">
-                        {(props) => (
-                          <DateField
-                            {...props}
-                            value={date}
-                            onChange={(event) => setDate(event.target.value)}
-                          />
-                        )}
-                      </Field>
-                    </FormGridItem>
-                  </>
-                )}
-              </FormGrid>
+                  ) : null}
+                  {source === "xml" ? null : (
+                    <>
+                      <FormGridItem span={3}>
+                        <Field label="Belge no">
+                          {(props) => (
+                            <Input
+                              {...props}
+                              maxLength={40}
+                              value={number}
+                              onChange={(event) =>
+                                setNumber(event.target.value)
+                              }
+                            />
+                          )}
+                        </Field>
+                      </FormGridItem>
+                      <FormGridItem span={3}>
+                        <Field label="Belge tarihi">
+                          {(props) => (
+                            <DateField
+                              {...props}
+                              value={date}
+                              onChange={(event) => setDate(event.target.value)}
+                            />
+                          )}
+                        </Field>
+                      </FormGridItem>
+                    </>
+                  )}
+                </FormGrid>
+              </PatternState>
             </ContentCard>
           ),
         },

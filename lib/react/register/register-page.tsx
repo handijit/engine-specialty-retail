@@ -356,7 +356,31 @@ const OpenRegister = ({
       {miss === null ? null : <Alert tone="danger">{miss}</Alert>}
       {back.data === null ? (
         back.error === null ? null : (
-          <Alert tone="danger">{back.error}</Alert>
+          <Alert
+            tone="danger"
+            action={
+              <>
+                <Button
+                  type="button"
+                  size={UISize.SMALL}
+                  variant={UIVariant.SECONDARY}
+                  onClick={back.reload}
+                >
+                  Yeniden dene
+                </Button>
+                <Button
+                  type="button"
+                  size={UISize.SMALL}
+                  variant={UIVariant.GHOST}
+                  onClick={endExchange}
+                >
+                  Vazgeç
+                </Button>
+              </>
+            }
+          >
+            {back.error}
+          </Alert>
         )
       ) : (
         <Alert
@@ -374,11 +398,13 @@ const OpenRegister = ({
             </Button>
           }
         >
-          {back.data.due > 0
-            ? `Yeni ürünleri okutun. Şimdilik ${formatMoney(back.data.due)} geri verilir.`
-            : toPay > 0
-              ? `${formatMoney(toPay)} daha ödenir.`
-              : "İade, yeni satışı tam karşılıyor."}
+          {isUnread
+            ? "Tutar hesaplanıyor."
+            : back.data.due > 0
+              ? `Yeni ürünleri okutun. Şimdilik ${formatMoney(back.data.due)} geri verilir.`
+              : toPay > 0
+                ? `${formatMoney(toPay)} daha ödenir.`
+                : "İade, yeni satışı tam karşılıyor."}
         </Alert>
       )}
       {(cart?.notices ?? []).map((notice) => (

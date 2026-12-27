@@ -120,8 +120,13 @@ it("shows no price of another day under the day that was chosen", async () => {
   });
   await settled();
   expect(screen.queryByText(/4\.321,00/u)).toBeNull();
+  // Whether that day has prices is not known yet.
+  expect(screen.queryByText(/fiyatı girilmedi/u)).toBeNull();
+  expect(isOpen("Önceki günü kopyala")).toBe(false);
   await program.letGo();
   expect(screen.queryByText(/4\.321,00/u)).toBeNull();
+  expect(screen.getByText(/fiyatı girilmedi/u)).toBeTruthy();
+  expect(isOpen("Önceki günü kopyala")).toBe(true);
 });
 
 it("neither shows nor writes a medicine's usage under the next one", async () => {
@@ -176,6 +181,7 @@ it("pays for gold only what the grams on the screen are worth", async () => {
   expect(screen.queryByText(/^Değeri [\d.,]+/u)).toBeNull();
   await press("button", "Ödemeye geç");
   expect(screen.queryByTestId("pay-dialog")).toBeNull();
+  expect(screen.queryByText("Altının değeri okunmadı.")).toBeNull();
   await program.letGo();
   expect(screen.getByText(/^Değeri [\d.,]+/u)).toBeTruthy();
   await press("button", "Ödemeye geç");
@@ -194,6 +200,10 @@ it("pays nothing before it is known whether an identity is asked", async () => {
   program.hold();
   await press("button", "Ödemeye geç");
   expect(isOpen("Ödemeyi yap")).toBe(false);
+  // The dialog says that it is reading: it is no empty box.
+  expect(
+    screen.getByTestId("pay-dialog").querySelector("[aria-busy='true']")
+  ).toBeTruthy();
   await program.letGo();
   expect(isOpen("Ödemeyi yap")).toBe(true);
 });
@@ -210,6 +220,7 @@ it("takes nothing back before its worth is on the screen", async () => {
   program.hold();
   write(/^Süt/u, "1");
   await settled();
+  expect(screen.getByText("Hesaplanıyor")).toBeTruthy();
   await press("button", "İadeyi al");
   expect(shop.call<{ rows: unknown[] }>("pos.sale:list", {}).rows).toHaveLength(
     1
@@ -242,6 +253,9 @@ it("pays an exchange only with the worth of what is on the screen", async () => 
   fireEvent.keyDown(scan, { key: "Enter" });
   await wait(300);
   expect(isOpen(/^Nakit/u)).toBe(false);
+  expect(screen.getByTestId("exchange").textContent).toMatch(
+    /Tutar hesaplanıyor\./u
+  );
   await program.letGo();
   await press("button", /^Nakit/u);
   expect(screen.getByTestId("pay-dialog")).toBeTruthy();
@@ -268,14 +282,20 @@ it("adds no product to a receipt before it is known how it is tracked", async ()
     );
     await settled();
   };
+  await pick("Yoğurt");
+  write(/^Lot no/u, "L1");
+  // The lot of the product before is not this one's, nor is that it has one.
   await pick("Süt");
+  expect(screen.queryByRole("textbox", { name: /^Lot no/u })).toBeNull();
   expect(isOpen("Ekle")).toBe(true);
   program.hold();
   await pick("Yoğurt");
   expect(isOpen("Ekle")).toBe(false);
   await program.letGo();
   expect(isOpen("Ekle")).toBe(true);
-  expect(screen.getByRole("textbox", { name: /^Lot no/u })).toBeTruthy();
+  expect(
+    screen.getByRole<HTMLInputElement>("textbox", { name: /^Lot no/u }).value
+  ).toBe("");
 });
 
 it("starts a receipt of an order only once the order is read", async () => {
@@ -297,8 +317,10 @@ it("starts a receipt of an order only once the order is read", async () => {
   await settled();
   program.hold();
   await press("button", "Mal kabul başlat");
+  expect(isOpen("Ürünleri okutmaya geç")).toBe(false);
+  // An order still read is not one without a number or a supplier.
+  expect(screen.queryByText("–")).toBeNull();
   await press("button", "Ürünleri okutmaya geç");
-  expect(screen.getByText("Sipariş okunuyor.")).toBeTruthy();
   expect(shop.rows("purchase.receiving")).toHaveLength(0);
   await program.letGo();
   await press("button", "Ürünleri okutmaya geç");
@@ -327,6 +349,86 @@ it("takes gold for a sale only at what the grams on the screen are worth", async
   write(/^Brüt gram/u, "50");
   await wait(300);
   expect(isOpen("Ödemeyi al")).toBe(false);
+  // The amount of the grams before is not left standing.
+  const paid = screen.getByRole<HTMLInputElement>("textbox", {
+    name: /1\. ödemenin tutarı|tutar/iu,
+  });
+  expect(paid.value).toBe("");
   await program.letGo();
   expect(isOpen("Ödemeyi al")).toBe(true);
+  expect(paid.value).not.toBe("");
+  // Another way than gold not weighed yet pays what is left.
+  program.hold();
+  write(/^Brüt gram/u, "20");
+  await wait(300);
+  fireEvent.click(way as HTMLElement);
+  fireEvent.click(await screen.findByRole("option", { name: "Nakit" }));
+  await settled();
+  expect(paid.value).toBe("100.000,00");
+  expect(isOpen("Ödemeyi al")).toBe(true);
+});
+
+it("asks a value that was not read again", async () => {
+  const shop = openJeweller();
+  shop.gold("scrap");
+  let isDown = false;
+  show({
+    answer: ((asked: string, input?: unknown) =>
+      isDown && asked === "pos.goods.value"
+        ? { ok: false, code: "DOWN", message: "Değer okunamadı." }
+        : shop.answer<unknown>(asked, input)) as Shop["answer"],
+  });
+  await press("link", "Hurda alım");
+  fireEvent.click(await screen.findByRole("combobox", { name: "Hurda" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Hurda 22" }));
+  isDown = true;
+  write(/^Brüt gram/u, "10");
+  await wait(300);
+  expect(screen.getByRole("button", { name: "Yeniden dene" })).toBeTruthy();
+  expect(isOpen("Ödemeye geç")).toBe(false);
+  isDown = false;
+  await press("button", "Yeniden dene");
+  await wait(300);
+  expect(screen.getByText(/^Değeri [\d.,]+/u)).toBeTruthy();
+  expect(isOpen("Ödemeye geç")).toBe(true);
+});
+
+it("says a sale that is not there was not found", async () => {
+  show(openCounter());
+  await press("link", "Kasa");
+  await press("tab", /^Satışlar/u);
+  await press("button", "İade al");
+  const scan = await screen.findByTestId("scan-box");
+  fireEvent.change(scan, { target: { value: "yok" } });
+  fireEvent.keyDown(scan, { key: "Enter" });
+  await wait(300);
+  expect(screen.getAllByText("yok: Satış bulunamadı.").length).toBeGreaterThan(
+    0
+  );
+});
+
+it("gives a way on when what an exchange gives back was not read", async () => {
+  const shop = openCounter();
+  const sale = shop.sale(shop.stocked({ name: "Süt" }), 1, [cash(100)]);
+  let isDown = false;
+  show({
+    answer: ((asked: string, input?: unknown) =>
+      isDown && asked === "pos.return.preview"
+        ? { ok: false, code: "DOWN", message: "İade okunamadı." }
+        : shop.answer<unknown>(asked, input)) as Shop["answer"],
+  });
+  await press("link", "Kasa");
+  await press("tab", /^Satışlar/u);
+  fireEvent.click(await screen.findByText(sale.number));
+  await settled();
+  await choose("İade al");
+  write(/^Süt/u, "1");
+  await settled();
+  fireEvent.click(screen.getByRole("radio", { name: /^Değişim/u }));
+  isDown = true;
+  await press("button", "Yeni satışa geç");
+  await screen.findByText("İade okunamadı.");
+  isDown = false;
+  await press("button", "Yeniden dene");
+  expect(screen.getByTestId("exchange")).toBeTruthy();
 });

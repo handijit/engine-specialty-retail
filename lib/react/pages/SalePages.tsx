@@ -1,3 +1,4 @@
+import { ProgramRefusalError } from "@handijitcom/app-kit";
 import {
   ReasonDialog,
   sayError,
@@ -634,7 +635,9 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
         : call<ReturnPreview>("pos.return.preview", { sale, lines: asked }),
     [sale, JSON.stringify(asked)]
   );
-  const worth = asked.length === 0 ? null : preview.data;
+  // What the quantities before came to is not what these do.
+  const isCounting = asked.length > 0 && preview.isLoading;
+  const worth = asked.length === 0 || isCounting ? null : preview.data;
   const choose = (id: string | null): void => {
     setSale(id);
     setBack({});
@@ -695,37 +698,51 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
               ? "Satılandan fazlası geri alınamaz."
               : null
       }
-      {...(worth === null
-        ? {}
-        : {
+      {...(isCounting
+        ? {
             summary: (
               <TotalsList
                 items={[
-                  ...(worth.debt === 0
-                    ? []
-                    : [
-                        {
-                          term: "Borcundan düşülür",
-                          description: formatMoney(worth.debt),
-                        },
-                      ]),
-                  ...(worth.due === 0
-                    ? []
-                    : [
-                        {
-                          term: "Geri verilir",
-                          description: formatMoney(worth.due),
-                        },
-                      ]),
                   {
                     term: "İade tutarı",
-                    description: formatMoney(worth.total),
+                    description: "Hesaplanıyor",
                     isTotal: true,
                   },
                 ]}
               />
             ),
-          })}
+          }
+        : worth === null
+          ? {}
+          : {
+              summary: (
+                <TotalsList
+                  items={[
+                    ...(worth.debt === 0
+                      ? []
+                      : [
+                          {
+                            term: "Borcundan düşülür",
+                            description: formatMoney(worth.debt),
+                          },
+                        ]),
+                    ...(worth.due === 0
+                      ? []
+                      : [
+                          {
+                            term: "Geri verilir",
+                            description: formatMoney(worth.due),
+                          },
+                        ]),
+                    {
+                      term: "İade tutarı",
+                      description: formatMoney(worth.total),
+                      isTotal: true,
+                    },
+                  ]}
+                />
+              ),
+            })}
       {...(way === "exchange"
         ? {}
         : {
@@ -760,7 +777,12 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
             });
             setFound(all.length === 1 ? [] : all);
             choose(all.length === 1 ? (all[0]?.id ?? null) : null);
-            if (all.length === 0) throw new Error("Satış bulunamadı.");
+            if (all.length === 0)
+              throw new ProgramRefusalError({
+                ok: false,
+                code: "NOT_FOUND",
+                message: "Satış bulunamadı.",
+              });
             return all.length === 1
               ? `Satış ${all[0]?.receiptNo ?? ""} seçildi.`
               : all.length === MOST_FOUND

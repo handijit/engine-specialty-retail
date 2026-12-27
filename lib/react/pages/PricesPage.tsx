@@ -182,14 +182,19 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
       <RecordPage
         testId="prices"
         title={term("pricesMenu")}
+        // Nothing is said of a day that is still read.
         meta={
-          last === null
-            ? `${formatDate(day)} fiyatı girilmedi`
-            : `Son değişiklik ${formatDateTime(last)}`
+          read === null
+            ? undefined
+            : last === null
+              ? `${formatDate(day)} fiyatı girilmedi`
+              : `Son değişiklik ${formatDateTime(last)}`
         }
         nextStep={{
           label: "Önceki günü kopyala",
           isWrite: true,
+          isDisabled: read === null,
+          disabledReason: "Fiyatlar okunuyor.",
           onClick: () =>
             run(
               "pricing.daily.copyPrevious",

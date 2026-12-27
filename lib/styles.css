@@ -88,6 +88,11 @@
   display: grid;
 }
 
+/* Over a table that runs edge to edge the sentence keeps the card's padding. */
+.hd-card__table > .retail-outcome {
+  padding: var(--app-rhythm) var(--hd-space-6);
+}
+
 /* A quieter sentence beside what it is about. */
 .retail-note {
   margin: 0;

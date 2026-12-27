@@ -1,6 +1,10 @@
 import { ProgramRefusalError } from "@handijitcom/app-kit";
-import { PaymentLines, WriteFormDialog } from "@handijitcom/app-kit/react";
-import type { PaymentRow } from "@handijitcom/app-kit/react";
+import {
+  PatternState,
+  PaymentLines,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
+import type { FormRead, PaymentRow } from "@handijitcom/app-kit/react";
 import {
   sayError,
   useEngine,
@@ -13,6 +17,7 @@ import type { PaymentMethod } from "@handijitcom/domain-pos";
 import { currencyLabelOf, minorUnitOf } from "@handijitcom/tr-codes";
 import {
   Alert,
+  Button,
   DateField,
   Field,
   FormGrid,
@@ -21,6 +26,8 @@ import {
   Input,
   ScaledInput,
   Select,
+  UISize,
+  UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -51,6 +58,8 @@ type More = {
   readonly goods?: Goods;
   /** What those goods are worth today; null until they are valued. */
   readonly worth?: number | null;
+  /** How far that value is read. */
+  readonly read?: FormRead;
 };
 /** A payment as the engine takes it. */
 type Asked = {
@@ -109,6 +118,7 @@ const GoodsFields = ({
   goods,
   kind,
   onChange,
+  onRead,
   onValue,
 }: {
   readonly kind: "scrap" | "coin";
@@ -116,6 +126,8 @@ const GoodsFields = ({
   readonly onChange: (goods: Goods) => void;
   /** The value in lira; null while something is missing or these goods are not valued yet. */
   readonly onValue: (value: number | null) => void;
+  /** The form that waits for the value says itself why it was not read; without it the fields do. */
+  readonly onRead?: (read: FormRead) => void;
 }): ReactElement => {
   const { call } = useEngine();
   const products = useLoad(
@@ -142,22 +154,31 @@ const GoodsFields = ({
   const isCurrent = asked === weighed && !valued.isLoading;
   const worth = isCurrent ? valued.data : null;
   const value = worth?.value ?? null;
-  const tell = useRef(onValue);
+  const isLoading = products.isLoading || (isWeighed(goods) && !isCurrent);
+  const error = products.error ?? (isCurrent ? valued.error : null);
+  const reload = (): void => {
+    if (products.error !== null) products.reload();
+    if (valued.error !== null) valued.reload();
+  };
+  const tell = useRef({ onRead, onValue, reload });
   useEffect(() => {
-    tell.current = onValue;
+    tell.current = { onRead, onValue, reload };
   });
   useEffect(() => {
-    tell.current(value);
+    tell.current.onValue(value);
   }, [value]);
+  useEffect(() => {
+    tell.current.onRead?.({
+      isLoading,
+      error,
+      reload: () => tell.current.reload(),
+    });
+  }, [isLoading, error]);
   const unit = rows.find(({ id }) => id === goods.product)?.unit;
   return (
     <FormGrid>
       <FormGridItem span={12}>
-        <Field
-          label={kind === "scrap" ? "Hurda" : "Sarrafiye"}
-          isRequired
-          error={products.error ?? undefined}
-        >
+        <Field label={kind === "scrap" ? "Hurda" : "Sarrafiye"} isRequired>
           {({ id }) => (
             <Select<string>
               id={id}
@@ -210,14 +231,32 @@ const GoodsFields = ({
         </FormGridItem>
       )}
       <FormGridItem span={12}>
-        <p className="retail-note" role="status">
-          {valued.error ??
-            (worth !== null
+        {error === null ? (
+          <p className="retail-note" role="status">
+            {worth !== null
               ? `Değeri ${formatMoney(worth.value)}${worth.fine > 0 ? `, has ${quantity(worth.fine, "g")}` : ""}`
               : isWeighed(goods)
                 ? "Değeri hesaplanıyor."
-                : "Tartılınca değeri burada yazar.")}
-        </p>
+                : "Tartılınca değeri burada yazar."}
+          </p>
+        ) : onRead === undefined ? (
+          <Alert
+            tone="danger"
+            variant="inline"
+            action={
+              <Button
+                type="button"
+                size={UISize.SMALL}
+                variant={UIVariant.SECONDARY}
+                onClick={reload}
+              >
+                Yeniden dene
+              </Button>
+            }
+          >
+            {error}
+          </Alert>
+        ) : null}
       </FormGridItem>
     </FormGrid>
   );
@@ -435,6 +474,10 @@ const PayDialog = ({
       (goods === undefined || !isWeighed(goods))
     );
   });
+  const goodsReads = lines.flatMap(({ id, method: way }) => {
+    const read = more[id]?.read;
+    return typeOf(way)?.kind === "goods" && read !== undefined ? [read] : [];
+  });
   const isUnvalued = lines.some(
     ({ id, method: way }) =>
       typeOf(way)?.kind === "goods" && (more[id]?.worth ?? null) === null
@@ -538,7 +581,7 @@ const PayDialog = ({
         Object.values(identity).some(Boolean)
       }
       error={error}
-      reads={[load]}
+      reads={[load, ...goodsReads]}
       onClose={() => {
         // Nobody bought: the photo of their document is not kept.
         if (identity.attachment !== null)
@@ -553,12 +596,32 @@ const PayDialog = ({
     >
       <FormGrid>
         {children((field) => problems[field])}
+        {total > 0 && load.isLoading && load.data === null && (
+          <FormGridItem span={12}>
+            <PatternState isLoading skeletonRows={3}>
+              {null}
+            </PatternState>
+          </FormGridItem>
+        )}
         {total > 0 && types.length > 0 && (
           <FormGridItem span={12}>
             <PaymentLines<string>
               total={total}
               lines={lines}
-              onChange={setTyped}
+              onChange={(next) =>
+                setTyped(
+                  next.map((line) => {
+                    const was = lines.find(({ id }) => id === line.id);
+                    // Gold not valued yet left the line empty: another way pays what is left.
+                    return line.amount === null &&
+                      was !== undefined &&
+                      was.method !== line.method &&
+                      typeOf(was.method)?.kind === "goods"
+                      ? { ...line, amount: settlement.remaining }
+                      : line;
+                  })
+                )
+              }
               methods={types.map(({ givesChange, id, label }) => ({
                 value: id,
                 label,
@@ -577,9 +640,13 @@ const PayDialog = ({
                       }
                       onValue={(value) => {
                         tell(line.id, { worth: value });
-                        if (value !== null)
-                          change({ amount: Math.min(value, total) });
+                        // The amount of other grams is no amount of these.
+                        change({
+                          amount:
+                            value === null ? null : Math.min(value, total),
+                        });
                       }}
+                      onRead={(read) => tell(line.id, { read })}
                     />
                   );
                 if (type.kind === "debt")

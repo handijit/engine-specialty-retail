@@ -5,6 +5,7 @@ import {
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
+import type { FormRead } from "@handijitcom/app-kit/react";
 import {
   ChipGroup,
   Field,
@@ -33,6 +34,8 @@ type Item = {
   readonly goods: Goods;
   /** What it is worth at the day's price; null until it is weighed. */
   readonly value: number | null;
+  /** How far that worth is read. */
+  readonly read: FormRead | null;
   /** What the shop pays instead of it. */
   readonly offer: number | null;
 };
@@ -45,6 +48,7 @@ const first = (key: number): Item => ({
   kind: "scrap",
   goods: NO_GOODS,
   value: null,
+  read: null,
   offer: null,
 });
 const paidFor = ({ offer, value }: Item): number => offer ?? value ?? 0;
@@ -102,6 +106,7 @@ const ItemCard = ({
           goods={item.goods}
           onChange={(goods) => onChange({ goods, value: null, offer: null })}
           onValue={(value) => onChange({ value })}
+          onRead={(read) => onChange({ read })}
         />
       </FormGridItem>
       <FormGridItem span={6}>
@@ -163,14 +168,13 @@ const BuybackPage: FC = () => {
         }
         onCancel={() => navigation.navigate({ view: "today" })}
         onSave={() => setPaying(true)}
+        reads={items.flatMap(({ read }) => (read === null ? [] : [read]))}
         validate={() =>
           items.some(({ goods }) => !isWeighed(goods))
             ? "Alınan altını seçip tartın."
-            : items.some(({ value }) => value === null)
-              ? "Altının değeri okunmadı."
-              : items.some((item) => paidFor(item) <= 0)
-                ? "Ödenecek tutarı yazın."
-                : null
+            : items.some((item) => paidFor(item) <= 0)
+              ? "Ödenecek tutarı yazın."
+              : null
         }
         summary={
           <TotalsList

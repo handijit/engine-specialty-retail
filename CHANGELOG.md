@@ -6,6 +6,25 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-27
+
+### Fixed
+
+- An import taken back ("Geri al") no longer removes a supplier, a customer or an employee the shop has used since: a person
+  named by an order, a receipt, an invoice, a return list, a repair or a prescription stays, with the reason "Sil" gives.
+  An invoice whose buyer was removed that way opens again, with the buyer's name.
+- "Hurda alım" waits for the value of the gold instead of saying it was not read, and a value that was not read has a
+  "Yeniden dene", there, in "Ödeme al" and in "Ödeme yap".
+- Gold given for a sale leaves its amount empty until it is valued: the amount of the grams typed before stood there, or the
+  whole sale's. Another way to pay chosen instead takes what is left.
+- "Ödeme al" shows that it is reading the ways to pay; it was an empty box.
+- "Günün fiyatı" does not say that a day has no price while the day is read, and "Önceki günü kopyala" waits for it.
+- "İade al" says "Satış bulunamadı." for a sale that is not there, and "Hesaplanıyor" while the quantities just typed are
+  valued. An exchange does the same at the register; when it could not be read it can be tried again or given up.
+- "Mal kabul başlat" for an order shows that the order is read, instead of an order without a number and a supplier.
+- "Ürün ekle" in a receipt forgets the lot and the date typed for the product chosen before.
+- "Toplu fiyat değiştir": the sentence over the new prices keeps the card's padding.
+
 ## [1.0.8] - 2026-12-27
 
 ### Fixed
