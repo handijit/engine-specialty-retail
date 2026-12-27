@@ -1,10 +1,10 @@
 import {
+  omit,
   OUTPUT,
   RECEIVING,
   sheetLines,
 } from "@handijitcom/engine-specialty-retail";
 import {
-  breakdownRows,
   calculateCommercialDocument,
   otherTaxesOf,
   readReceivedInvoice,
@@ -39,7 +39,16 @@ import { said } from "../goods";
 import { IN, page, refuse } from "../kit";
 import type { Labels } from "../labels";
 import { netCost } from "../prices";
-import { cardCost, purchaseVat, vatOf, withVat } from "../purchase";
+import {
+  cardCost,
+  isUnpriced,
+  KNOWN_TOTAL,
+  knownBreakdown,
+  priced,
+  purchaseVat,
+  vatOf,
+  withVat,
+} from "../purchase";
 import { DOCUMENT_SOURCE } from "../sources";
 import type { AskedLine, Purchases } from "../purchase";
 import type { Scan } from "../scan";
@@ -125,7 +134,7 @@ const purchaseModule = (
     JOIN party_account a ON a.id = d.account_id JOIN party_contact c ON c.id = a.contact_id`;
   const SELECT = `r.id, r.version, r.created_at, r.updated_at, r.deleted_at, r.source, r.status, r.posted_at,
     COALESCE(d.external_ref, d.number) AS number, d.date AS date, c.name AS supplier_name,
-    c.id AS supplier, d.payable_amount AS payable, d.id AS document`;
+    c.id AS supplier, ${KNOWN_TOTAL}, d.id AS document`;
   const service: RecordService = {
     list: ({ filters, limit, offset, search, sort }) =>
       readPage(data.db, {
@@ -215,8 +224,11 @@ const purchaseModule = (
       )
     );
   };
-  /** The price a product was last bought for, without VAT: its supplier's term, else its card. */
-  const lastPrice = (head: VariantHead): number => cardCost(head);
+  /** The price a product was last bought for, without VAT, times what one line's unit holds; null when it is not known. */
+  const lastPrice = (head: VariantHead, factor = ONE): number | null => {
+    const cost = cardCost(head);
+    return cost === null ? null : mulDiv(cost, factor, ONE);
+  };
 
   /** Keeps the document's lines, with one changed, added or left out. */
   const writeLines = (
@@ -357,12 +369,13 @@ const purchaseModule = (
         supplierCode: origin?.sellerCode ?? origin?.gtin ?? null,
         factor: purchases.factorOf(line),
         quantity: line.quantity,
-        unitPrice: line.unitPrice,
+        unitPrice: isUnpriced(line) ? null : line.unitPrice,
         discountRate: line.discountRates[0] ?? 0,
         vatRate: line.vatRate,
         /** For an order, what is owed for the ones that came. */
-        amount:
-          row.source === "order" && isOpen
+        amount: isUnpriced(line)
+          ? null
+          : row.source === "order" && isOpen
             ? mulDiv(line.baseAmount, got, expectedOf(line))
             : line.baseAmount,
         expected,
@@ -431,6 +444,8 @@ const purchaseModule = (
             withholding: document.totals.withholdingTotal,
             payable: document.totals.payable,
           },
+      /** How many of the lines the totals are of have no price. */
+      unpriced: draft.lines.filter(isUnpriced).length,
       unmapped: lines.filter(({ state }) => state === "unmapped").length,
       differences:
         lines.filter(({ state }) => state === "missing" || state === "surplus")
@@ -625,9 +640,7 @@ const purchaseModule = (
               quantity,
               unitPrice:
                 unitPrice ??
-                (found === null
-                  ? 0
-                  : mulDiv(lastPrice(found.head), found.factor, ONE)),
+                (found === null ? null : lastPrice(found.head, found.factor)),
               discountRate,
               vatRate:
                 vatRate ??
@@ -640,6 +653,7 @@ const purchaseModule = (
                 gtin: null,
                 factor: found?.factor ?? ONE,
                 ...(vatRate === null ? { takesCardVat: true } : {}),
+                ...(unitPrice === null ? { takesCardPrice: true } : {}),
               },
             };
           }
@@ -872,7 +886,7 @@ const purchaseModule = (
               ).supplier_name,
               date: document.date,
               postedAt: row.posted_at,
-              breakdown: breakdownRows(document),
+              ...knownBreakdown(document),
               note: null,
             },
             lines: [
@@ -888,7 +902,8 @@ const purchaseModule = (
                 name: `${name} (belgede yok)`,
                 expected: said(0, unit),
                 received: said(received, unit),
-                amount: 0,
+                // Taken without a cost beside an invoice; by hand it is not on the document yet.
+                amount: row.source === "file" ? 0 : null,
               })),
             ],
           };
@@ -1087,7 +1102,14 @@ const purchaseModule = (
                     itemCode: head.code,
                     description: head.name,
                     tracksStock: true,
-                    priceBasis: { ...origin, factor },
+                    ...priced(
+                      origin?.takesCardPrice === true
+                        ? lastPrice(head, factor)
+                        : isUnpriced(line)
+                          ? null
+                          : line.unitPrice,
+                      { ...origin, factor }
+                    ),
                     ...(origin?.takesCardVat === true
                       ? vatOf(head, purchaseVat(head))
                       : {}),
@@ -1175,7 +1197,16 @@ const purchaseModule = (
                               }),
                           ...(unitPrice === undefined
                             ? {}
-                            : { unitPrice: unitPrice as Price4 }),
+                            : priced(
+                                unitPrice,
+                                omit(
+                                  (line.priceBasis ?? {}) as Record<
+                                    string,
+                                    unknown
+                                  >,
+                                  "takesCardPrice"
+                                )
+                              )),
                           ...(discountRate === undefined
                             ? {}
                             : {
@@ -1307,7 +1338,7 @@ const purchaseModule = (
         run: ({ limit, offset, supplier }) =>
           readPage(data.db, {
             select: `d.id AS document, d.type AS type, COALESCE(NULLIF(d.external_ref, ''), d.number) AS number,
-                d.date AS date, d.payable_amount AS payable, r.id AS receiving, b.id AS returnList,
+                d.date AS date, ${KNOWN_TOTAL}, r.id AS receiving, b.id AS returnList,
                 CASE WHEN r.status IN ('scanning', 'checked') THEN 'draft'
                   WHEN r.status = 'cancelled' OR EXISTS (SELECT 1 FROM commercialdocument_event e
                     WHERE e.document_id = d.id AND e.kind IN ('cancelled', 'rejected')) THEN 'cancelled'
@@ -1380,6 +1411,7 @@ const purchaseModule = (
             document: document.id,
             number: document.number,
             payable: document.totals.payable,
+            unpriced: document.lines.filter(isUnpriced).length,
           };
         },
       }),

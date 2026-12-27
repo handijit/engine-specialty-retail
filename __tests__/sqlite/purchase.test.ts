@@ -327,7 +327,7 @@ describe("a list from a spreadsheet", () => {
         vatRate: 100,
         expected: 10 * ONE,
       },
-      { product: null, name: "Bilinmeyen", vatRate: 2_000, unitPrice: 0 },
+      { product: null, name: "Bilinmeyen", vatRate: 2_000, unitPrice: null },
     ]);
     const refused = (sheet: unknown[][]) =>
       shop.refused("purchase.receiving.start", { ...input, number: "", sheet })

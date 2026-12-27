@@ -12,6 +12,11 @@ All notable changes to this package are documented here. The format follows
 
 - "Ödenecek toplam" of "Hurda alım" says "Hesaplanıyor" while the gold is valued and "–" when its worth is not known; it was
   0,00 TL.
+- Goods whose purchase price nobody has given say "–" in the order suggestion, on an order, at a receipt and on a return
+  list, on the screen and on paper; they were 0,00 TL, as goods given free still are. The totals are of the known prices
+  and say how many have none ("1 ürünün fiyatı yok").
+- A product added to a draft order takes its cost without VAT; it took the card's price with its VAT.
+- A line of a supplier's list without a price takes the card's price once its product is chosen.
 
 ## [1.0.10] - 2026-12-27
 

@@ -32,7 +32,14 @@ import { useState } from "react";
 
 import { readColumns, useRecordColumns } from "../cells";
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
-import { Fact, listFooter, price, tableFooter, useRun } from "../kit";
+import {
+  Fact,
+  listFooter,
+  price,
+  tableFooter,
+  useRun,
+  knownTotal,
+} from "../kit";
 import { MergeDialog, useMergeBack } from "../merge-dialog";
 import { useKinds, useOpeningFields } from "../people";
 import { useProgram, useSector } from "../program-context";
@@ -359,7 +366,8 @@ type Paper = {
   readonly type: "purchase_order" | "purchase_invoice" | "purchase_return";
   readonly number: string | null;
   readonly date: string;
-  readonly payable: number;
+  readonly payable: number | null;
+  readonly unpriced: number;
   readonly status: string;
   readonly receiving: string | null;
   readonly returnList: string | null;
@@ -650,7 +658,8 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       label: "Tutar",
                       isMoney: true,
                       isAlwaysVisible: true,
-                      render: ({ payable }) => formatMoney(payable),
+                      render: ({ payable, unpriced }) =>
+                        knownTotal(payable, unpriced),
                     },
                     {
                       key: "cancel",

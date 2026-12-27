@@ -25,7 +25,10 @@ import {
 } from "@handijitcom/ui";
 import type { FieldChildProps } from "@handijitcom/ui";
 import { currencyLabelOf } from "@handijitcom/tr-codes";
-import { SUPPLIER_KINDS } from "@handijitcom/engine-specialty-retail";
+import {
+  SUPPLIER_KINDS,
+  unpricedText,
+} from "@handijitcom/engine-specialty-retail";
 import type { ListPage, TableCard } from "@handijitcom/app-kit/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
@@ -50,6 +53,26 @@ const price = (value: number | null | undefined): string =>
   value === null || value === undefined
     ? "–"
     : formatMoney(Math.round(value / 100));
+
+/** A total of the known prices, "–" when none is, and beside it how many goods have none. */
+const knownTotal = (amount: number | null, unpriced: number): string =>
+  [
+    amount === null ? "–" : formatMoney(amount),
+    ...(unpriced === 0 ? [] : [unpricedText(unpriced)]),
+  ].join(" · ");
+/** The same of a list's own lines. */
+const totalOf = (
+  lines: readonly { readonly amount: number | null }[]
+): { readonly amount: number | null; readonly unpriced: number } => {
+  const known = lines.flatMap(({ amount }) => (amount === null ? [] : amount));
+  return {
+    amount:
+      known.length === 0 && lines.length > 0
+        ? null
+        : known.reduce((sum, amount) => sum + amount, 0),
+    unpriced: lines.length - known.length,
+  };
+};
 
 /** An amount in its account's currency; gold is kept in milligrams of fine gold. */
 const moneyOf = (amount: number, currency: string): string =>
@@ -484,7 +507,9 @@ export {
   cutFooter,
   moneyOf,
   ONE,
+  knownTotal,
   price,
+  totalOf,
   PriceField,
   ProductPicker,
   quantity,

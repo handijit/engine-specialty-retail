@@ -60,6 +60,7 @@ import {
   refusalDetails,
   statusOf,
   useRun,
+  knownTotal,
 } from "../kit";
 import { everyRow } from "../use-rows";
 import type { Route } from "../routes";
@@ -84,9 +85,9 @@ type Line = {
   readonly supplierCode: string | null;
   readonly factor: number;
   readonly quantity: number;
-  readonly unitPrice: number;
+  readonly unitPrice: number | null;
   readonly discountRate: number;
-  readonly amount: number;
+  readonly amount: number | null;
   readonly expected: number;
   readonly received: number;
   readonly state: "ok" | "missing" | "surplus" | "unmapped";
@@ -96,7 +97,7 @@ type Extra = {
   readonly name: string;
   readonly unit: string;
   readonly received: number;
-  readonly unitPrice: number;
+  readonly unitPrice: number | null;
 };
 type Compared = {
   readonly lines: readonly Line[];
@@ -116,6 +117,8 @@ type Compared = {
   readonly draft: CalculationInput;
   /** The VAT rate of each card on it, by its variant. */
   readonly cardRates: Readonly<Record<string, Pct2>>;
+  /** How many of the lines the totals are of have no price. */
+  readonly unpriced: number;
   readonly unmapped: number;
   readonly differences: number;
 };
@@ -754,6 +757,12 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
   const isOpen =
     receiving.status === "scanning" || receiving.status === "checked";
   const isByHand = receiving.source === "manual";
+  const isUnknown =
+    compared.unpriced > 0 && compared.unpriced === compared.draft.lines.length;
+  const total = knownTotal(
+    isUnknown ? null : compared.totals.payable,
+    compared.unpriced
+  );
   /** What a line's quantity is compared with. */
   const isOfOrder = receiving.source === "order";
   const read = async (code: string): Promise<string> => {
@@ -912,7 +921,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
         meta={[
           receiving.number ?? "Belgesiz",
           formatDate(receiving.date),
-          formatMoney(compared.totals.payable),
+          total,
         ].join(" · ")}
         back={back}
         nextStep={
@@ -1060,7 +1069,8 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                           key: "amount",
                           label: "Tutar",
                           isMoney: true,
-                          render: ({ amount }) => formatMoney(amount),
+                          render: ({ amount }) =>
+                            amount === null ? "–" : formatMoney(amount),
                         },
                         ...(isOpen
                           ? [
@@ -1192,11 +1202,13 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                   <FormGrid>
                     <Fact
                       label="Ara toplam"
-                      value={formatMoney(compared.totals.subtotal)}
+                      value={
+                        isUnknown ? "–" : formatMoney(compared.totals.subtotal)
+                      }
                     />
                     <Fact
                       label="KDV"
-                      value={formatMoney(compared.totals.vat)}
+                      value={isUnknown ? "–" : formatMoney(compared.totals.vat)}
                     />
                     {compared.totals.otherTaxes.map(({ name, amount }) => (
                       <Fact
@@ -1211,10 +1223,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                         value={formatMoney(-compared.totals.withholding)}
                       />
                     )}
-                    <Fact
-                      label="Toplam"
-                      value={formatMoney(compared.totals.payable)}
-                    />
+                    <Fact label="Toplam" value={total} />
                   </FormGrid>
                 </ContentCard>
               </>

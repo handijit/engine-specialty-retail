@@ -82,7 +82,7 @@ ${
                 `<tr><td>${label}</td><td>{{${value}}}</td></tr>`
             )
             .join("")
-    }</tbody></table>
+    }{{#if facts.unpriced}}<tr><td colspan="2">{{facts.unpriced}}</td></tr>{{/if}}</tbody></table>
 ${
   signatures.length === 0
     ? ""
@@ -127,7 +127,7 @@ const sheetOutput = (
       return {
         company,
         document: { title: name.toLocaleUpperCase("tr-TR"), subtitle: no },
-        facts,
+        facts: { unpriced: null, ...facts },
         lines,
       };
     },

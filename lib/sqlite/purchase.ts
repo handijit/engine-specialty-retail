@@ -1,11 +1,13 @@
 import { uniqueKey } from "@handijitcom/data";
 import { mulDiv } from "@handijitcom/decimal";
 import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
+import { breakdownRows } from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
   LineInput,
 } from "@handijitcom/domain-commercial-document";
 import type { WarehouseId } from "@handijitcom/domain-stock";
+import { omit, unpricedText } from "@handijitcom/engine-specialty-retail";
 
 import { GOLD_BASE_CODE } from "./sales";
 import { DOCUMENT_SOURCE } from "./sources";
@@ -33,14 +35,60 @@ type LineOrigin = {
   readonly factor: number;
   /** The supplier's list has no VAT rate: the product chosen for the line brings its card's. */
   readonly takesCardVat?: boolean;
+  /** The same for the price. */
+  readonly takesCardPrice?: boolean;
+};
+type Basis = { readonly priceBasis?: unknown };
+
+/** A line whose price nobody gave; one written as 0 is a free one. The line keeps it (`priceBasis`). */
+const isUnpriced = ({ priceBasis }: Basis): boolean =>
+  (priceBasis as { readonly isUnpriced?: boolean } | null | undefined)
+    ?.isUnpriced === true;
+/** A line's price, or that it has none, with what else is kept of where it came from. */
+const priced = (
+  unitPrice: number | null,
+  origin: object | null = null
+): Pick<LineInput, "priceBasis" | "unitPrice"> => {
+  const basis = {
+    ...omit((origin ?? {}) as Record<string, unknown>, "isUnpriced"),
+    ...(unitPrice === null ? { isUnpriced: true } : {}),
+  };
+  return {
+    unitPrice: (unitPrice ?? 0) as Price4,
+    priceBasis: Object.keys(basis).length === 0 ? null : basis,
+  };
+};
+/** The lines of a document (`d`) without a price, and what it comes to when any has one. */
+const UNPRICED = `json_extract(l.price_basis_json, '$.isUnpriced')`;
+const LINES = `FROM commercialdocument_line l WHERE l.document_id = d.id AND l.deleted_at IS NULL`;
+const KNOWN_TOTAL = `(SELECT COUNT(*) ${LINES} AND ${UNPRICED} IS NOT NULL) AS unpriced,
+    CASE WHEN EXISTS (SELECT 1 ${LINES} AND ${UNPRICED} IS NULL) THEN d.payable_amount END AS payable`;
+/** A printed document's totals: only of the prices that are known, and how many are not. */
+const knownBreakdown = (
+  document: CommercialDocument
+): {
+  readonly breakdown: readonly {
+    readonly label: string;
+    readonly amount: number | null;
+  }[];
+  readonly unpriced: string | null;
+} => {
+  const unpriced = document.lines.filter(isUnpriced).length;
+  return {
+    breakdown:
+      unpriced === document.lines.length
+        ? [{ label: "TOPLAM", amount: null }]
+        : breakdownRows(document),
+    unpriced: unpriced === 0 ? null : unpricedText(unpriced),
+  };
 };
 
 /** A line as a file or a page gives it. */
 type AskedLine = {
   readonly head: VariantHead | null;
   readonly quantity: number;
-  /** `Price4` without VAT. */
-  readonly unitPrice: number;
+  /** `Price4` without VAT; null when nobody has given it. */
+  readonly unitPrice: number | null;
   readonly discountRate?: number;
   readonly discountAmount?: number;
   readonly vatRate: number;
@@ -63,9 +111,11 @@ const purchaseVat = ({
   purchaseVatRate,
 }: Pick<VariantHead, "gold" | "purchaseVatRate">): number =>
   gold === null ? purchaseVatRate : 0;
-/** What the card's purchase price comes to without VAT. */
-const cardCost = (head: VariantHead): Price4 =>
-  withoutVat(head.purchasePrice ?? 0, purchaseVat(head));
+/** What the card's purchase price comes to without VAT; null when the card has none. */
+const cardCost = (head: VariantHead): Price4 | null =>
+  head.purchasePrice === null
+    ? null
+    : withoutVat(head.purchasePrice, purchaseVat(head));
 const withVat = (price: number, vatRate: number): Price4 =>
   mulDiv(price, 10_000 + vatRate, 10_000) as Price4;
 
@@ -107,8 +157,8 @@ type Purchases = {
     readonly priceBasis: unknown;
   }) => LineOrigin | null;
   readonly factorOf: (line: { readonly priceBasis: unknown }) => number;
-  /** What one of a product costs us now, without VAT: its stock's average, else its card. */
-  readonly costOf: (head: VariantHead) => Price4;
+  /** What one of a product costs us now, without VAT: its stock's average, else its card; null when neither says. */
+  readonly costOf: (head: VariantHead) => Price4 | null;
   /** A return to a supplier made final: the goods leave and what we owe falls. */
   readonly sendBack: (asked: SendBack) => CommercialDocument;
   /** The contact a tax number or a name belongs to. */
@@ -150,7 +200,7 @@ const createPurchases = (
     itemCode: head?.code ?? origin?.sellerCode ?? null,
     description: (head ?? (origin as LineOrigin)).name,
     quantity: quantity as Qty4,
-    unitPrice: unitPrice as Price4,
+    ...priced(unitPrice, origin),
     discountRates: discountRate === 0 ? [] : [discountRate as Pct2],
     discountAmount: discountAmount as Kurus,
     ...vatOf(head, vatRate),
@@ -161,7 +211,6 @@ const createPurchases = (
       : { exemptionCode: GOLD_BASE_CODE }),
     tracksStock: head !== null,
     warehouse: { type: "stock.warehouse", id: world.shop() },
-    priceBasis: origin === undefined ? null : { ...origin },
   });
 
   const originOf = (line: {
@@ -171,7 +220,7 @@ const createPurchases = (
     originOf(line)?.factor ?? ONE;
 
   /** What one of a product costs us now, without VAT: its stock's average, else its card. */
-  const costOf = (head: VariantHead): Price4 => {
+  const costOf = (head: VariantHead): Price4 | null => {
     const average = stock.averageCost(head.variantId);
     if (average > 0) return average;
     return cardCost(head);
@@ -240,4 +289,14 @@ const createPurchases = (
 };
 
 export type { AskedLine, LineOrigin, Purchases, ReturnLine };
-export { cardCost, createPurchases, purchaseVat, vatOf, withVat };
+export {
+  cardCost,
+  createPurchases,
+  isUnpriced,
+  KNOWN_TOTAL,
+  knownBreakdown,
+  priced,
+  purchaseVat,
+  vatOf,
+  withVat,
+};

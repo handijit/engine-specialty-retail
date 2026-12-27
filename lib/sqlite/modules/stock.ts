@@ -231,7 +231,7 @@ const stockModule = (
         unitStore,
         textOf(value("code")).trim() || nextUnitCode()
       );
-      const cost = (value("unit_cost") ?? cardCost(head)) as Price4;
+      const cost = (value("unit_cost") ?? cardCost(head) ?? 0) as Price4;
       const serialId = stock.serials.register({
         variantId: head.variantId,
         serialNo: codes.code,
@@ -535,7 +535,7 @@ const stockModule = (
             quantity: quantity as Qty4,
           };
           stock.goods.check([{ ...line, lot, expiresOn: expires_on }]);
-          const unitCost = cardCost(head);
+          const unitCost = cardCost(head) ?? (0 as Price4);
           stock.post(source, [
             {
               ...line,

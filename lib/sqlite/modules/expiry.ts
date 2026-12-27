@@ -3,6 +3,7 @@ import {
   OUTPUT,
   RETURN_LIST,
   SETTING,
+  unpricedText,
 } from "@handijitcom/engine-specialty-retail";
 import { uniqueKey } from "@handijitcom/data";
 import { changedPrice } from "@handijitcom/domain-pricing";
@@ -256,7 +257,8 @@ const expiryModule = (
               ).serialNo,
         reason: line.reason,
         unitPrice: cost,
-        amount: lineAmount(line.qty as Qty4, cost) as number,
+        amount:
+          cost === null ? null : (lineAmount(line.qty as Qty4, cost) as number),
       };
     });
   world.outputs.register(
@@ -292,13 +294,18 @@ const expiryModule = (
             note: string | null;
           };
           const rows = shownLines(id);
+          const unpriced = rows.filter(({ amount }) => amount === null).length;
           return {
             no: row.no,
             facts: {
               supplier: row.supplier_name,
               date: row.created_at,
               count: String(rows.length),
-              total: rows.reduce((sum, { amount }) => sum + amount, 0),
+              total:
+                unpriced === rows.length
+                  ? null
+                  : rows.reduce((sum, { amount }) => sum + (amount ?? 0), 0),
+              unpriced: unpriced === 0 ? null : unpricedText(unpriced),
               note: row.note,
             },
             lines: rows.map((line) => ({

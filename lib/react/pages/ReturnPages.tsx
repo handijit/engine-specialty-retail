@@ -18,6 +18,7 @@ import {
   OUTPUT,
   RETURN_LIST_KINDS,
   RETURN_LIST_STATUSES,
+  unpricedText,
 } from "@handijitcom/engine-specialty-retail";
 import {
   Alert,
@@ -56,6 +57,8 @@ import {
   statusOf,
   SupplierPicker,
   useRun,
+  knownTotal,
+  totalOf,
 } from "../kit";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
@@ -232,6 +235,7 @@ type Returned = {
   readonly document: string;
   readonly number: string;
   readonly payable: number;
+  readonly unpriced: number;
 };
 
 /** Tedarikçiye iade: goods go back at once and leave the stock. */
@@ -265,20 +269,25 @@ const SupplierReturnPage: FC = () => {
     if (supplier === null || lines.length === 0) return;
     setBusy(true);
     try {
-      const { number } = await call<Returned>("purchase.return.create", {
-        supplier,
-        note,
-        lines: lines.map(
-          ({ code, lot, product, quantity: count, unitPrice }) => ({
-            product,
-            quantity: count,
-            lot,
-            code,
-            ...(unitPrice === null ? {} : { unitPrice }),
-          })
-        ),
-      });
-      toast.success(`${number} numaralı iade yazıldı, ürünler stoktan düştü.`);
+      const { number, unpriced } = await call<Returned>(
+        "purchase.return.create",
+        {
+          supplier,
+          note,
+          lines: lines.map(
+            ({ code, lot, product, quantity: count, unitPrice }) => ({
+              product,
+              quantity: count,
+              lot,
+              code,
+              ...(unitPrice === null ? {} : { unitPrice }),
+            })
+          ),
+        }
+      );
+      const said = `${number} numaralı iade yazıldı, ürünler stoktan düştü.`;
+      if (unpriced === 0) toast.success(said);
+      else toast.warning(`${said} ${unpricedText(unpriced)}, tutara girmedi.`);
       if (isOnScreen())
         navigation.replace({
           view: "supplier",
@@ -619,8 +628,8 @@ type ListLine = {
   readonly expiresOn: string | null;
   readonly serialNo: string | null;
   readonly reason: string;
-  readonly unitPrice: number;
-  readonly amount: number;
+  readonly unitPrice: number | null;
+  readonly amount: number | null;
 };
 
 /** An iade listesi: filled, made final, printed, and sent back in one go. */
@@ -667,6 +676,7 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
       />
     );
   const { lines, list } = load.data;
+  const total = totalOf(lines);
   const isDraft = list.status === "draft";
   const isFinal = list.status === "final";
   const setStatus = async (status: string, done: string): Promise<void> => {
@@ -693,7 +703,7 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
         meta={[
           list.supplier_name,
           `${formatNumber(lines.length)} ürün`,
-          formatMoney(lines.reduce((sum, { amount }) => sum + amount, 0)),
+          knownTotal(total.amount, total.unpriced),
         ].join(" · ")}
         back={back}
         nextStep={
@@ -833,7 +843,8 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
                           key: "amount",
                           label: "Tutar",
                           isMoney: true,
-                          render: ({ amount }) => formatMoney(amount),
+                          render: ({ amount }) =>
+                            amount === null ? "–" : formatMoney(amount),
                         },
                         ...(isDraft
                           ? [

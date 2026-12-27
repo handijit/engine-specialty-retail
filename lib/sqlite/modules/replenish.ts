@@ -4,7 +4,6 @@ import {
   SHORTAGE,
   SUPPLIER_TERM,
 } from "@handijitcom/engine-specialty-retail";
-import { breakdownRows } from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
   DocumentProgress,
@@ -29,7 +28,12 @@ import { sheetOutput } from "../documents";
 import { said } from "../goods";
 import { IN, inGroups, marks, refuse } from "../kit";
 import { netCost } from "../prices";
-import { purchaseVat } from "../purchase";
+import {
+  isUnpriced,
+  KNOWN_TOTAL,
+  knownBreakdown,
+  purchaseVat,
+} from "../purchase";
 import type { Purchases } from "../purchase";
 import { hit } from "../world";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
@@ -220,6 +224,10 @@ const replenishModule = (
         ) as { id: string }
       ).id,
       delivery_date: document.deliveryDate,
+      ...(read.one(
+        `SELECT ${KNOWN_TOTAL} FROM commercialdocument_document d WHERE d.id = ?`,
+        document.id
+      ) as { payable: number | null; unpriced: number }),
     }),
     filters: {
       stands: (row, wanted) =>
@@ -282,8 +290,8 @@ const replenishModule = (
       quantity: line.quantity,
       // Nothing is on its way of an order that was called off.
       waiting: isCancelled ? 0 : (left.get(line.id) ?? line.quantity),
-      unitPrice: line.unitPrice,
-      amount: line.baseAmount,
+      unitPrice: isUnpriced(line) ? null : line.unitPrice,
+      amount: isUnpriced(line) ? null : line.baseAmount,
     }));
   };
 
@@ -327,7 +335,7 @@ const replenishModule = (
               supplier: partyName(document),
               date: document.date,
               delivery: document.deliveryDate,
-              breakdown: breakdownRows(document),
+              ...knownBreakdown(document),
               note: document.note,
             },
             lines: orderLines(id).map((line) => ({
@@ -575,7 +583,8 @@ const replenishModule = (
                 product: IN.id,
                 supplier: IN.id,
                 quantity: IN.quantity,
-                unitPrice: IN.price.optional(),
+                /** Null for goods without a price; left out, what they cost us. */
+                unitPrice: IN.price.nullable().optional(),
               })
             )
             .min(1, "Sipariş edilecek ürün seçin.")
@@ -600,7 +609,10 @@ const replenishModule = (
                 return purchases.lineInput({
                   head,
                   quantity,
-                  unitPrice: unitPrice ?? purchases.costOf(head),
+                  unitPrice:
+                    unitPrice === undefined
+                      ? purchases.costOf(head)
+                      : unitPrice,
                   vatRate: purchaseVat(head),
                 });
               }),
@@ -632,7 +644,8 @@ const replenishModule = (
               z.object({
                 product: IN.id,
                 quantity: IN.quantity,
-                unitPrice: IN.price,
+                /** Null for goods without a price; left out, what they cost us. */
+                unitPrice: IN.price.nullable().optional(),
               })
             )
             .min(1, "Siparişte en az bir ürün kalmalı.")
@@ -647,7 +660,8 @@ const replenishModule = (
               return purchases.lineInput({
                 head,
                 quantity,
-                unitPrice,
+                unitPrice:
+                  unitPrice === undefined ? purchases.costOf(head) : unitPrice,
                 vatRate: purchaseVat(head),
               });
             }),

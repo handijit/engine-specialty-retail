@@ -23,6 +23,7 @@ import {
   ORDER_STATUSES,
   OUTPUT,
   SHORTAGE_STATUSES,
+  unpricedText,
 } from "@handijitcom/engine-specialty-retail";
 import {
   DataTable,
@@ -49,6 +50,7 @@ import {
   Badge,
   Fact,
   type Frame,
+  knownTotal,
   listFooter,
   ONE,
   price,
@@ -57,6 +59,7 @@ import {
   QuantityField,
   statusOf,
   SupplierPicker,
+  totalOf,
   useRun,
   countText,
 } from "../kit";
@@ -76,7 +79,7 @@ type Suggested = {
   readonly quantity: number;
   readonly supplier: string | null;
   readonly supplierName: string | null;
-  readonly unitPrice: number;
+  readonly unitPrice: number | null;
 };
 type Basis = {
   readonly method: "critical" | "speed";
@@ -230,19 +233,27 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
           const own = rows.filter(
             ({ supplier }) => (supplier ?? NO_SUPPLIER) === id
           );
+          const { amount, unpriced } = totalOf(
+            own.map(({ quantity: count, unitPrice }) => ({
+              amount:
+                unitPrice === null
+                  ? null
+                  : Math.round(((count / ONE) * unitPrice) / 100),
+            }))
+          );
           return (
             <TableCard
               key={id}
               title={name}
               toolbar={
                 <Outcome>
-                  {`${formatNumber(own.length)} ürün, ${formatMoney(
-                    own.reduce(
-                      (sum, { quantity: count, unitPrice }) =>
-                        sum + Math.round(((count / ONE) * unitPrice) / 100),
-                      0
-                    )
-                  )} (KDV hariç)`}
+                  {[
+                    `${formatNumber(own.length)} ürün`,
+                    ...(amount === null
+                      ? []
+                      : [`${formatMoney(amount)} (KDV hariç)`]),
+                    ...(unpriced === 0 ? [] : [unpricedText(unpriced)]),
+                  ].join(", ")}
                 </Outcome>
               }
             >
@@ -308,7 +319,7 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
                     render: ({ unitPrice }) => price(unitPrice),
                     edit: {
                       text: ({ unitPrice }) => cellText(unitPrice, 2),
-                      parse: (text) => parseCell(text, { isRequired: true }),
+                      parse: (text) => parseCell(text),
                     },
                   },
                   {
@@ -631,7 +642,8 @@ type Order = {
   readonly delivery_date: string | null;
   readonly party_name: string;
   readonly supplier: string;
-  readonly payable: number;
+  readonly payable: number | null;
+  readonly unpriced: number;
   readonly status: string;
   readonly note: string | null;
 };
@@ -715,7 +727,7 @@ const Orders = ({
             key: "payable",
             label: "Tutar",
             isMoney: true,
-            render: ({ payable }) => formatMoney(payable),
+            render: ({ payable, unpriced }) => knownTotal(payable, unpriced),
           },
         ])}
       />
@@ -824,8 +836,8 @@ type OrderLine = {
   readonly unit: string;
   readonly quantity: number;
   readonly waiting: number;
-  readonly unitPrice: number;
-  readonly amount: number;
+  readonly unitPrice: number | null;
+  readonly amount: number | null;
 };
 
 /** A product put on a draft order. */
@@ -921,7 +933,8 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
     rows: readonly {
       readonly product: string;
       readonly quantity: number;
-      readonly unitPrice: number;
+      /** Null for goods without a price; left out, what they cost us. */
+      readonly unitPrice?: number | null;
     }[]
   ): Promise<void> => {
     await call("replenish.order.saveLines", {
@@ -930,7 +943,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
       rows: rows.map(({ product, quantity: count, unitPrice }) => ({
         product,
         quantity: count,
-        unitPrice,
+        ...(unitPrice === undefined ? {} : { unitPrice }),
       })),
     });
     changed();
@@ -954,7 +967,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
         meta={[
           formatDate(order.date),
           `${formatNumber(lines.length)} ürün`,
-          formatMoney(order.payable),
+          knownTotal(order.payable, order.unpriced),
         ].join(" · ")}
         back={back}
         nextStep={
@@ -1138,8 +1151,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
                         render: ({ unitPrice }) => price(unitPrice),
                         edit: {
                           text: ({ unitPrice }) => cellText(unitPrice, 2),
-                          parse: (text) =>
-                            parseCell(text, { isRequired: true }),
+                          parse: (text) => parseCell(text),
                         },
                       },
                       {
@@ -1147,7 +1159,8 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
                         label: "Tutar",
                         width: "minmax(110px, 1fr)",
                         align: "end",
-                        render: ({ amount }) => formatMoney(amount),
+                        render: ({ amount }) =>
+                          amount === null ? "–" : formatMoney(amount),
                       },
                     ]}
                   />
@@ -1162,19 +1175,9 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
           onClose={close}
           onAdd={async ({ product, quantity: count }) => {
             const known = lines.find((line) => line.product === product);
-            const { purchase_price } = await call<{
-              purchase_price: number | null;
-            }>("catalog.product:get", product);
             await saveLines(
               known === undefined
-                ? [
-                    ...lines,
-                    {
-                      product,
-                      quantity: count,
-                      unitPrice: purchase_price ?? 0,
-                    },
-                  ]
+                ? [...lines, { product, quantity: count }]
                 : lines.map((line) =>
                     line === known
                       ? { ...line, quantity: line.quantity + count }

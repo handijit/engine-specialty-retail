@@ -23,7 +23,6 @@ import {
   FormGrid,
   FormGridItem,
   formatDate,
-  formatMoney,
   Input,
   SegmentedControl,
   UIVariant,
@@ -40,6 +39,7 @@ import {
   listFooter,
   SupplierPicker,
   refusalDetails,
+  knownTotal,
 } from "../kit";
 import type { Frame, Page } from "../kit";
 import { useProgram } from "../program-context";
@@ -55,7 +55,8 @@ type Receiving = {
   readonly date: string;
   readonly supplier: string;
   readonly supplier_name: string;
-  readonly payable: number;
+  readonly payable: number | null;
+  readonly unpriced: number;
   readonly status: string;
 };
 
@@ -253,7 +254,7 @@ const Deliveries = ({
             key: "payable",
             label: "Tutar",
             isMoney: true,
-            render: ({ payable }) => formatMoney(payable),
+            render: ({ payable, unpriced }) => knownTotal(payable, unpriced),
           },
         ])}
       />

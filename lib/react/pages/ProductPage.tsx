@@ -386,6 +386,8 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const { barcodes, equivalents, group, product, stock } = data;
   const { unit } = product;
   const onHand = stock.stock.onHand;
+  const isCostUnknown =
+    stock.averageCost === 0 && product.purchase_price === null;
   const isCounted = product.tracking === "none" || product.tracking === "lot";
   const removeBarcode = async (code: string): Promise<void> => {
     await run(
@@ -778,13 +780,17 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   <FormGrid>
                     <Fact
                       label="Ortalama maliyet (KDV hariç)"
-                      value={price(stock.averageCost)}
+                      value={isCostUnknown ? "–" : price(stock.averageCost)}
                     />
                     <Fact
                       label="Eldeki stok (KDV hariç)"
-                      value={price(
-                        Math.round((stock.averageCost * onHand) / ONE)
-                      )}
+                      value={
+                        isCostUnknown
+                          ? "–"
+                          : price(
+                              Math.round((stock.averageCost * onHand) / ONE)
+                            )
+                      }
                     />
                   </FormGrid>
                 </ContentCard>
