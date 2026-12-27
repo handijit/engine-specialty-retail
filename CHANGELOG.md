@@ -16,6 +16,10 @@ All notable changes to this package are documented here. The format follows
 - "Kullanım etiketi" no longer shows, or lets be saved, the usage of the medicine before while the chosen one's is read.
 - "Günün fiyatı" shows no price of the day before under the day just chosen, where a cell typed over would write it.
 - "Gider yaz", "Sıcaklık gir", "Tahsil et" and "Ödeme yap" open once the accounts, the coolers and what is owed are known.
+- "Hurda alım" goes on to the payment, and gold given for a sale pays for it, with the value of the grams on the screen: for a
+  moment it was the value of the grams typed before. The payment waits for the ways to pay and for whether an identity is asked.
+- "İade al" shows only the chosen sale's lines and waits for what they are worth; an exchange is paid with the worth of the
+  products on the screen. A receipt of an order waits for the order, a product added to one by hand for how it is tracked.
 
 ## [1.0.7] - 2026-12-27
 

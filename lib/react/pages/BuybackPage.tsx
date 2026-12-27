@@ -21,7 +21,7 @@ import type { FC, ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { useDrawer } from "../devices";
-import { GoodsFields, NO_GOODS, PayDialog } from "../pay";
+import { GoodsFields, isWeighed, NO_GOODS, PayDialog } from "../pay";
 import type { Goods } from "../pay";
 import { PersonField, StaffField, useKinds } from "../people";
 import type { Route } from "../routes";
@@ -100,7 +100,7 @@ const ItemCard = ({
         <GoodsFields
           kind={item.kind}
           goods={item.goods}
-          onChange={(goods) => onChange({ goods, offer: null })}
+          onChange={(goods) => onChange({ goods, value: null, offer: null })}
           onValue={(value) => onChange({ value })}
         />
       </FormGridItem>
@@ -164,9 +164,13 @@ const BuybackPage: FC = () => {
         onCancel={() => navigation.navigate({ view: "today" })}
         onSave={() => setPaying(true)}
         validate={() =>
-          items.some((item) => item.value === null || paidFor(item) <= 0)
+          items.some(({ goods }) => !isWeighed(goods))
             ? "Alınan altını seçip tartın."
-            : null
+            : items.some(({ value }) => value === null)
+              ? "Altının değeri okunmadı."
+              : items.some((item) => paidFor(item) <= 0)
+                ? "Ödenecek tutarı yazın."
+                : null
         }
         summary={
           <TotalsList

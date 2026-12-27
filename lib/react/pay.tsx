@@ -49,6 +49,8 @@ type More = {
   readonly foreign?: number | null;
   readonly dueOn?: string;
   readonly goods?: Goods;
+  /** What those goods are worth today; null until they are valued. */
+  readonly worth?: number | null;
 };
 /** A payment as the engine takes it. */
 type Asked = {
@@ -90,6 +92,8 @@ const NO_GOODS: Goods = {
   loss: 0,
   source: "manual",
 };
+const isWeighed = ({ gross, product }: Goods): boolean =>
+  product !== null && gross !== null && gross > 0;
 const RATE = 1_000_000;
 const inLira = (foreign: number, { currency, rate }: PayType): number =>
   Math.round(
@@ -110,7 +114,7 @@ const GoodsFields = ({
   readonly kind: "scrap" | "coin";
   readonly goods: Goods;
   readonly onChange: (goods: Goods) => void;
-  /** The value in lira; null while something is missing. */
+  /** The value in lira; null while something is missing or these goods are not valued yet. */
   readonly onValue: (value: number | null) => void;
 }): ReactElement => {
   const { call } = useEngine();
@@ -123,19 +127,21 @@ const GoodsFields = ({
     [kind]
   );
   const rows = products.data?.rows ?? [];
-  const asked = useSettled(JSON.stringify(goods));
+  const weighed = JSON.stringify(goods);
+  const asked = useSettled(weighed);
   const valued = useLoad(async () => {
-    const { gross, loss, product, source } = JSON.parse(asked) as Goods;
-    return product === null || gross === null || gross === 0
-      ? null
-      : call<{ value: number; fine: number }>("pos.goods.value", {
-          product,
-          gross,
-          loss: loss ?? 0,
-          source,
-        });
+    const given = JSON.parse(asked) as Goods;
+    return isWeighed(given)
+      ? call<{ value: number; fine: number }>("pos.goods.value", {
+          ...given,
+          loss: given.loss ?? 0,
+        })
+      : null;
   }, [asked]);
-  const value = valued.data?.value ?? null;
+  // The last goods' value is no value of these.
+  const isCurrent = asked === weighed && !valued.isLoading;
+  const worth = isCurrent ? valued.data : null;
+  const value = worth?.value ?? null;
   const tell = useRef(onValue);
   useEffect(() => {
     tell.current = onValue;
@@ -206,9 +212,11 @@ const GoodsFields = ({
       <FormGridItem span={12}>
         <p className="retail-note" role="status">
           {valued.error ??
-            (valued.data === null
-              ? "Tartılınca değeri burada yazar."
-              : `Değeri ${formatMoney(valued.data.value)}${valued.data.fine > 0 ? `, has ${quantity(valued.data.fine, "g")}` : ""}`)}
+            (worth !== null
+              ? `Değeri ${formatMoney(worth.value)}${worth.fine > 0 ? `, has ${quantity(worth.fine, "g")}` : ""}`
+              : isWeighed(goods)
+                ? "Değeri hesaplanıyor."
+                : "Tartılınca değeri burada yazar.")}
         </p>
       </FormGridItem>
     </FormGrid>
@@ -424,22 +432,33 @@ const PayDialog = ({
     const goods = more[line.id]?.goods;
     return (
       typeOf(line.method)?.kind === "goods" &&
-      (goods === undefined || goods.product === null || !goods.gross)
+      (goods === undefined || !isWeighed(goods))
     );
   });
+  const isUnvalued = lines.some(
+    ({ id, method: way }) =>
+      typeOf(way)?.kind === "goods" && (more[id]?.worth ?? null) === null
+  );
   const missing =
     missingRate !== undefined
       ? `${missingRate.label} için önce günün fiyatını Fiyatlar'a yazın.`
       : isBare
         ? "Verilen altını seçip tartın."
-        : hasDebt && contact === null
-          ? `Borç bırakmak için ${person} seçin.`
-          : settlement.remaining > 0
-            ? `${formatMoney(settlement.remaining)} daha yazın.`
-            : settlement.excess > 0 ||
-                (operation === "purchase" && settlement.change > 0)
-              ? "Yazılan ödeme tutardan fazla."
-              : null;
+        : isUnvalued
+          ? "Verilen altının değeri okunmadı."
+          : hasDebt && contact === null
+            ? `Borç bırakmak için ${person} seçin.`
+            : settlement.remaining > 0
+              ? `${formatMoney(settlement.remaining)} daha yazın.`
+              : settlement.excess > 0 ||
+                  (operation === "purchase" && settlement.change > 0)
+                ? "Yazılan ödeme tutardan fazla."
+                : null;
+
+  // Whose identity is asked and which ways there are is said by the read: nothing is paid before.
+  const closed = load.isLoading
+    ? "Bilgiler okunuyor."
+    : (load.error ?? missing);
 
   const submit = async (): Promise<void> => {
     const unsaid = {
@@ -531,9 +550,9 @@ const PayDialog = ({
         onClose();
       }}
       onSubmit={submit}
-      {...(missing === null || load.data === null
+      {...(closed === null
         ? {}
-        : { isSubmitDisabled: true, submitDisabledReason: missing })}
+        : { isSubmitDisabled: true, submitDisabledReason: closed })}
       testId="pay-dialog"
     >
       <FormGrid>
@@ -557,8 +576,11 @@ const PayDialog = ({
                     <GoodsFields
                       kind={type.id as "scrap" | "coin"}
                       goods={more[line.id]?.goods ?? NO_GOODS}
-                      onChange={(goods) => tell(line.id, { goods })}
+                      onChange={(goods) =>
+                        tell(line.id, { goods, worth: null })
+                      }
                       onValue={(value) => {
+                        tell(line.id, { worth: value });
                         if (value !== null)
                           change({ amount: Math.min(value, total) });
                       }}
@@ -643,4 +665,4 @@ const PayDialog = ({
 };
 
 export type { Asked, Goods, Paid, PayType };
-export { GoodsFields, NO_GOODS, PayDialog };
+export { GoodsFields, isWeighed, NO_GOODS, PayDialog };

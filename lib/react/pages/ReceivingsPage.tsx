@@ -299,6 +299,9 @@ const NewReceivingPage: FC<{
     [order]
   );
   const problem = (): string | null => {
+    // Whom an order's goods come from is the order's own to say.
+    if (from.isLoading) return "Sipariş okunuyor.";
+    if (from.error !== null) return from.error;
     if (source === "xml")
       return xml === null ? "Size gönderilen XML dosyasını seçin." : null;
     if (source === "sheet" && sheet === null) return "Excel dosyasını seçin.";

@@ -266,6 +266,7 @@ const HandDialog = ({
         : { description: `${card.data.name} lot ve son tarihle izleniyor.` })}
       submitLabel="Ekle"
       isDirty={product !== given || lot !== "" || expiresOn !== ""}
+      isLoading={card.isLoading}
       fields={["product", "quantity", "lot", "expiresOn"]}
       onClose={onClose}
       check={() => ({

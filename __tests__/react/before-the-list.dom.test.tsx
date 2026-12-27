@@ -5,10 +5,11 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import { CODES, openPharmacy } from "../support/pharmacy";
+import { openJeweller } from "../support/jeweller";
 import { press, settled, show } from "../support/program";
 import { ONE, openShop } from "../support/shop";
-import type { Shop } from "../support/shop";
-import { cash } from "../support/till";
+import type { Row, Shop } from "../support/shop";
+import { cash, openCounter } from "../support/till";
 
 /** The program whose `channel` answers only when it is let go. */
 const showHolding = (shop: Pick<Shop, "answer">, channel: string) => {
@@ -38,7 +39,7 @@ const showHolding = (shop: Pick<Shop, "answer">, channel: string) => {
 };
 const button = (name: string | RegExp): HTMLElement | null =>
   screen.queryByRole("button", { name });
-const isOpen = (name: string): boolean => {
+const isOpen = (name: string | RegExp): boolean => {
   const found = button(name);
   return (
     found !== null &&
@@ -152,4 +153,180 @@ it("neither shows nor writes a medicine's usage under the next one", async () =>
   await program.letGo();
   expect(isOpen("Kaydet ve bas")).toBe(true);
   expect(screen.queryByDisplayValue("Bol suyla")).toBeNull();
+});
+
+const wait = (time: number): Promise<void> =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, time));
+  });
+
+it("pays for gold only what the grams on the screen are worth", async () => {
+  const shop = openJeweller();
+  shop.gold("scrap");
+  const program = showHolding(shop, "pos.goods.value");
+  await press("link", "Hurda alım");
+  fireEvent.click(await screen.findByRole("combobox", { name: "Hurda" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Hurda 22" }));
+  write(/^Brüt gram/u, "10");
+  await wait(300);
+  expect(screen.getByText(/^Değeri [\d.,]+/u)).toBeTruthy();
+  program.hold();
+  write(/^Brüt gram/u, "2");
+  await wait(300);
+  expect(screen.queryByText(/^Değeri [\d.,]+/u)).toBeNull();
+  await press("button", "Ödemeye geç");
+  expect(screen.queryByTestId("pay-dialog")).toBeNull();
+  await program.letGo();
+  expect(screen.getByText(/^Değeri [\d.,]+/u)).toBeTruthy();
+  await press("button", "Ödemeye geç");
+  expect(screen.getByTestId("pay-dialog")).toBeTruthy();
+});
+
+it("pays nothing before it is known whether an identity is asked", async () => {
+  const shop = openJeweller();
+  shop.gold("scrap");
+  const program = showHolding(shop, "pos.types");
+  await press("link", "Hurda alım");
+  fireEvent.click(await screen.findByRole("combobox", { name: "Hurda" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Hurda 22" }));
+  write(/^Brüt gram/u, "10");
+  await wait(300);
+  program.hold();
+  await press("button", "Ödemeye geç");
+  expect(isOpen("Ödemeyi yap")).toBe(false);
+  await program.letGo();
+  expect(isOpen("Ödemeyi yap")).toBe(true);
+});
+
+it("takes nothing back before its worth is on the screen", async () => {
+  const shop = openCounter();
+  const sale = shop.sale(shop.stocked({ name: "Süt" }), 2, [cash(200)]);
+  const program = showHolding(shop, "pos.return.preview");
+  await press("link", "Kasa");
+  await press("tab", /^Satışlar/u);
+  fireEvent.click(await screen.findByText(sale.number));
+  await settled();
+  await choose("İade al");
+  program.hold();
+  write(/^Süt/u, "1");
+  await settled();
+  await press("button", "İadeyi al");
+  expect(shop.call<{ rows: unknown[] }>("pos.sale:list", {}).rows).toHaveLength(
+    1
+  );
+  await program.letGo();
+  await press("button", "İadeyi al");
+  expect(shop.call<{ rows: unknown[] }>("pos.sale:list", {}).rows).toHaveLength(
+    2
+  );
+});
+
+it("pays an exchange only with the worth of what is on the screen", async () => {
+  const shop = openCounter();
+  const milk = shop.stocked({ name: "Süt" });
+  const sale = shop.sale(milk, 1, [cash(100)]);
+  const program = showHolding(shop, "pos.return.preview");
+  await press("link", "Kasa");
+  await press("tab", /^Satışlar/u);
+  fireEvent.click(await screen.findByText(sale.number));
+  await settled();
+  await choose("İade al");
+  write(/^Süt/u, "1");
+  await settled();
+  fireEvent.click(screen.getByRole("radio", { name: /^Değişim/u }));
+  await press("button", "Yeni satışa geç");
+  await screen.findByTestId("exchange");
+  program.hold();
+  const scan = screen.getByRole("textbox", { name: /barkod/iu });
+  fireEvent.change(scan, { target: { value: milk.code } });
+  fireEvent.keyDown(scan, { key: "Enter" });
+  await wait(300);
+  expect(isOpen(/^Nakit/u)).toBe(false);
+  await program.letGo();
+  await press("button", /^Nakit/u);
+  expect(screen.getByTestId("pay-dialog")).toBeTruthy();
+});
+
+it("adds no product to a receipt before it is known how it is tracked", async () => {
+  const shop = openShop();
+  shop.product({ name: "Süt" });
+  shop.product({ name: "Yoğurt", tracking: "lot" });
+  shop.call("purchase.receiving.start", {
+    source: "manual",
+    supplier: shop.supplier().id,
+    number: "F1",
+  });
+  const program = showHolding(shop, "catalog.product:get");
+  await press("link", "Mal kabul");
+  fireEvent.click(await screen.findByText("F1"));
+  await settled();
+  await press("button", "Elle ekle");
+  const pick = async (name: string): Promise<void> => {
+    fireEvent.click(await screen.findByRole("combobox", { name: /^Ürün/u }));
+    fireEvent.click(
+      await screen.findByRole("option", { name: new RegExp(name, "u") })
+    );
+    await settled();
+  };
+  await pick("Süt");
+  expect(isOpen("Ekle")).toBe(true);
+  program.hold();
+  await pick("Yoğurt");
+  expect(isOpen("Ekle")).toBe(false);
+  await program.letGo();
+  expect(isOpen("Ekle")).toBe(true);
+  expect(screen.getByRole("textbox", { name: /^Lot no/u })).toBeTruthy();
+});
+
+it("starts a receipt of an order only once the order is read", async () => {
+  const shop = openShop();
+  const milk = shop.product({ name: "Süt" });
+  const { orders } = shop.call<{ orders: [string] }>("replenish.createOrders", {
+    rows: [
+      { product: milk.id, supplier: shop.supplier().id, quantity: 10 * ONE },
+    ],
+  });
+  const [id] = orders;
+  const { version } = shop.call<Row>("replenish.order:get", id);
+  shop.call("replenish.order.finalize", { id, version });
+  const { number } = shop.call<Row>("replenish.order:get", id);
+  const program = showHolding(shop, "replenish.order:get");
+  await press("link", "Sipariş önerisi");
+  await press("tab", /^Siparişler/u);
+  fireEvent.click(await screen.findByText(number as string));
+  await settled();
+  program.hold();
+  await press("button", "Mal kabul başlat");
+  await press("button", "Ürünleri okutmaya geç");
+  expect(screen.getByText("Sipariş okunuyor.")).toBeTruthy();
+  expect(shop.rows("purchase.receiving")).toHaveLength(0);
+  await program.letGo();
+  await press("button", "Ürünleri okutmaya geç");
+  expect(shop.rows("purchase.receiving")).toHaveLength(1);
+});
+
+it("takes gold for a sale only at what the grams on the screen are worth", async () => {
+  const shop = openJeweller();
+  shop.gold("scrap");
+  shop.add(shop.stocked({ name: "Kutu", sale_price: 100_000 * ONE }));
+  const program = showHolding(shop, "pos.goods.value");
+  await press("link", "Kasa");
+  await press("button", /^Nakit/u);
+  const [way] = screen
+    .getAllByRole("combobox")
+    .filter((each) => each.textContent.includes("Nakit"));
+  fireEvent.click(way as HTMLElement);
+  fireEvent.click(await screen.findByRole("option", { name: /^Hurda/u }));
+  await settled();
+  fireEvent.click(await screen.findByRole("combobox", { name: "Hurda" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Hurda 22" }));
+  write(/^Brüt gram/u, "100");
+  await wait(300);
+  expect(isOpen("Ödemeyi al")).toBe(true);
+  program.hold();
+  write(/^Brüt gram/u, "50");
+  await wait(300);
+  expect(isOpen("Ödemeyi al")).toBe(false);
+  await program.letGo();
+  expect(isOpen("Ödemeyi al")).toBe(true);
 });

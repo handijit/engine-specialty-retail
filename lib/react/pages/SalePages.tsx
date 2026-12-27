@@ -621,7 +621,8 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
           ]),
     [sale]
   );
-  const [sold, rows] = chosen.data ?? [null, []];
+  // The lines of the sale chosen before are not this one's.
+  const [sold, rows] = (chosen.isLoading ? null : chosen.data) ?? [null, []];
   const asked = rows.flatMap(({ line }) => {
     const wanted = back[line.id] ?? 0;
     return wanted > 0 ? [{ line: line.id, quantity: wanted }] : [];
@@ -691,7 +692,9 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
                   ({ line, returnable }) => (back[line.id] ?? 0) > returnable
                 )
               ? "Satılandan fazlası geri alınamaz."
-              : null
+              : preview.isLoading
+                ? "İade tutarı hesaplanıyor."
+                : preview.error
       }
       {...(worth === null
         ? {}

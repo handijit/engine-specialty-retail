@@ -284,7 +284,8 @@ const OpenRegister = ({
         : call<Returned>("pos.return.preview", { ...exchange, towards }),
     [exchange, towards]
   );
-  const isUnread = exchange !== undefined && back.data === null;
+  const isUnread =
+    exchange !== undefined && (back.isLoading || back.data === null);
   const toPay = towards - (back.data?.exchange ?? 0);
   const endExchange = (): void => navigation.replace({ view: "till" });
   const { miss, onScan } = useRegisterScan(async (text, isTyped) => {
@@ -338,7 +339,6 @@ const OpenRegister = ({
     cart?.vatBaseLines.includes(id)
   );
   const pay = (wanted: string): void => {
-    if (isUnread) return;
     setVatBases({});
     setMethod(wanted);
   };
@@ -426,6 +426,8 @@ const OpenRegister = ({
           id,
           shortcut,
           label: labels[id] as string,
+          // What is to be paid is known once what is given back is.
+          isDisabled: isUnread,
           onPay: () => pay(id),
         }))}
         customer={
