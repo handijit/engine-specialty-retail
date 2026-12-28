@@ -9,7 +9,7 @@ import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { invoiceXml } from "../../__tests__/support/invoice";
-import { answerDialogs, menu, openRow, scan } from "./drive";
+import { answerDialogs, inDays, menu, openRow, scan } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 const OLIVE = "8691234567890";
@@ -186,7 +186,7 @@ test("a shop's day", async () => {
       .fill("6");
     await dialog(page)
       .getByLabel(/^Son tüketim tarihi/)
-      .fill("2027-01-20");
+      .fill(inDays(23));
     await button(dialog(page), "Ekle").click();
     await expect(row(page, /S-1300/)).toContainText("6 adet");
     await tab(page, /^Belge/);

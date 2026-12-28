@@ -3,7 +3,7 @@
 import { expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
-import { isFocused, menu, scan } from "./drive";
+import { inDays, isFocused, menu, scan } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 const button = (page: Page, name: string) =>
@@ -123,7 +123,7 @@ test("codes read in a burst each land on their own product", async () => {
         .fill(lot);
       await dialog(page)
         .getByLabel(/^Son tüketim tarihi/)
-        .fill("2027-01-20");
+        .fill(inDays(23));
       await dialog(page)
         .getByRole("button", { name: "Ekle", exact: true })
         .click();
