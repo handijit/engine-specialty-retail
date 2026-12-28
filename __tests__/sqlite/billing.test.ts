@@ -343,6 +343,13 @@ describe("an invoice", () => {
       discount: { amount: 777 },
     });
     expect(cut.total).toBe(total - 777);
+    expect(
+      shop.refused("pos.cart.discount", {
+        cart: id,
+        version: cut.version,
+        discount: { amount: total + 1 },
+      })
+    ).toMatchObject({ message: "İskonto satışın tutarını aşamaz." });
     const sale = shop.complete([{ method: "cash", amount: cut.total }]);
     expect(shop.refused("billing.invoice.return", { sale: sale.id }).code).toBe(
       "NOT_FOUND"

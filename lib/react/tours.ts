@@ -46,7 +46,7 @@ const STOPS: Readonly<Record<MenuItemId, string>> = {
   coolers:
     "Buzdolaplarının sıcaklığını buraya yazarsınız. Sınırın dışındaki ölçümde ne yaptığınız da sorulur.",
   staff:
-    "Çalışanlarınız ve her birinin yapabileceği en yüksek indirim buradadır.",
+    "Çalışanlarınız ve her birinin yapabileceği en yüksek iskonto buradadır.",
   reports:
     "Ciro, kâr, stok ve borç raporları buradadır. Hepsini yazdırabilir ya da Excel'e aktarabilirsiniz.",
 };
@@ -105,7 +105,7 @@ const taskTours = (
         target: SCAN_BOX,
         title: "Ürünleri okutun",
         content:
-          "Barkodu okutun ya da ürünün adını yazıp Enter'a basın. Satırı açınca miktarı, fiyatı ve indirimi değiştirirsiniz.",
+          "Barkodu okutun ya da ürünün adını yazıp Enter'a basın. Satırı açınca miktarı, fiyatı ve iskontoyu değiştirirsiniz.",
         route: { view: "till" },
       },
       {

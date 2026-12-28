@@ -27,9 +27,9 @@ test("a sale with a debtor, a campaign, a discount and one waiting fits 1280×80
   await register.getByText("3 al 2 öde: Makarna").waitFor();
   await find(page.getByRole("combobox", { name: /^Müşteri/ }), "Hasan Çelik");
   await register.getByText(/^Borcu /).waitFor();
-  await button(page, "Satışa indirim").click();
-  await field(dialog(page), /^İndirim/).fill("5");
-  await dialog(page).getByRole("button", { name: "Uygula" }).click();
+  await button(page, "İskonto uygula").click();
+  await field(dialog(page), /^İskonto/).fill("5");
+  await dialog(page).getByRole("button", { name: "İskontoyu uygula" }).click();
   await register.getByText("Ara toplam").waitFor();
   const totals = register.locator(".hd-sales__totals");
   const pay = button(register, /^Nakit/);

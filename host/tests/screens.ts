@@ -317,7 +317,7 @@ const SCREENS: readonly Screen[] = [
     dialogs: [
       dialog("Ödeme", /^Nakit/),
       dialog("Satır", "Çay 1 kg"),
-      dialog("Satışa indirim"),
+      dialog("İskonto uygula"),
       dialog("Yeni müşteri"),
     ],
   },

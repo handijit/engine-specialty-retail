@@ -18,7 +18,7 @@ const EMPLOYEE = defineRecord({
       scale: "pct2",
       min: 0,
       max: 10_000,
-      help: "Üstüne çıkan indirimde neden sorulur. Boşsa genel sınır geçerlidir.",
+      help: "Üstüne çıkan iskontoda neden sorulur. Boşsa genel sınır geçerlidir.",
     },
     active: STAFF_FIELDS.active,
   },

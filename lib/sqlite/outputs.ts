@@ -27,6 +27,8 @@ import {
   saleSlipTemplate,
 } from "@handijitcom/domain-pos";
 import type { Cart, Payment } from "@handijitcom/domain-pos";
+  discountName,
+  saleDiscount,
 import {
   receiptLiveData,
   receiptPrintData,
@@ -173,6 +175,13 @@ const registerOutputs = (
     cart.customer === null
       ? null
       : (
+      texts: {
+        ...POS_TEXTS,
+        print: {
+          ...POS_TEXTS.print,
+          cartDiscount: discountName(saleDiscount(cart)),
+        },
+      },
           party.accounts
             .forContact(cart.customer.id as never)
             .find(({ currency }) => currency === "TRY") as { id: string }

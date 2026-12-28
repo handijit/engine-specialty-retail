@@ -84,10 +84,10 @@ it("asks the reason of a discount only while it is over the limit", async () => 
   shop.add(shop.stocked({ name: "Süt" }), 1);
   await till(shop);
   await press("button", "Süt");
-  await write("İndirim (%)", "100");
+  await write("İskonto (%)", "100");
   await press("button", "Kaydet");
   expect(await screen.findByRole("textbox", { name: /^Neden/u })).toBeTruthy();
-  await write("İndirim (%)", "5");
+  await write("İskonto (%)", "5");
   expect(screen.queryByRole("textbox", { name: /^Neden/u })).toBeNull();
   await press("button", "Kaydet");
   expect(shop.cart().total).toBe(tl(95));

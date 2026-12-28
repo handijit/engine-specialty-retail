@@ -190,7 +190,7 @@ const createSales = (
   ): string | null => {
     const limit = allowedDiscount(staff);
     return before > 0 && (before - after) * ONE > before * limit
-      ? `İndirim sınırı ${percent(limit)}; bu indirim onu aşıyor.`
+      ? `İskonto sınırı ${percent(limit)}; bu iskonto onu aşıyor.`
       : null;
   };
   const lineLimit = (cart: Cart, line: CartLine): string | null => {

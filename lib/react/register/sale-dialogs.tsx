@@ -1,3 +1,8 @@
+import {
+  discountText,
+  parseDiscount,
+  saleDiscount,
+} from "@handijitcom/engine-specialty-retail";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { WriteButton } from "@handijitcom/app-kit/react";
 import type { CartSummary } from "@handijitcom/domain-pos";
@@ -9,6 +14,7 @@ import {
   FormGridItem,
   formatDateTime,
   formatMoney,
+  Input,
   Modal,
   MoneyInput,
   ScaledInput,
@@ -23,22 +29,22 @@ import { PriceField, QuantityField, useRun } from "../kit";
 import { useLimit } from "../limit";
 import type { Register, RegisterLine } from "./cart";
 
-type Discount = {
+type LineDiscount = {
   readonly rate: number | null;
   readonly amount: number | null;
 };
 
-/** İndirim: a share of the price, an amount, or both. */
+/** A line's own discount: a share of the price, an amount, or both. */
 const DiscountFields = ({
   discount,
   onChange,
 }: {
-  readonly discount: Discount;
-  readonly onChange: (discount: Discount) => void;
+  readonly discount: LineDiscount;
+  readonly onChange: (discount: LineDiscount) => void;
 }): ReactElement => (
   <>
     <FormGridItem span={6}>
-      <Field label="İndirim (%)">
+      <Field label="İskonto (%)">
         {(props) => (
           <ScaledInput
             {...props}
@@ -53,7 +59,7 @@ const DiscountFields = ({
       </Field>
     </FormGridItem>
     <FormGridItem span={6}>
-      <Field label="İndirim tutarı">
+      <Field label="İskonto tutarı">
         {(props) => (
           <MoneyInput
             {...props}
@@ -69,7 +75,7 @@ const DiscountFields = ({
 );
 
 const discountOf = (
-  { amount, rate }: Discount,
+  { amount, rate }: LineDiscount,
   reason: string
 ): object | null =>
   (rate ?? 0) === 0 && (amount ?? 0) === 0
@@ -95,7 +101,7 @@ const LineDialog = ({
 }): ReactElement => {
   const [quantity, setQuantity] = useState<number | null>(line.quantity);
   const [unitPrice, setUnitPrice] = useState<number | null>(line.unitPrice);
-  const [discount, setDiscount] = useState<Discount>({
+  const [discount, setDiscount] = useState<LineDiscount>({
     rate: line.discountRate === 0 ? null : line.discountRate,
     amount: line.discountAmount === 0 ? null : line.discountAmount,
   });
@@ -201,7 +207,7 @@ const VatBaseFields = ({
   </>
 );
 
-/** Satışa indirim: off the whole sale. */
+/** İskonto: off the whole sale, an amount or a share; blank takes it back. */
 const DiscountDialog = ({
   onClose,
   register,
@@ -209,26 +215,42 @@ const DiscountDialog = ({
   readonly register: Register;
   readonly onClose: () => void;
 }): ReactElement => {
-  const { discountAmount = 0, discountRate = 0 } = register.cart ?? {};
-  const [discount, setDiscount] = useState<Discount>({
-    rate: discountRate === 0 ? null : discountRate,
-    amount: discountAmount === 0 ? null : discountAmount,
+  const { cart } = register;
+  const [text, setText] = useState(() => {
+    if (cart === null) return "";
+    const given = saleDiscount(cart);
+    // Gold keeps it on its lines, each one's VAT base being its own.
+    const { lineDiscount } = cart.totals;
+    const isOnLines =
+      given === null && lineDiscount > 0 && cart.lines.some(({ gold }) => gold);
+    return discountText(isOnLines ? { amount: lineDiscount } : given);
   });
-  const limit = useLimit(discount);
+  const limit = useLimit(text);
+  const read = parseDiscount(text);
   return (
     <ActionDialog
-      title="Satışa indirim"
-      submitLabel="Uygula"
+      title="İskonto"
+      submitLabel="İskontoyu uygula"
       testId="discount-dialog"
-      fields={["reason"]}
+      fields={["discount", "reason"]}
       onClose={onClose}
-      check={limit.check}
+      check={() => ({
+        ...("error" in read ? { discount: read.error } : {}),
+        ...limit.check(),
+      })}
       onSubmit={async () => {
         const isDone = await limit.guard(() =>
           register.change("pos.cart.discount", ({ id, version }) => ({
             cart: id,
             version,
-            discount: discountOf(discount, limit.reason),
+            discount: discountOf(
+              {
+                rate: null,
+                amount: null,
+                ...("value" in read ? read.value : null),
+              },
+              limit.reason
+            ),
           }))
         );
         if (isDone) onClose();
@@ -236,7 +258,22 @@ const DiscountDialog = ({
     >
       {(problem) => (
         <>
-          <DiscountFields discount={discount} onChange={setDiscount} />
+          <FormGridItem span={12}>
+            <Field
+              label="İskonto"
+              hint="Tutar (250) ya da yüzde (%10) yazın. Satışın tamamından düşülür; boş bırakılırsa kalkar."
+              error={problem("discount")}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  autoComplete="off"
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormGridItem>
           {limit.fields(problem("reason"))}
         </>
       )}

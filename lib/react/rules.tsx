@@ -51,8 +51,8 @@ const COUNT_LIMIT: NumberRule = {
 };
 const DISCOUNT_LIMIT: NumberRule = {
   key: SETTING.discountLimit,
-  label: "Nedensiz indirim sınırı",
-  hint: "Satışta bundan fazla indirimde neden sorulur. Kişiye özel sınır çalışanın kaydındadır.",
+  label: "Nedensiz iskonto sınırı",
+  hint: "Satışta bundan fazla iskontoda neden sorulur. Kişiye özel sınır çalışanın kaydındadır.",
   unit: "%",
   digits: 2,
   min: 0,
@@ -195,7 +195,7 @@ const StaffRules = (): ReactElement => {
   const discount = useNumberRules([DISCOUNT_LIMIT]);
   return (
     <RulesPanel
-      sections={[{ id: "discount", label: "İndirim", ...discount }]}
+      sections={[{ id: "discount", label: "İskonto", ...discount }]}
     />
   );
 };

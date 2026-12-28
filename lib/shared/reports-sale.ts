@@ -120,22 +120,22 @@ const SALE_REPORTS: readonly ReportDefinition[] = [
   defineReport({
     id: "pos.discounts",
     group: "pos",
-    title: "İndirimler ve sınır aşımları",
+    title: "İskontolar ve sınır aşımları",
     description:
-      "Elle verilen indirimler, değiştirilen fiyatlar ve yazılan gerekçeler.",
-    keywords: "gerekçe indirim sınırı kasiyer veresiye limiti",
+      "Elle verilen iskontolar, değiştirilen fiyatlar ve yazılan gerekçeler.",
+    keywords: "gerekçe indirim iskonto sınırı kasiyer veresiye limiti",
     source: (values) => ({
       sql: `SELECT * FROM (
         SELECT ${turnId("l.id")} AS id, c.day AS day, c.receipt_no AS number, ${CASHIER_SQL}, l.name AS what,
           CASE WHEN l.unit_price <> l.list_price AND l.fixed_amount IS NULL THEN 'Fiyat değişti'
-            ELSE 'Satır indirimi' END AS kind_name,
+            ELSE 'Satır iskontosu' END AS kind_name,
           c.turn * (CASE WHEN l.unit_price <> l.list_price AND l.fixed_amount IS NULL
             THEN CAST(ROUND(CAST(l.quantity AS REAL) * (l.list_price - l.unit_price) / 1000000) AS INTEGER) ELSE 0 END
             + l.line_discount) AS amount, ${why("l.reason")} AS reason
         FROM ${CART_DAYS_SQL} c JOIN pos_cart_line l ON l.cart_id = c.id
         WHERE c.kind = 'sale' AND l.deleted_at IS NULL
           AND (l.line_discount > 0 OR (l.unit_price <> l.list_price AND l.fixed_amount IS NULL) OR l.reason <> '')
-        UNION ALL SELECT ${turnId("c.id")}, c.day, c.receipt_no, ${CASHIER_SQL}, 'Satışın tamamı', 'Genel indirim',
+        UNION ALL SELECT ${turnId("c.id")}, c.day, c.receipt_no, ${CASHIER_SQL}, 'Satışın tamamı', 'Satış iskontosu',
           c.turn * (SELECT SUM(l.cart_discount) FROM pos_cart_line l WHERE l.cart_id = c.id AND l.deleted_at IS NULL),
           ${why("c.discount_reason")}
         FROM ${CART_DAYS_SQL} c WHERE c.kind = 'sale'

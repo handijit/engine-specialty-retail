@@ -605,6 +605,16 @@ const posModule = (
           const { cart: current } = pos.carts.current();
           if (current.lines.length > 0)
             pos.carts.hold(current.id, current.version);
+          const isGold = cart.lines.some((line) => goldOf(line) !== null);
+          const { cartDiscount, gross, total } = cart.totals;
+          // Nothing is given away beyond what the sale comes to without it.
+          if (
+            discount !== null &&
+            discount.amount > (isGold ? gross : total + cartDiscount)
+          )
+            refuse("INVALID", "İskonto satışın tutarını aşamaz.", {
+              field: "discount",
+            });
           else pos.carts.cancel(current.id, current.version);
           return cartView(pos.carts.resume(cart, version));
         },

@@ -24,7 +24,7 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
     body: (
       <p>
         Okuyucu {menu("till")} sayfasında her yerde çalışır; ürünü adıyla da
-        arayabilirsiniz. Satıra basınca miktarı, fiyatı ve indirimi
+        arayabilirsiniz. Satıra basınca miktarı, fiyatı ve iskontoyu
         değiştirirsiniz. Ödeme penceresinde Ödeme ekle ile tutarı ikiye bölün.
         Müşteri bekleyecekse Beklet&apos;e basın; satış Bekleyenler&apos;de
         durur.
@@ -256,16 +256,16 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
   {
     id: "limits",
     item: "staff",
-    title: "İndirim sınırları",
-    summary: "Sınırı aşan indirimde program neden sorar.",
+    title: "İskonto sınırları",
+    summary: "Sınırı aşan iskontoda program neden sorar.",
     body: (
       <p>
         Herkes için sınırı {menu("staff")} &gt; Kurallar&apos;da, bir
-        kişininkini kendi kaydında yazın. Aşılan indirimler Raporlar &gt;
-        İndirimler ve sınır aşımları&apos;nda görünür.
+        kişininkini kendi kaydında yazın. Aşılan iskontolar Raporlar &gt;
+        İskontolar ve sınır aşımları&apos;nda görünür.
       </p>
     ),
-    keywords: ["indirim", "sınır", "kasiyer"],
+    keywords: ["iskonto", "indirim", "sınır", "kasiyer"],
     screens: ["staff"],
     route: { view: "staff" },
   },

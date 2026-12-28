@@ -1,3 +1,4 @@
+import { discountRows } from "@handijitcom/engine-specialty-retail";
 import { uniqueKey } from "@handijitcom/data";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
@@ -73,7 +74,7 @@ const detailOf = (line: RegisterLine): string | undefined => {
   const off = line.lineDiscount + line.offerDiscount + line.cartDiscount;
   const parts = [
     line.detail,
-    off === 0 ? null : `İndirim ${formatMoney(off)}`,
+    off === 0 ? null : `İskonto ${formatMoney(off)}`,
   ].filter((part) => part !== null);
   return parts.length === 0 ? undefined : parts.join(" · ");
 };
@@ -87,22 +88,14 @@ const doneTotals = ({ change, debt, paid }: Done): SaleTotal[] => [
   { label: "Para üstü", amount: change as Kurus, isGrand: true },
 ];
 
-const totalsOf = ({ offers, totals }: RegisterCart): SaleTotal[] => {
-  const offered = offers.reduce((sum, { amount }) => sum + amount, 0);
-  const byHand = totals.discount - offered;
-  return [
-    ...(totals.discount === 0
-      ? []
-      : [{ label: "Ara toplam", amount: totals.gross }]),
-    ...offers.map(({ amount, label }) => ({
-      label,
-      amount: -amount as Kurus,
-    })),
-    ...(byHand === 0 ? [] : [{ label: "İndirim", amount: -byHand as Kurus }]),
-    { label: "KDV", amount: totals.vat },
-    { label: "Toplam", amount: totals.total, isGrand: true },
-  ];
-};
+const totalsOf = (cart: RegisterCart): SaleTotal[] => [
+  ...discountRows(cart).map(({ amount, label }) => ({
+    label,
+    amount: amount as Kurus,
+  })),
+  { label: "KDV", amount: cart.totals.vat },
+  { label: "Toplam", amount: cart.totals.total, isGrand: true },
+];
 
 /** What the sale that was just finished still offers: its slip, its labels, its page. */
 const DoneAlert = ({
@@ -597,7 +590,7 @@ const OpenRegister = ({
               disabled={(cart?.lines.length ?? 0) === 0}
               onClick={() => setDialog("discount")}
             >
-              Satışa indirim
+              İskonto uygula
             </WriteButton>
             <WriteButton
               type="button"

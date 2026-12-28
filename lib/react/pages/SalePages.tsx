@@ -20,7 +20,10 @@ import type {
   Payment,
   ReturnPreview,
 } from "@handijitcom/domain-pos";
-import { SALE_STATUSES } from "@handijitcom/engine-specialty-retail";
+import {
+  discountRows,
+  SALE_STATUSES,
+} from "@handijitcom/engine-specialty-retail";
 import {
   Alert,
   ChipGroup,
@@ -82,14 +85,12 @@ type SaleDetail = {
     readonly note: string;
     readonly voidReason: string;
     readonly returnReason: string;
-    readonly totals: {
-      readonly gross: number;
-      readonly discount: number;
+    readonly totals: Parameters<typeof discountRows>[0]["totals"] & {
       readonly vat: number;
       readonly total: number;
     };
     readonly lines: readonly RegisterLine[];
-  };
+  } & Omit<Parameters<typeof discountRows>[0], "totals">;
   readonly payments: readonly (Payment & { readonly label: string })[];
   readonly returns: readonly {
     readonly id: string;
@@ -245,7 +246,7 @@ const lineColumns: ComponentProps<typeof DataTable<RegisterLine>>["columns"] = [
   },
   {
     key: "discount",
-    label: "İndirim",
+    label: "İskonto",
     isMoney: true,
     render: (line) => {
       const off = line.lineDiscount + line.offerDiscount + line.cartDiscount;
@@ -471,18 +472,10 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
                 <ContentCard title="Ödeme">
                   <TotalsList
                     items={[
-                      ...(cart.totals.discount === 0
-                        ? []
-                        : [
-                            {
-                              term: "Ara toplam",
-                              description: formatMoney(cart.totals.gross),
-                            },
-                            {
-                              term: "İndirim",
-                              description: formatMoney(-cart.totals.discount),
-                            },
-                          ]),
+                      ...discountRows(cart).map(({ amount, label }) => ({
+                        term: label,
+                        description: formatMoney(amount),
+                      })),
                       {
                         term: "KDV",
                         description: formatMoney(cart.totals.vat),
