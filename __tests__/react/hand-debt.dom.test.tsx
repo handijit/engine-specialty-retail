@@ -12,7 +12,7 @@ it("is written by hand, told in the statement, deleted and taken back", async ()
     kind: "customer",
   });
   show(shop);
-  await press("link", "Müşteriler");
+  await press("link", "Kişiler");
   fireEvent.click(await screen.findByText("Veli Borçlu"));
   await settled();
   const more = screen.getByRole("button", { name: /Diğer işlemler/u });
