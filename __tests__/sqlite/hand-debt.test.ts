@@ -63,3 +63,35 @@ it("asks in one word before what was collected goes elsewhere", () => {
   shop.call("party.charge.reverse", { debt, accept: ["collected"] });
   expect(balance()).toBe(-tl(150));
 });
+
+it("tells each row of the statement apart, and the receipt says what the money closed", () => {
+  const { ayse, charge, shop } = open();
+  shop.call("party.contact:save", {
+    ...shop.call<object>("party.contact:get", ayse.id),
+    phone: "0532 111 22 33",
+  });
+  const milk = shop.stocked({ name: "Süt" });
+  shop.sale(milk, 2, [{ method: "account", amount: tl(200) }], {
+    customer: ayse.id,
+  });
+  charge(50, { description: "Emanet" });
+  const { id } = shop.call<{ id: string }>("billing.collect", {
+    contact: ayse.id,
+    amount: tl(250),
+    method: "cash",
+  });
+  const { rows } = shop.call<{ rows: object[] }>("party.account.statement", {
+    contact: ayse.id,
+  });
+  expect(rows).toMatchObject([
+    { type: "Satış", description: "Süt", debit: tl(200) },
+    { type: "Borç", no: "", description: "Emanet", balance: tl(250) },
+    { type: "Tahsilat", credit: tl(250), balance: 0 },
+  ]);
+  const { html } = shop.call<{ html: string }>("outputs.render", {
+    output: "receipt",
+    record: id,
+  });
+  expect(html).toMatch(/Satış \S+, Emanet/u);
+  expect(html).toContain("0532 111 22 33");
+});
