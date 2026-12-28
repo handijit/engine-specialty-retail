@@ -718,13 +718,18 @@ const posModule = (
           reason: IN.why,
           /** The customer leaves what they paid: it is not given back, it stands on their account. */
           keepMoney: z.boolean().default(false),
+          accept: IN.accept,
         }),
         write: true,
-        run: ({ cart, keepMoney, reason: why, version }) => {
+        run: ({ accept, cart, keepMoney, reason: why, version }) => {
           world.checkSale(cart, "void");
           const sold = needDone(cart);
           const kept = keepMoney ? keepable(sold) : [];
-          const voided = pos.carts.void(cart, version, why);
+          const voided = world.answering(
+            // What the customer leaves does not go out of the till.
+            keepMoney ? ["insufficient_balance", ...accept] : accept,
+            () => pos.carts.void(cart, version, why)
+          );
           for (const { account, amount, method } of kept)
             world.party.ledger.collect({
               // The money never left: what it is counted in is not asked about.

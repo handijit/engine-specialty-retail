@@ -239,6 +239,54 @@ describe("a finished sale", () => {
   });
 });
 
+describe("money handed back from a till that holds less", () => {
+  const emptied = () => {
+    const shop = openCounter();
+    const milk = shop.stocked({ name: "Süt" });
+    const person = shop.save("party.contact", {
+      name: "Ayşe Yılmaz",
+      kind: "customer",
+    });
+    const sale = shop.sale(milk, 1, [cash(100)], { customer: person.id });
+    const [till] = shop.call<{ tills: { accountId: string }[] }>(
+      "treasury.session.read"
+    ).tills;
+    shop.call("treasury.expense", {
+      account: till?.accountId,
+      amount: tl(70),
+      description: "Kargo",
+    });
+    const { cart } = shop.call<{ cart: { version: number } }>(
+      "pos.sale.detail",
+      { sale: sale.id }
+    );
+    const input = { cart: sale.id, version: cart.version };
+    return { ...shop, input, person };
+  };
+
+  it("is asked about before a sale is cancelled, and written on a yes", () => {
+    const { call, held, input, refused } = emptied();
+    const asked = refused("pos.cart.void", input);
+    expect(asked.details).toMatchObject({ accept: "insufficient_balance" });
+    expect(asked.message).toContain("30,00");
+    expect(asked.message).toContain("Yine de kaydedilsin mi?");
+    // Nothing of it was written.
+    expect(held("Kasa")).toBe(tl(30));
+    expect(call("pos.sale.detail", { sale: input.cart })).toMatchObject({
+      sale: { status: "completed" },
+    });
+    call("pos.cart.void", { ...input, accept: ["insufficient_balance"] });
+    expect(held("Kasa")).toBe(tl(-70));
+  });
+
+  it("is not asked about when the customer leaves the money", () => {
+    const { call, debt, held, input, person } = emptied();
+    call("pos.cart.void", { ...input, keepMoney: true });
+    expect(held("Kasa")).toBe(tl(30));
+    expect(debt(person)).toBe(tl(-100));
+  });
+});
+
 it("takes a wrong collection back without a reason", () => {
   const shop = openCounter();
   const milk = shop.stocked({ name: "Süt" });

@@ -1,10 +1,7 @@
-import {
-  discountText,
-  parseDiscount,
-  saleDiscount,
-} from "@handijitcom/engine-specialty-retail";
+import type { Discount } from "@handijitcom/app-kit";
+import { saleDiscount } from "@handijitcom/engine-specialty-retail";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
-import { WriteButton } from "@handijitcom/app-kit/react";
+import { DiscountField, WriteButton } from "@handijitcom/app-kit/react";
 import type { CartSummary } from "@handijitcom/domain-pos";
 import {
   Alert,
@@ -14,7 +11,6 @@ import {
   FormGridItem,
   formatDateTime,
   formatMoney,
-  Input,
   Modal,
   MoneyInput,
   ScaledInput,
@@ -216,17 +212,16 @@ const DiscountDialog = ({
   readonly onClose: () => void;
 }): ReactElement => {
   const { cart } = register;
-  const [text, setText] = useState(() => {
-    if (cart === null) return "";
+  const [taken, setTaken] = useState((): Discount | null => {
+    if (cart === null) return null;
     const given = saleDiscount(cart);
     // Gold keeps it on its lines, each one's VAT base being its own.
     const { lineDiscount } = cart.totals;
     const isOnLines =
       given === null && lineDiscount > 0 && cart.lines.some(({ gold }) => gold);
-    return discountText(isOnLines ? { amount: lineDiscount } : given);
+    return isOnLines ? { amount: lineDiscount as never } : given;
   });
-  const limit = useLimit(text);
-  const read = parseDiscount(text);
+  const limit = useLimit(taken);
   return (
     <ActionDialog
       title="İskonto"
@@ -234,10 +229,7 @@ const DiscountDialog = ({
       testId="discount-dialog"
       fields={["discount", "reason"]}
       onClose={onClose}
-      check={() => ({
-        ...("error" in read ? { discount: read.error } : {}),
-        ...limit.check(),
-      })}
+      check={limit.check}
       onSubmit={async () => {
         const isDone = await limit.guard(() =>
           register.change("pos.cart.discount", ({ id, version }) => ({
@@ -247,7 +239,7 @@ const DiscountDialog = ({
               {
                 rate: null,
                 amount: null,
-                ...("value" in read ? read.value : null),
+                ...taken,
               },
               limit.reason
             ),
@@ -265,12 +257,7 @@ const DiscountDialog = ({
               error={problem("discount")}
             >
               {(props) => (
-                <Input
-                  {...props}
-                  autoComplete="off"
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                />
+                <DiscountField {...props} value={taken} onChange={setTaken} />
               )}
             </Field>
           </FormGridItem>

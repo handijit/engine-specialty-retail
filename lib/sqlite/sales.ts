@@ -26,6 +26,7 @@ import type {
 import type { PromotionService } from "@handijitcom/domain-promotion";
 import { createDailyCounter } from "@handijitcom/engine-kit/sqlite";
 
+import { askOfHandedBack } from "./handed-back";
 import type { Expired } from "./expired";
 import type { Gold, GoldBasis } from "./gold";
 import type { GoodsMoves } from "./goods";
@@ -603,11 +604,15 @@ const createSales = (
         stock.reverse({ type: TENDER_SOURCE, id: tender.id });
         return;
       }
-      for (const { id } of treasury.movements({
-        sourceType: PAYMENT_SOURCE,
-        sourceId: payment.id,
-      }).rows)
-        treasury.reverseMovement(id, { reason: cart.voidReason });
+      askOfHandedBack(
+        treasury,
+        treasury
+          .movements({ sourceType: PAYMENT_SOURCE, sourceId: payment.id })
+          .rows.flatMap(({ id }) =>
+            treasury.reverseMovement(id, { reason: cart.voidReason })
+          ),
+        world.answered()
+      );
     },
   };
 

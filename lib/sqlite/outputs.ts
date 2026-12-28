@@ -1,3 +1,5 @@
+import { workText } from "@handijitcom/engine-kit/sqlite";
+import { discountName } from "@handijitcom/app-kit";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
 import {
   commercialDocumentLiveData,
@@ -27,7 +29,6 @@ import {
   treasuryTemplates,
 } from "@handijitcom/domain-treasury";
 import {
-  discountName,
   saleDiscount,
   OUTPUT,
   OUTPUT_NAMES,
@@ -45,7 +46,7 @@ import { said } from "./goods";
 import type { GoodsDetail, Sales } from "./sales";
 import { goldOf } from "./sales";
 import { OWN_MONEY, ownMoney, registerSlips } from "./slips";
-import { SALE_SOURCE } from "./sources";
+import { CHARGE_SOURCE, SALE_SOURCE } from "./sources";
 import type { DayEndRow, ItemCount } from "./modules/treasury";
 import { TILL_KINDS } from "./world";
 import { daysOf } from "./file-names";
@@ -269,6 +270,22 @@ const registerOutputs = (
   const templates = treasuryTemplates();
   const receiptOf = (movement: string) =>
     treasury.receiptData(movement as never);
+  /** Who paid, how they are reached, and what the money closed: the sales and the debts by hand. */
+  const paidFor = (
+    movement: string
+  ): { partyPhone: string | null; purpose: string } => {
+    const { names, phone } = read.one<{ names: string; phone: string | null }>(
+      `SELECT c.phone_e164 AS phone, (SELECT json_group_array(w.name) FROM (
+            SELECT CASE d.source_type WHEN '${SALE_SOURCE}' THEN 'Satış ' || d.reference ELSE d.description END AS name
+              FROM party_allocation l JOIN party_movement d ON d.id = l.debit_id
+              WHERE l.credit_id = m.party_movement_id AND l.reversed_by IS NULL AND l.reversal_of IS NULL
+                AND d.source_type IN ('${SALE_SOURCE}', '${CHARGE_SOURCE}') ORDER BY d.date, d.id) w) AS names
+        FROM treasury_movement m LEFT JOIN party_account a ON a.id = m.party_account_id
+        LEFT JOIN party_contact c ON c.id = a.contact_id WHERE m.id = ?`,
+      movement
+    ) as { names: string; phone: string | null };
+    return { partyPhone: phone, purpose: workText(names) };
+  };
   outputs.register({
     code: OUTPUT.receipt,
     fileName: (movement) => {
@@ -292,7 +309,10 @@ const registerOutputs = (
       return `${kind === "payment" ? "Ödeme makbuzu" : (OUTPUT_NAMES[OUTPUT.receipt] as string)} ${number}`;
     },
     data: (movement, company) =>
-      receiptPrintData(receiptOf(movement), { company }),
+      receiptPrintData(receiptOf(movement), {
+        company,
+        ...paidFor(movement),
+      }),
     frozen: () => true,
     live: (movement) => receiptLiveData(receiptOf(movement)),
   });

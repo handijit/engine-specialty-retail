@@ -102,7 +102,10 @@ const CancelDialog = ({
   readonly description: string;
   /** What else is asked: how the money went back. */
   readonly children?: ReactNode;
-  readonly onSubmit: (reason: string) => Promise<void>;
+  readonly onSubmit: (
+    reason: string,
+    accept: readonly string[]
+  ) => Promise<void>;
 }): ReactElement => {
   const [reason, setReason] = useState("");
   return (
@@ -113,7 +116,7 @@ const CancelDialog = ({
       submitLabel={submitLabel}
       isDirty={reason.trim() !== ""}
       onClose={onClose}
-      onSubmit={() => onSubmit(reason.trim())}
+      onSubmit={(accept) => onSubmit(reason.trim(), accept)}
     >
       {() => (
         <>

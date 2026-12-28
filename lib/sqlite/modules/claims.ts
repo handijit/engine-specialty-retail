@@ -752,10 +752,13 @@ const claimsModule = (
           reason: IN.why,
           /** How the patient's money went back, one of the `refund.ways` of the detail. */
           refund: z.enum([AS_PAID, "cash", "transfer"]).default(AS_PAID),
+          accept: IN.accept,
         }),
         write: true,
-        run: ({ claim, reason: why, refund, version }) => {
-          claims.cancel(claim, version, { reason: why, refund });
+        run: ({ accept, claim, reason: why, refund, version }) => {
+          world.answering(accept, () => {
+            claims.cancel(claim, version, { reason: why, refund });
+          });
           return detail(claim);
         },
       }),

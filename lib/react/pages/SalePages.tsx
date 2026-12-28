@@ -605,12 +605,13 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
                 : "Ürünler stoğa döner. Kayıt iptal olarak kalır."
             }
             onClose={() => setDialog(null)}
-            onSubmit={async (reason) => {
+            onSubmit={async (reason, accept) => {
               await call("pos.cart.void", {
                 cart: id,
                 version: cart.version,
                 reason,
                 keepMoney: detail.keepable > 0 && money === "kept",
+                accept,
               });
               toast.success("İptal edildi.");
               setDialog(null);

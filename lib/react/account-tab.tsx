@@ -1,3 +1,5 @@
+import { EVERY_DAY } from "@handijitcom/app-kit";
+import type { Period } from "@handijitcom/app-kit";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   AccountState,
@@ -7,7 +9,7 @@ import {
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
-import type { FormRead, StatementRange } from "@handijitcom/app-kit/react";
+import type { FormRead } from "@handijitcom/app-kit/react";
 import { today } from "@handijitcom/date";
 import { CURRENCIES } from "@handijitcom/engine-specialty-retail";
 import {
@@ -27,6 +29,7 @@ import { ActionDialog, CancelDialog } from "./action-dialog";
 import { readColumns, useCellSave } from "./cells";
 import { moneyOf } from "./kit";
 import type { Route } from "./routes";
+import { HandDebtDialog } from "./hand-debt";
 import type { Balances } from "./settle";
 
 type Debt = {
@@ -51,6 +54,10 @@ type StatementLine = {
   readonly document: string;
   readonly documentId: string;
   readonly label: string;
+  /** Its number alone, what it is and what it was for: a cell of the table each. */
+  readonly no: string;
+  readonly type: string;
+  readonly description: string;
   readonly debit: number;
   readonly credit: number;
   readonly balance: number;
@@ -121,9 +128,6 @@ const BalanceCard = ({
   </ContentCard>
 );
 
-/** The statement opens on every movement; a period is chosen by whoever wants one. */
-const EVERY_DAY: StatementRange = { from: "", to: "" };
-
 /** A payment on the statement: its receipt, or the payment taken back when it was wrong. */
 const MoneyLineDialog = ({
   currency,
@@ -191,9 +195,11 @@ const AccountTab = ({
   accounts,
   contact,
   isSupplier = false,
+  name,
   onChanged,
 }: {
   readonly contact: string;
+  readonly name: string;
   readonly accounts: readonly Account[];
   readonly isSupplier?: boolean;
   readonly onChanged: () => void;
@@ -201,14 +207,15 @@ const AccountTab = ({
   const { call, excel, print } = useEngine();
   const navigation = useNavigation<Route>();
   const [chosen, setChosen] = useState<string | null>(null);
-  const [range, setRange] = useState(EVERY_DAY);
+  const [range, setRange] = useState<Period>(EVERY_DAY);
   const period = {
-    ...(range.from === "" ? {} : { from: range.from }),
-    ...(range.to === "" ? {} : { to: range.to }),
+    ...(range.from === null ? {} : { from: range.from }),
+    ...(range.to === null ? {} : { to: range.to }),
   };
   const saveCell = useCellSave(onChanged);
   const [undone, setUndone] = useState<StatementLine | null>(null);
   const [money, setMoney] = useState<StatementLine | null>(null);
+  const [debt, setDebt] = useState<string | null>(null);
   // The account that has something on it is shown first.
   const currency =
     chosen ?? accounts.find(({ balance }) => balance !== 0)?.currency ?? "TRY";
@@ -242,6 +249,8 @@ const AccountTab = ({
       case "collection":
       case "payment":
         return () => setMoney(line);
+      case "charge":
+        return () => setDebt(documentId);
       default:
         return undefined;
     }
@@ -322,8 +331,10 @@ const AccountTab = ({
             debit: line.debit,
             credit: line.credit,
             balance: line.balance,
+            type: line.type,
+            description: line.description,
             document: {
-              label: line.label,
+              label: line.no,
               ...(onOpen === undefined ? {} : { onOpen }),
             },
           };
@@ -336,7 +347,7 @@ const AccountTab = ({
         error={statement.error}
         onRetry={statement.reload}
         emptyText={
-          range.from === "" && range.to === ""
+          range.from === null && range.to === null
             ? "Henüz hareket yok."
             : "Bu tarihler arasında hareket yok."
         }
@@ -367,6 +378,18 @@ const AccountTab = ({
           onPrint={() => print({ output: "receipt", record: money.documentId })}
           onTakenBack={() => {
             setMoney(null);
+            onChanged();
+          }}
+        />
+      )}
+      {debt === null ? null : (
+        <HandDebtDialog
+          owner={{ contact }}
+          name={name}
+          debt={debt}
+          onClose={() => setDebt(null)}
+          onDone={() => {
+            setDebt(null);
             onChanged();
           }}
         />

@@ -9,6 +9,7 @@ import type {
 } from "@handijitcom/domain-party";
 import { PARTY_RECORD_TYPES, PARTY_TEXTS } from "@handijitcom/domain-party";
 import { customerStatement } from "@handijitcom/domain-party/sqlite";
+import { workText } from "@handijitcom/engine-kit/sqlite";
 
 import {
   CHARGE_SOURCE,
@@ -76,17 +77,43 @@ const createAccounts = ({
   /** A purchase opens the page it came from: the goods received, or the list sent back. */
   const purchase: StatementSource = (documentId) => {
     const row = read.one(
-      `SELECT CASE d.type WHEN 'purchase_return' THEN 'Alış iadesi ' ELSE 'Alış faturası ' END
-          || COALESCE(NULLIF(d.external_ref, ''), d.number) AS label,
+      `SELECT CASE d.type WHEN 'purchase_return' THEN 'Alış iadesi' ELSE 'Alış faturası' END AS type,
+          COALESCE(NULLIF(d.external_ref, ''), d.number) AS number,
+          (SELECT json_group_array(n.description) FROM (SELECT description FROM commercialdocument_line
+            WHERE document_id = d.id ORDER BY position) n) AS names,
           CASE WHEN r.id IS NOT NULL THEN 'receiving' WHEN l.id IS NOT NULL THEN 'return-list' ELSE 'purchase' END
             AS document,
           COALESCE(r.id, l.id, d.id) AS documentId
         FROM commercialdocument_document d LEFT JOIN retail_receiving r ON r.document_id = d.id
         LEFT JOIN retail_return_list l ON l.document_id = d.id WHERE d.id = ?`,
       documentId
-    ) as { label: string; document: string; documentId: string };
-    return { ...row, number: row.label };
+    ) as {
+      type: string;
+      number: string;
+      names: string;
+      document: string;
+      documentId: string;
+    };
+    const { names, number, type, ...opened } = row;
+    return {
+      ...opened,
+      number,
+      label: `${type} ${number}`,
+      type,
+      description: workText(names),
+    };
   };
+  /** What was sold: "Süt, Ekmek". */
+  const soldIn = (cart: string): string =>
+    workText(
+      (
+        read.one<{ names: string }>(
+          `SELECT json_group_array(l.name) AS names FROM (SELECT name FROM pos_cart_line
+            WHERE cart_id = ? AND deleted_at IS NULL ORDER BY seq) l`,
+          cart
+        ) as { names: string }
+      ).names
+    );
   /** The invoice a sale has now: it is named on the sale's own line. */
   const invoiceOf = (cart: string): string | undefined =>
     read.one<{ number: string }>(
@@ -116,6 +143,7 @@ const createAccounts = ({
       documentId,
       number,
       label: `Fatura ${number}`,
+      type: "Fatura",
     };
   };
   /**
@@ -129,6 +157,7 @@ const createAccounts = ({
       documentId,
       number: "",
       label: OWN_KINDS[kind] as string,
+      type: OWN_KINDS[kind] as string,
     });
   const sources = new Map<string, StatementSource>([
     [PARTY_RECORD_TYPES.movement, ownKind("movement")],
@@ -138,33 +167,37 @@ const createAccounts = ({
       SALE_SOURCE,
       (documentId, row) => {
         const invoice = invoiceOf(documentId);
+        const type = row.kind === "return" ? "İade" : "Satış";
+        const named = invoice === undefined ? [] : [`Fatura ${invoice}`];
         return {
           document: "sale",
           documentId,
           number: row.documentLabel,
-          label: [
-            `${row.kind === "return" ? "İade" : "Satış"} ${row.documentLabel}`,
-            ...(invoice === undefined ? [] : [`Fatura ${invoice}`]),
-          ].join(" · "),
+          label: [`${type} ${row.documentLabel}`, ...named].join(" · "),
+          type,
+          description: [soldIn(documentId), ...named]
+            .filter((text) => text !== "")
+            .join(" · "),
         };
       },
     ],
     [
       CHARGE_SOURCE,
       // It goes by what was written of it, and opens its window.
-      (documentId, { id }) => ({
-        document: "charge",
-        documentId,
-        number: "",
-        label: chargeName(
-          (
-            read.one<{ description: string }>(
-              "SELECT description FROM party_movement WHERE id = ?",
-              id
-            ) as { description: string }
-          ).description
-        ),
-      }),
+      (documentId, { id }) => {
+        const { description } = read.one<{ description: string }>(
+          "SELECT description FROM party_movement WHERE id = ?",
+          id
+        ) as { description: string };
+        return {
+          document: "charge",
+          documentId,
+          number: "",
+          label: chargeName(description),
+          type: "Borç",
+          description,
+        };
+      },
     ],
     [PERIOD_SOURCE, period],
     [DOCUMENT_SOURCE, purchase],
@@ -175,6 +208,7 @@ const createAccounts = ({
         documentId,
         number: "",
         label: "Hurda teslimi",
+        type: "Hurda teslimi",
       }),
     ],
   ]);
@@ -231,6 +265,7 @@ const createAccounts = ({
                   documentId: id,
                   number,
                   label: `Fatura ${number}`,
+                  type: "Fatura",
                 };
                 if (cancelledAt === null)
                   return isOnAccount(origin?.id, accountId) ? [] : [cut];
@@ -247,6 +282,7 @@ const createAccounts = ({
                         date: cancelledOn,
                         postedAt: cancelledAt,
                         label: `Fatura ${number} iptal edildi`,
+                        type: "Fatura iptali",
                       },
                     ];
               }),

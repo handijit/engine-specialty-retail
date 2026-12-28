@@ -248,6 +248,7 @@ const InstitutionPage: FC<{ readonly id: string }> = ({ id }) => {
             content: (
               <AccountTab
                 contact={id}
+                name={institution.name}
                 accounts={accounts}
                 onChanged={changed}
               />

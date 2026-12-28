@@ -604,6 +604,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
               <AccountTab
                 isSupplier
                 contact={id}
+                name={supplier.name}
                 accounts={accounts}
                 onChanged={changed}
               />

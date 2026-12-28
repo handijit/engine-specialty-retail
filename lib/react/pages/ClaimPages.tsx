@@ -1025,12 +1025,13 @@ const CancelClaimDialog = ({
       description="Verilen ilaçlar stoğa, alınan para kasaya geri işlenir."
       submitLabel="İptal et"
       onClose={onClose}
-      onSubmit={async (reason) => {
+      onSubmit={async (reason, accept) => {
         await call("claims.claim.cancel", {
           claim: claim.id,
           version: claim.version,
           reason,
           ...(refund === null ? {} : { refund: way }),
+          accept,
         });
         toast.success("Reçete iptal edildi.");
         onDone();

@@ -32,6 +32,7 @@ import { useState } from "react";
 
 import { readColumns, useRecordColumns, anyOf } from "../cells";
 import { Link } from "../links";
+import { HandDebtDialog } from "../hand-debt";
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
 import { CollectFor } from "../collect";
 import {
@@ -653,7 +654,7 @@ const ReportsTab = ({ person }: { readonly person: string }): ReactElement => {
   );
 };
 
-type PersonDialog = "collect" | "edit" | "merge" | "gold" | "remove";
+type PersonDialog = "charge" | "collect" | "edit" | "merge" | "gold" | "remove";
 
 /** Bir müşteri ya da hasta: who they are, what they owe, what they bought. */
 const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
@@ -700,6 +701,14 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     close();
     setRound(round + 1);
   };
+  const Charge = (
+    <HandDebtDialog
+      owner={{ contact: id }}
+      name={person.name}
+      onClose={close}
+      onDone={changed}
+    />
+  );
   const Collect = hasGold ? (
     <SettleAccountDialog
       person={person}
@@ -784,6 +793,12 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                 },
               ]
             : []),
+          {
+            id: "charge",
+            label: "Borç yaz",
+            isWrite: true,
+            onSelect: () => setDialog("charge"),
+          },
           ...(person.kind === "customer"
             ? [
                 {
@@ -875,6 +890,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             content: (
               <AccountTab
                 contact={id}
+                name={person.name}
                 accounts={accounts}
                 onChanged={changed}
               />
@@ -917,6 +933,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         ]}
       />
       {dialog === "collect" && !read.isLoading ? Collect : null}
+      {dialog === "charge" ? Charge : null}
       {dialog === "gold" ? (
         <GoldMovementDialog person={person} onClose={close} onDone={changed} />
       ) : null}

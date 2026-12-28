@@ -30,7 +30,7 @@ type World = TestWorld & {
   readonly request: () => string;
   /** The lines of finished slips as they were first seen. */
   readonly sold: Map<string, string>;
-  /** The lira till was left short by what was taken back, which is never refused. */
+  /** The lira till was left short by a mistake undone: no money moved, so nothing is asked. */
   isShort: boolean;
 };
 
@@ -306,8 +306,7 @@ const SHORT_TILL = `SELECT b.balance FROM treasury_balance b JOIN treasury_accou
 const step = (world: World, taken: WorldStep): unknown => {
   const answer = exec(world, taken);
   world.isShort =
-    (world.isShort || TAKES_BACK.has(taken.op)) &&
-    world.read(SHORT_TILL).length > 0;
+    (world.isShort || taken.op === "undo") && world.read(SHORT_TILL).length > 0;
   if (TAKES_BACK.has(taken.op))
     for (const day of world.past.keys())
       world.past.set(day, reportsOn(world, day));
@@ -346,7 +345,7 @@ const invariants: readonly Invariant<World>[] = [
       COALESCE((SELECT SUM(m.amount) FROM treasury_movement m WHERE m.account_id = b.account_id), 0)`
   ),
   {
-    name: "the lira till never goes under zero unasked, but by a mistake taken back",
+    name: "the lira till never goes under zero unasked, but by a mistake undone",
     check: (world) =>
       world.isShort
         ? []

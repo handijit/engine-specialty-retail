@@ -10,21 +10,39 @@ What somebody who knows no computers gets wrong, on every screen: it is asked ab
 
 ### Added
 
+- `dashboard.bar` and the program's `bar`: the bottom bar's figures (sales of the day, till, bank, what is owed both ways,
+  low stock, expiring), each the total of the list it opens. "Bugünkü satışlar" on Kasa lists the day's sales and returns.
 - The engine asks before it writes something unusual and takes "Evet" as the answer (`details.accept`, sent back as `accept`):
   a price of the day a tenth off the last one or a sale price under the purchase price, scrap over 1.000 g, a loss over
   25 %, more money than the gold is worth, a gold count far from what is held, a prescription's shares far from its
   medicines, an approval number used before or without a digit, a controlled medicine written as Normal, medicines the
   shelf does not have, boxes past their day, more kept for a patient than there is, a month billed before it is over.
+- "Son gün sonunu geri al" on "Gün sonları" (`treasury.day.reopen`): the last day's end is taken back with its differences
+  and its gold count, and the day goes on, with the sales made since in it.
 - Taken back in their place: a finished count, an approval or a refusal of a prescription, an institution's month before
   and after its invoice (once that is cancelled), a deduction, an İTS notice said to be done, medicines lent and closed,
   a payment on the person's own page. The stock of a product is corrected on its card.
 - A prescription cancelled after its till closed asks how the money goes back: as it was paid, in cash or by transfer.
 - Medicines with a data matrix are lent, thrown away and sent back by their box.
 - Suppliers and patients are added where they are picked.
+- The company's bank accounts (Ayarlar › Firma, engine-kit 2.30) are printed on what asks for money, as the repair slip does; the IBAN of a bank account is offered there.
+- A new card with the name and number of one already there is a question (`same_person`), not a second card.
+- Every output names its file: whose it is, what it is, and which one or which days (doc-template 1.9).
 
 ### Changed
 
+- Account statements open with every movement, the newest state at the end; a period is chosen by whoever wants one.
+- A price rule, a sales restriction and a depot no longer ask for a code; an unwritten one is numbered.
+- A new repair asks for the stone, its state and the estimated fee on the form itself, not under more.
+- The tabs of a record's page are in the route: going back returns to the tab that was open.
+- A sale's slip, an invoice and a delivery slip tell their own total, what was paid for it and what is left; the
+  customer's older debts are on the account statement only. A slip given before prints again as it was.
 - A reason is asked for a cancellation, never demanded.
+- A till that would go below nothing, more collected than is owed and a count 1.000 or more off are questions, answered
+  by pressing again; the till's text says what it holds. Money is not written for a day that has not come.
+- "Tediye makbuzu" is "Ödeme makbuzu", "Mutabakat mektubu" is asked for as "Hesabı onaylatma yazısı", and what a milyem
+  is stands under its box.
+- An invoice has no VAT column: VAT is in the totals only.
 - Goods sold by the piece take no half: 3,5 is refused, not rounded.
 - "Fatura kes" on a sale is "Fatura hazırla": the invoice is issued on its own page.
 - An invoice of a sale on account says what is still owed of it, and an invoice of gold its grams and its labour, as the
@@ -32,6 +50,9 @@ What somebody who knows no computers gets wrong, on every screen: it is asked ab
 - A doctor and an e-prescription number are asked for a controlled medicine.
 - The day's end asks nothing of coins and scrap the shop has none of, and "Gün sonları" names what gold was off.
 - "Önceki günü kopyala" fills only the prices that are empty, and says when there are none.
+- The question window is app-kit 8.31's: "Düzelt" is the main button and goes back to the field, "Evet, yine de" writes.
+- An invoice is named on the line of what it was cut for, "Satış … · Fatura …"; it has a line of its own only when the sale was paid at the till.
+- app-kit 8.31, electron 2.9, engine-kit 2.30, doc-template 1.9, ui 4.29.
 
 ### Fixed
 
@@ -43,6 +64,7 @@ What somebody who knows no computers gets wrong, on every screen: it is asked ab
 - A piece that comes back goes to the shelf it was sold from.
 - "Hesabı kapalı" stood beside a debt of gold.
 - The warning over a discount or a payment stayed after what it was about was put right.
+- The goods received, the count and the list sent back have a box only for what is filled in.
 
 ## [1.0.13] - 2026-12-28
 

@@ -482,7 +482,10 @@ const repairsModule = (
             const { version: seen } = sales.pos.carts.get(cart) as {
               version: number;
             };
-            sales.pos.carts.void(cart, seen, why);
+            // Nothing was delivered, so no money was handed back: there is nothing to ask.
+            world.answering(["insufficient_balance"], () =>
+              sales.pos.carts.void(cart, seen, why)
+            );
           }
           move(order.id, "reopen", why);
           move(order.id, "complete");

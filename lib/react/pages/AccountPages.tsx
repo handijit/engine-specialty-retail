@@ -50,6 +50,7 @@ type Account = {
   readonly name: string;
   readonly kind: "cash" | "bank" | "pos";
   readonly currency: string;
+  readonly bank_name: string | null;
   readonly iban: string | null;
   readonly balance: number;
   readonly is_active: boolean;
@@ -619,7 +620,14 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
                       value={moneyOf(account.balance, currency)}
                     />
                     {account.kind === "bank" ? (
-                      <Fact label="IBAN" value={account.iban} span={6} />
+                      <>
+                        <Fact
+                          label="Banka"
+                          value={account.bank_name}
+                          span={6}
+                        />
+                        <Fact label="IBAN" value={account.iban} span={6} />
+                      </>
                     ) : null}
                   </FormGrid>
                 </ContentCard>
