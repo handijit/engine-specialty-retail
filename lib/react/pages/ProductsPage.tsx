@@ -880,6 +880,7 @@ const ProductsPage: FC<{ readonly tab?: string }> = ({ tab = "all" }) => {
     activeId: tab,
     onChange: (id: string) => navigation.replace({ view: "products", tab: id }),
     items: [
+      { id: "all", label: "Tümü", count: products ?? null },
       { id: "critical", label: "Kritik stok", count: critical ?? null },
       { id: "labels", label: "Etiket bekleyen", count: labels ?? null },
       ...(has("expiry")
@@ -894,7 +895,6 @@ const ProductsPage: FC<{ readonly tab?: string }> = ({ tab = "all" }) => {
       ...(hasClaims
         ? [{ id: "debts", label: "Emanet ve borç", count: debts ?? null }]
         : []),
-      { id: "all", label: "Tümü", count: products ?? null },
       ...panels.map(({ id, label }) => ({ id, label })),
     ],
   };
