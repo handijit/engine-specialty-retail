@@ -38,6 +38,7 @@ import type {
   VariantId,
 } from "@handijitcom/domain-product";
 import { companyVatRate, VAT_RATE_SETTING } from "@handijitcom/app-kit";
+import { createPosService } from "@handijitcom/domain-pos/sqlite";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
 import type { ProductService } from "@handijitcom/domain-product/sqlite";
 import { instantToZonedTime } from "@handijitcom/date";
@@ -81,6 +82,9 @@ import type {
   SettingStore,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { createCardFollow } from "./card-follow";
+import type { CardFollow } from "./card-follow";
+import { RETAIL_MIGRATION_CHAIN } from "./chain";
 import { createMerge } from "./contact-merge";
 import { DOCUMENT_RULES } from "./document-rules";
 import { createReader, refuse } from "./kit";
@@ -193,6 +197,8 @@ type RetailWorld = EngineWorld & {
   readonly employee: EmployeeService;
   readonly invoices: SalesInvoices;
   readonly contacts: ContactRecordService;
+  /** What waits for a person follows their card. */
+  readonly cards: CardFollow;
   readonly product: ProductService;
   readonly stock: StockService;
   readonly item: StockItem;
@@ -389,11 +395,12 @@ const createWorld = (
     },
     onAccountMerge: moved("party.account"),
     onContactMerge: moved("party.contact"),
+    tables: RETAIL_MIGRATION_CHAIN.flatMap(({ tables }) => tables),
     onContactUnmerge: () => {
       for (const scan of registry.scans) scan();
     },
   });
-  const contacts = contactRecordService(party, {
+  const people = contactRecordService(party, {
     context: data,
     today: clock.today,
     keyedBy: "contact",
@@ -415,6 +422,13 @@ const createWorld = (
     },
     rateOf: (currency) => rateOf(currency),
   });
+  const contacts: ContactRecordService = {
+    ...people,
+    save: (save, previous) => {
+      const write = () => people.save(save, previous);
+      return save.id === null ? write() : cards.through([save.id], write);
+    },
+  };
   /** A currency's lira rate now, as the day's table has it; null when nobody wrote one. */
   const rateOf = (currency: string): Rate6 | null => {
     const row = read.one<{ buy: number | null; sell: number | null }>(
@@ -469,6 +483,27 @@ const createWorld = (
     documents,
     treasury,
     employee,
+  });
+
+  const carts = createPosService(data).carts;
+  const waitingCarts = `FROM pos_cart WHERE customer_type = 'party.contact'
+    AND status IN ('open', 'held') AND deleted_at IS NULL`;
+  const cards = createCardFollow(data, documents, {
+    follow: (contact, renewed) => {
+      for (const cart of read.all<{
+        id: string;
+        version: number;
+        customer_name: string;
+      }>(
+        `SELECT id, version, customer_name ${waitingCarts} AND customer_id = ?`,
+        contact
+      )) {
+        const customerName = renewed("name", cart.customer_name);
+        if (customerName !== cart.customer_name)
+          carts.update(cart.id, cart.version, { customerName });
+      }
+    },
+    waiting: `SELECT customer_id AS id ${waitingCarts}`,
   });
 
   const shop = (): WarehouseId => {
@@ -583,6 +618,7 @@ const createWorld = (
       },
     }),
     contacts,
+    cards,
     product,
     stock,
     item,

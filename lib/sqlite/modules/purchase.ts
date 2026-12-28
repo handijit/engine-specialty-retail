@@ -115,6 +115,7 @@ const purchaseModule = (
   }
 ): OperationTable => {
   const {
+    cards,
     clock,
     contacts,
     data,
@@ -670,7 +671,9 @@ const purchaseModule = (
     if (order === undefined)
       return openWith("manual", draftOf(supplier, number, date, []));
     refuseTwice(world.accountOf(supplier), number);
-    const draft = documents.convert([order], "purchase_invoice", { date });
+    const draft = cards.renew(
+      documents.convert([order], "purchase_invoice", { date })
+    );
     if (number !== "")
       documents.updateDraft(draft.id, draft.version, { externalRef: number });
     return openWith("order", draft.id);

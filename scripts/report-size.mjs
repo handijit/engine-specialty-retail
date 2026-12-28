@@ -8,7 +8,8 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // screens, all of it the engine's own code; GitHub's gzip comes out a little larger.
 const BUDGETS = {
   "build/index.mjs": 39_700,
-  "build/sqlite.mjs": 142_600,
+  // 1.0.13 measures 143_191 B: drafts and held slips follow their card; about 1 % is left.
+  "build/sqlite.mjs": 144_700,
   "build/react.mjs": 144_500,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 4_500,

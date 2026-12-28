@@ -56,6 +56,7 @@ import type { RetailSampleScript } from "./sample-script";
 import { hasOwnProducts, installSetup } from "./sector-setup";
 import type { RetailSetupScript } from "./sector-setup";
 import { createUsages } from "./usages";
+import { FOLLOWED_SETTING } from "./card-follow";
 import { createWorld } from "./world";
 import type { RetailWorld } from "./world";
 
@@ -175,6 +176,11 @@ const createRetailDataHost = ({
       if (program.isModuleOn("claims")) installNotices(world);
       if (program.isModuleOn("idcheck")) installIdRule(world);
       installSetup(world, operations, sector.setup);
+      if (world.settings.entry(FOLLOWED_SETTING).version === null)
+        world.context.transaction(() => {
+          world.cards.catchUp();
+          world.settings.save(FOLLOWED_SETTING, true);
+        });
       return operations;
     },
   });

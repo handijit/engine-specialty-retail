@@ -18,6 +18,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { PeopleAccounts } from "../account";
+import { keptBy } from "../card-follow";
 import { IN, page, refuse } from "../kit";
 import { SCRAP_SOURCE } from "../sources";
 import { hit } from "../world";
@@ -40,6 +41,7 @@ const partyModule = (
   { accounts }: { readonly accounts: PeopleAccounts }
 ): OperationTable => {
   const {
+    cards: follow,
     clock,
     contacts,
     data,
@@ -289,11 +291,13 @@ const partyModule = (
             refuse("INVALID", "İki ayrı kişi seçin.", { field: "merge" });
           need(keep);
           need(merge);
-          cards.merge({
-            keepId: keep as ContactId,
-            mergeId: merge as ContactId,
-            mergeVersion: version,
-          });
+          follow.through([merge, keep], () =>
+            cards.merge({
+              keepId: keep as ContactId,
+              mergeId: merge as ContactId,
+              mergeVersion: version,
+            })
+          );
           return need(keep);
         },
       }),
@@ -306,7 +310,11 @@ const partyModule = (
         input: z.object({ merge: IN.id }),
         write: true,
         run: ({ merge }) => {
-          cards.unmerge({ mergeId: merge as ContactId });
+          // Never merged: domain-party says so.
+          const kept = keptBy(data, merge);
+          follow.through(kept === null ? [] : [merge, kept], () =>
+            cards.unmerge({ mergeId: merge as ContactId })
+          );
           return need(merge);
         },
       }),

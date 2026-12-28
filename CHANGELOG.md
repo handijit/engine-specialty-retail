@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.13] - 2026-12-28
+
+### Fixed
+
+- What still waits for a person follows their card: an invoice's or an order's draft takes the new name, address, tax
+  number, e-mail and phone, and a slip put aside the new name, in the step that saves the card. It kept the old ones, and could
+  be issued to them.
+- The same as two cards are made one: a draft of the card that went was still made out to a card that is no more. Taken
+  back, each has their own again, also when the card that stayed was renamed meanwhile. What was issued or finished says
+  what it said, and what is written otherwise by hand stays.
+- A purchase begun from an order of before says the supplier's card as it is that day.
+- A file of an earlier version is put right once, as it is opened: only what the journal proves was the card's own.
+
 ## [1.0.12] - 2026-12-28
 
 ### Fixed
