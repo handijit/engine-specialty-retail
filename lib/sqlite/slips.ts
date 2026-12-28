@@ -5,8 +5,6 @@ import {
   OUTPUT_NAMES,
 } from "@handijitcom/engine-specialty-retail";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
-import { ACCOUNT_LINE_PARTIAL } from "@handijitcom/domain-party";
-import type { AccountLine } from "@handijitcom/domain-party";
 import { POS_TEXTS } from "@handijitcom/domain-pos";
 
 import { serialsOf } from "./claims";
@@ -32,6 +30,17 @@ const signs = (...titles: readonly string[]): string =>
 /** A slip in the customer's hand is no fiscal document: it says so in the sale slip's own words. */
 const NOT_FISCAL = `<p class="hd-note">${POS_TEXTS.print.notice}</p>`;
 
+/**
+ * What was paid for the paper's own work and what is left of it. The customer's other debts are on
+ * the account statement only.
+ */
+const OWN_MONEY = `{{#if money}}
+<table class="hd-totals">
+{{#if money.paid}}<tr><td>Ödenen</td><td class="num">{{money.paid | money}}</td></tr>{{/if}}
+{{#if money.left}}<tr><td>Kalan</td><td class="num">{{money.left | money}}</td></tr>{{/if}}
+</table>
+{{/if}}`;
+
 /** Tamir ve emanet fişi: what was left and at what weight; at the end, what was taken back. */
 const JOB_SOURCE = `{{> letterhead}}
 {{#if stamp}}<p class="hd-note"><strong>{{stamp}}</strong></p>{{/if}}
@@ -49,10 +58,20 @@ ${facts(
 )}
 {{#if delivered}}<p>Ürünü yazılı gramla teslim aldım.</p>
 ${signs("Teslim alan (ad, imza)")}
-${ACCOUNT_LINE_PARTIAL}{{/if}}{{#if waiting}}<p>Ürün, yazılı gram, taş ve durumla {{kind}} için teslim alınmıştır.{{#if fee}} Tahmini bedel {{fee | money}}; aşılacaksa önce size sorulur.{{/if}}{{#if dueOn}} Teslim günü {{dueOn | day}}.{{/if}} Ürünü alırken bu fişi getiriniz; fişi kaybederseniz kimliğinizle başvurunuz.</p>
+${OWN_MONEY}{{/if}}{{#if waiting}}<p>Ürün, yazılı gram, taş ve durumla {{kind}} için teslim alınmıştır.{{#if fee}} Tahmini bedel {{fee | money}}; aşılacaksa önce size sorulur.{{/if}}{{#if dueOn}} Teslim günü {{dueOn | day}}.{{/if}} Ürünü alırken bu fişi getiriniz; fişi kaybederseniz kimliğinizle başvurunuz.</p>
 ${signs("Teslim eden", "Teslim alan")}{{/if}}
+{{#if fee}}{{> payment}}{{/if}}
 ${NOT_FISCAL}
 {{> footer}}`;
+
+/** What was paid for a paper's own work and what is left of it (`OWN_MONEY`). */
+const ownMoney = (
+  whole: number,
+  left: number
+): { readonly paid: number; readonly left: number } => ({
+  paid: whole - left,
+  left,
+});
 
 /** Reçete arkası satış dökümü. */
 const CLAIM_SOURCE = `{{> letterhead}}
@@ -172,16 +191,9 @@ const registerSlips = (
   world: RetailWorld,
   {
     claims,
-    lineOf,
     openOf,
   }: {
     readonly claims: Claims;
-    /** The account line of a sale's paper. */
-    readonly lineOf: (
-      account: string,
-      whole: number,
-      left: number
-    ) => AccountLine;
     readonly openOf: (cart: string) => number;
   }
 ): void => {
@@ -206,6 +218,11 @@ const registerSlips = (
     );
   outputs.register({
     code: OUTPUT.repairSlip,
+    fileName: (id, _params, printed) => ({
+      of: (printed["customer"] ?? null) as string | null,
+      document: jobOf(id).status === "delivered" ? "Teslim fişi" : "Kabul fişi",
+      detail: jobOf(id).number as string,
+    }),
     layouts: {
       "receipt-80": template(OUTPUT.repairSlip, "receipt-80", JOB_SOURCE),
       A5: template(OUTPUT.repairSlip, "A5", JOB_SOURCE),
@@ -238,13 +255,9 @@ const registerSlips = (
         waiting: !isGiven,
         fee: job.fee,
         dueOn: job.due_on,
-        account:
+        money:
           isGiven && job.cart_id !== null
-            ? lineOf(
-                job.account as string,
-                job.paid as number,
-                openOf(job.cart_id as string)
-              )
+            ? ownMoney(job.paid as number, openOf(job.cart_id as string))
             : null,
       };
     },
@@ -270,6 +283,11 @@ const registerSlips = (
     );
   outputs.register({
     code: OUTPUT.claimBack,
+    fileName: (id) => ({
+      of: claimOf(id).patient as string,
+      document: OUTPUT_NAMES[OUTPUT.claimBack] as string,
+      detail: claimOf(id).no as string,
+    }),
     layouts: { A5: template(OUTPUT.claimBack, "A5", CLAIM_SOURCE) },
     title: (id) =>
       `${OUTPUT_NAMES[OUTPUT.claimBack] as string} ${claimOf(id).no as string}`,
@@ -340,7 +358,14 @@ const registerSlips = (
     );
   outputs.register({
     code: OUTPUT.periodSummary,
+    fileName: (id) => ({
+      of: periodOf(id).institution as string,
+      document: OUTPUT_NAMES[OUTPUT.periodSummary] as string,
+      detail: periodOf(id).period as string,
+    }),
     layouts: { A4: template(OUTPUT.periodSummary, "A4", PERIOD_SOURCE) },
+    title: (_id, _params, printed) =>
+      `${OUTPUT_NAMES[OUTPUT.periodSummary] as string} · ${(printed["document"] as { subtitle: string }).subtitle}`,
     data: (id, company) => {
       const period = periodOf(id);
       const rows = read.all<StoredRow>(
@@ -400,9 +425,16 @@ const registerSlips = (
 
   outputs.register({
     code: OUTPUT.depositSlip,
+    fileName: (_id, _params, printed) => ({
+      of: printed["customer"] as string,
+      document: OUTPUT_NAMES[OUTPUT.depositSlip] as string,
+      detail: printed["day"] as string,
+    }),
     layouts: {
       "receipt-80": template(OUTPUT.depositSlip, "receipt-80", DEPOSIT_SOURCE),
     },
+    title: (_id, _params, printed) =>
+      `${OUTPUT_NAMES[OUTPUT.depositSlip] as string} · ${printed["customer"] as string}`,
     data: (id, company) => {
       const debt = one(
         `SELECT d.*, c.name AS customer FROM retail_item_debt d JOIN party_contact c ON c.id = d.contact_id
@@ -432,6 +464,12 @@ const registerSlips = (
 
   outputs.register({
     code: OUTPUT.privacyNotice,
+    title: (_id, _params, printed) =>
+      `${OUTPUT_NAMES[OUTPUT.privacyNotice] as string} · ${printed["customer"] as string}`,
+    fileName: (_id, _params, printed) => ({
+      of: printed["customer"] as string,
+      document: OUTPUT_NAMES[OUTPUT.privacyNotice] as string,
+    }),
     layouts: { A4: template(OUTPUT.privacyNotice, "A4", PRIVACY_SOURCE) },
     data: (id, company) => ({
       company,
@@ -454,4 +492,4 @@ const registerSlips = (
   });
 };
 
-export { registerSlips };
+export { OWN_MONEY, ownMoney, registerSlips };

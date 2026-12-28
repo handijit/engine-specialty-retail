@@ -59,6 +59,7 @@ const FIELDS = [
   "name",
   "kind",
   "currency",
+  "bank_name",
   "iban",
   "commission_ppm",
   "settlement_days",
@@ -70,6 +71,7 @@ const FIELDS = [
 const FOREIGN_FIELDS: readonly string[] = ["currency", "opening_rate"];
 const EDIT_FIELDS = [
   "name",
+  "bank_name",
   "iban",
   "commission_ppm",
   "settlement_days",

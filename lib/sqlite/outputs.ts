@@ -1,4 +1,3 @@
-import type { Kurus } from "@handijitcom/decimal";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
 import {
   commercialDocumentLiveData,
@@ -7,28 +6,20 @@ import {
 } from "@handijitcom/domain-commercial-document";
 import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
 import {
-  ACCOUNT_LINE_PARTIAL,
-  accountLine,
   accountStatementData,
   accountStatementFile,
   accountStatementTemplate,
   statementDocumentData,
   statementTemplate,
 } from "@handijitcom/domain-party";
-import type {
-  AccountId,
-  AccountLine,
-  Contact,
-  ContactId,
-} from "@handijitcom/domain-party";
+import type { Contact, ContactId } from "@handijitcom/domain-party";
 import {
+  POS_TEXTS,
   saleSlipData,
   saleSlipLive,
   saleSlipTemplate,
 } from "@handijitcom/domain-pos";
 import type { Cart, Payment } from "@handijitcom/domain-pos";
-  discountName,
-  saleDiscount,
 import {
   receiptLiveData,
   receiptPrintData,
@@ -36,6 +27,8 @@ import {
   treasuryTemplates,
 } from "@handijitcom/domain-treasury";
 import {
+  discountName,
+  saleDiscount,
   OUTPUT,
   OUTPUT_NAMES,
   paymentType,
@@ -51,10 +44,11 @@ import { goldText } from "./gold";
 import { said } from "./goods";
 import type { GoodsDetail, Sales } from "./sales";
 import { goldOf } from "./sales";
-import { registerSlips } from "./slips";
+import { OWN_MONEY, ownMoney, registerSlips } from "./slips";
 import { SALE_SOURCE } from "./sources";
 import type { DayEndRow, ItemCount } from "./modules/treasury";
 import { TILL_KINDS } from "./world";
+import { daysOf } from "./file-names";
 import type { RetailWorld } from "./world";
 
 const field = (label: string, value: string): string =>
@@ -147,27 +141,13 @@ const registerOutputs = (
     treasury,
   } = world;
 
-  /**
-   * A document's account line ("Önceki borcunuz + Bu belge − Ödenen = Toplam borcunuz"): the
-   * ledger holds only what was left of the document, the paper says the whole.
-   */
-  const lineOf = (
-    account: string,
-    whole: number,
-    left: number
-  ): AccountLine => {
-    const { balance } = accounts.state(account);
-    return accountLine(
-      { currency: "TRY", closing: balance },
-      { document: whole as Kurus, paidNow: (whole - left) as Kurus }
-    );
-  };
+  /** What is still owed for a sale or a document. */
   const openOf = (id: string, type = SALE_SOURCE): number =>
     party.ledger
       .sourceDebts({ sourceType: type, sourceId: id })
       .reduce((sum, { movement }) => sum + movement.openAmount, 0);
 
-  registerSlips(world, { claims, lineOf, openOf });
+  registerSlips(world, { claims, openOf });
 
   // --- The slips --------------------------------------------------------------------------------
   const cartOf = (id: string): Cart => pos.carts.get(id) as Cart;
@@ -175,13 +155,6 @@ const registerOutputs = (
     cart.customer === null
       ? null
       : (
-      texts: {
-        ...POS_TEXTS,
-        print: {
-          ...POS_TEXTS.print,
-          cartDiscount: discountName(saleDiscount(cart)),
-        },
-      },
           party.accounts
             .forContact(cart.customer.id as never)
             .find(({ currency }) => currency === "TRY") as { id: string }
@@ -200,16 +173,19 @@ const registerOutputs = (
   ) => {
     const cart = cartOf(id);
     const payments = pos.payments.list({ cartId: id });
-    const account = accountIn(cart);
     const data = saleSlipData(cart, payments, {
       company,
+      texts: {
+        ...POS_TEXTS,
+        print: {
+          ...POS_TEXTS.print,
+          cartDiscount: discountName(saleDiscount(cart)),
+        },
+      },
       methods: pos.methods,
       returnOf:
         cart.returnOfId === null ? null : cartOf(cart.returnOfId).receiptNo,
-      account:
-        account === null || cart.kind !== "sale"
-          ? null
-          : lineOf(account, cart.total, openOf(id)),
+      account: null,
     });
     const taken = payments.filter(({ reversesId }) => reversesId === null);
     return {
@@ -226,10 +202,18 @@ const registerOutputs = (
       })),
     };
   };
-  const slip = saleSlipTemplate({ beforeFooter: ACCOUNT_LINE_PARTIAL });
+  const slip = saleSlipTemplate();
   const isVoided = (id: string) => saleSlipLive(cartOf(id));
   outputs.register({
     code: OUTPUT.saleSlip,
+    fileName: (id) => {
+      const { customerName, kind, receiptNo } = cartOf(id);
+      return {
+        of: customerName,
+        document: kind === "return" ? "İade fişi" : "Satış fişi",
+        detail: receiptNo,
+      };
+    },
     layouts: { "receipt-80": slip },
     title: (id) => {
       const { kind, receiptNo } = cartOf(id);
@@ -250,6 +234,11 @@ const registerOutputs = (
   });
   outputs.register({
     code: OUTPUT.buybackSlip,
+    fileName: (id) => ({
+      of: identities.of(id)?.fullName ?? cartOf(id).customerName,
+      document: OUTPUT_NAMES[OUTPUT.buybackSlip] as string,
+      detail: cartOf(id).receiptNo,
+    }),
     layouts: { "receipt-80": buybackOn("receipt-80"), A5: buybackOn("A5") },
     title: (id) =>
       `${OUTPUT_NAMES[OUTPUT.buybackSlip] as string} ${cartOf(id).receiptNo as string}`,
@@ -282,6 +271,17 @@ const registerOutputs = (
     treasury.receiptData(movement as never);
   outputs.register({
     code: OUTPUT.receipt,
+    fileName: (movement) => {
+      const { kind, number, partyName } = receiptOf(movement);
+      return {
+        of: partyName,
+        document:
+          kind === "payment"
+            ? "Ödeme makbuzu"
+            : (OUTPUT_NAMES[OUTPUT.receipt] as string),
+        detail: number,
+      };
+    },
     layouts: {
       "receipt-80": templates.receiptRoll,
       "A5-landscape": templates.receipt,
@@ -289,7 +289,7 @@ const registerOutputs = (
     // Money taken and money paid are two papers of one output.
     title: (movement) => {
       const { kind, number } = receiptOf(movement);
-      return `${kind === "payment" ? "Tediye makbuzu" : (OUTPUT_NAMES[OUTPUT.receipt] as string)} ${number}`;
+      return `${kind === "payment" ? "Ödeme makbuzu" : (OUTPUT_NAMES[OUTPUT.receipt] as string)} ${number}`;
     },
     data: (movement, company) =>
       receiptPrintData(receiptOf(movement), { company }),
@@ -298,6 +298,12 @@ const registerOutputs = (
   });
   outputs.register({
     code: OUTPUT.cashClose,
+    title: (_id, _params, printed) =>
+      `${OUTPUT_NAMES[OUTPUT.cashClose] as string} · ${(printed["document"] as { subtitle: string }).subtitle}`,
+    fileName: (_id, _params, printed) => ({
+      document: OUTPUT_NAMES[OUTPUT.cashClose] as string,
+      detail: printed["day"] as string,
+    }),
     layouts: {
       A4: dayEndTemplate("A4"),
       "receipt-80": dayEndTemplate("receipt-80"),
@@ -355,9 +361,18 @@ const registerOutputs = (
   };
   outputs.register({
     code: OUTPUT.invoice,
+    fileName: (id) => {
+      const { number, party: buyer, type } = documentOf(id);
+      return {
+        of: buyer?.name ?? null,
+        document:
+          type === "sales_invoice" ? program.term("invoice") : "İade faturası",
+        detail: number,
+      };
+    },
     layouts: {
       A4: commercialDocumentTemplates(undefined, {
-        beforeFooter: ACCOUNT_LINE_PARTIAL,
+        beforeFooter: OWN_MONEY,
       }).invoice,
     },
     title: (id) => {
@@ -375,10 +390,9 @@ const registerOutputs = (
       return {
         ...commercialDocumentPrintData(document, { company }),
         // Made out to another, it says nothing of what the buyer owes.
-        account:
+        money:
           document.type === "sales_invoice" && isOwed(document)
-            ? lineOf(
-                document.accountId as AccountId,
+            ? ownMoney(
                 payable,
                 Math.min(
                   openOf(document.origin?.id as string, document.origin?.type),
@@ -424,13 +438,28 @@ const registerOutputs = (
       today: clock.today(),
     };
   };
+  /** The paper's name and whose account it is of. */
+  const titled =
+    (output: string) =>
+    (contact: string): string =>
+      `${OUTPUT_NAMES[output] as string} · ${(contacts.get(contact) as Readonly<Record<string, string>>).name as string}`;
+  const filed =
+    (output: string) =>
+    (contact: string, params: Readonly<Record<string, unknown>>) => ({
+      of: (contacts.get(contact) as Readonly<Record<string, string>>)
+        .name as string,
+      document: OUTPUT_NAMES[output] as string,
+      detail: daysOf(params, clock.today()),
+    });
   const isSupplier = (contact: string): boolean =>
     (SUPPLIER_KINDS as readonly unknown[]).includes(
       (contacts.get(contact) as Readonly<Record<string, unknown>>).kind
     );
   outputs.register({
     code: OUTPUT.accountStatement,
+    fileName: filed(OUTPUT.accountStatement),
     layouts: { A4: accountStatementTemplate() },
+    title: titled(OUTPUT.accountStatement),
     data: (contact, company, params) => ({
       company,
       ...accountStatementData({
@@ -447,12 +476,14 @@ const registerOutputs = (
   // What the two sides agree on: the account as it stands, and the request to say if it is not so.
   outputs.register({
     code: OUTPUT.reconciliation,
+    fileName: filed(OUTPUT.reconciliation),
     layouts: {
       A4: {
         ...statementTemplate(),
         name: OUTPUT_NAMES[OUTPUT.reconciliation] as string,
       },
     },
+    title: titled(OUTPUT.reconciliation),
     data: (contact, company, params) => {
       const { account, range } = askedOf(contact, params);
       return statementDocumentData({

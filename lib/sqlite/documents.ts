@@ -124,6 +124,12 @@ const sheetOutput = (
     code: sheet.output,
     layouts: { A4: sheetTemplate(sheet) },
     title: (_record, _params, printed) =>
+    fileName: (_record, _params, printed) => ({
+      of: ((printed["facts"] as Record<string, unknown>)["supplier"] ??
+        null) as string | null,
+      document: name,
+      detail: (printed["document"] as { subtitle: string }).subtitle,
+    }),
       `${name} · ${(printed["document"] as { subtitle: string }).subtitle}`,
     data: (record, company: DocumentCompany) => {
       const { facts, lines, no } = read(record);

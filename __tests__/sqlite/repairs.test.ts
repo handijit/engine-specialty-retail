@@ -308,3 +308,39 @@ describe("a piece left for repair", () => {
     expect(found).toMatchObject([{ title: "TE000001 · Gümüş kolye" }]);
   });
 });
+
+it("asks for the fee at the company's bank accounts, and offers the one of the till", () => {
+  const shop = openBench();
+  const slipOf = (job: string): string =>
+    shop.call<{ html: string }>("outputs.render", {
+      output: "repair-slip",
+      record: job,
+    }).html;
+  const paid = shop.intake({ fee: tl(500) });
+  expect(slipOf(paid)).not.toContain("IBAN");
+  shop.save("treasury.account", {
+    name: "Banka",
+    kind: "bank",
+    bank_name: "Örnek Bank",
+    iban: IBAN,
+  });
+  const key = "company.bank_accounts";
+  const entry = () =>
+    shop.call<Record<string, { suggested?: { iban: string }[] }>>(
+      "core.settings.get",
+      { keys: [key] }
+    )[key];
+  expect(entry()?.suggested).toMatchObject([
+    { bank: "Örnek Bank", iban: IBAN },
+  ]);
+  shop.call("core.settings.save", {
+    key,
+    value: [{ bank: "Örnek Bank", iban: IBAN, holder: "", isShown: true }],
+  });
+  expect(entry()?.suggested ?? []).toEqual([]);
+  // The slip given before the account was written prints as it was given.
+  expect(slipOf(paid)).not.toContain("Örnek Bank");
+  expect(slipOf(shop.intake({ fee: tl(500) }))).toContain("Örnek Bank");
+  // Nothing is to be paid for it: no account is asked to be paid into.
+  expect(slipOf(shop.intake())).not.toContain("Örnek Bank");
+});
