@@ -4,6 +4,7 @@ import { ONE } from "../support/shop";
 import type { Row } from "../support/shop";
 import { cash, openCounter, request, tl } from "../support/till";
 
+const IBAN = "TR330006100519786457841326";
 const g = (value: number): number => Math.round(value * ONE);
 
 type Detail = {
@@ -121,6 +122,8 @@ describe("a piece left for repair", () => {
       expect.arrayContaining(["in_progress", "completed", "delivered"])
     );
     expect(slip()).toContain("TESLİM FİŞİ");
+    expect(slip()).toMatch(/Ödenen[\s\S]*500,00/u);
+    expect(slip()).not.toContain("borcunuz");
     const [report] = shop.call<{ rows: { values: object }[] }>(
       "dashboard.report.page",
       {

@@ -215,7 +215,7 @@ const replenishModule = (
       : status === "final" && (progress as DocumentProgress).delivered > 0
         ? "partial"
         : status;
-  const allOrders = documentRecordService(documents, {
+  const plainOrders = documentRecordService(documents, {
     types: ["purchase_order"],
     row: (document) => ({
       status: orderStatus(document),

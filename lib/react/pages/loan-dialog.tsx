@@ -46,7 +46,6 @@ const LoanDialog = ({
       isDirty={contact !== null || product !== null || note !== ""}
       reads={[card]}
       fields={["contact", "product", "quantity", "code"]}
-      asked={[contact, kind, product, count, code]}
       check={() => ({
         ...(contact === null ? { contact: `${term("customer")} seçin.` } : {}),
         ...(product === null ? { product: "Ürünü seçin." } : {}),

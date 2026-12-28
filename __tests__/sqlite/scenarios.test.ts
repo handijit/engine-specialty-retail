@@ -269,8 +269,10 @@ describe("the acceptance scenarios", () => {
       output: "sale-slip",
       record: sale.id,
     }).html;
-    for (const amount of ["300,00", "450,00", "150,00", "600,00"])
+    for (const amount of ["300,00", "450,00", "150,00"])
       expect(slip).toContain(amount);
+    // The old debt is on the statement, never on a sale's own paper.
+    expect(slip).not.toContain("600,00");
     const draft = shop.call<Row>("billing.invoice.draft", { sale: sale.id });
     const { number } = shop.call<{ number: string }>("billing.invoice.issue", {
       invoice: draft.id,

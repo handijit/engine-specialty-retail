@@ -75,7 +75,7 @@ const useRows = <Row>(
 
 /** The rows an operation answers a page at a time (`offset`, `limit`). `round` reads them again. */
 const usePages = <Row>(
-  channel: string,
+  channel: string | null,
   input: Readonly<Record<string, unknown>> = {},
   round: unknown = 0
 ): Rows<Row> => shown(useMoreList<Row>(channel, input, [round]));

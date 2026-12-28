@@ -126,8 +126,9 @@ describe("a sale", () => {
       output: "sale-slip",
       record: sale.id,
     }).html;
-    expect(slip).toContain("Toplam borcunuz");
-    expect(slip).toContain("150,00");
+    // The paper tells the sale's own money; the customer's older debts are on the statement.
+    expect(slip).toMatch(/Veresiye[\s\S]*150,00/u);
+    expect(slip).not.toContain("borcunuz");
 
     // What comes back is taken off the debt first; the rest goes back as it was paid.
     const back = shop.giveBack(sale, [2]);
@@ -270,6 +271,27 @@ describe("a sale", () => {
     );
   });
 
+  it("opens for the customer whose page it was opened from, another's sale put aside", () => {
+    const shop = openCounter();
+    const [ali, ayse] = ["Ali", "Ayşe"].map(
+      (name) => shop.save("party.contact", { kind: "customer", name }).id
+    ) as [string, string];
+    const openFor = (customer: string) =>
+      shop.call<CartView>("pos.cart.open", { customer });
+    const first = openFor(ali);
+    expect(first).toMatchObject({ customer: { id: ali } });
+    // Nothing is in it yet: it is the same sale, now Ayşe's.
+    expect(openFor(ayse)).toMatchObject({
+      id: first.id,
+      customer: { id: ayse },
+    });
+    shop.add(shop.stocked({ name: "Süt" }));
+    expect(openFor(ayse).lines).toHaveLength(1);
+    const other = openFor(ali);
+    expect(other).toMatchObject({ customer: { id: ali }, lines: [] });
+    expect(shop.call<Row[]>("pos.cart.held")).toMatchObject([{ id: first.id }]);
+  });
+
   it("is taken back whole on its day and changes in no other way", () => {
     const shop = openCounter();
     const tea = shop.stocked({ name: "Çay" });
@@ -295,6 +317,46 @@ describe("a sale", () => {
         record: sale.id,
       }).html
     ).toContain("İPTAL EDİLDİ");
+  });
+
+  it("leaves what a cancelled sale's customer paid on their account when they say so", () => {
+    const shop = openCounter();
+    const tea = shop.stocked({ name: "Çay" });
+    const ayse = shop.save("party.contact", {
+      name: "Ayşe",
+      kind: "customer",
+    });
+    const balance = () =>
+      shop.call<{ balance: number }[]>("party.account.state", {
+        contact: ayse.id,
+      })[0]?.balance ?? 0;
+    const cancel = (customer: string | null, keepMoney: boolean) => {
+      const { id } = shop.sale(
+        tea,
+        2,
+        [cash(200)],
+        customer === null ? {} : { customer }
+      );
+      const { cart, keepable } = shop.call<{
+        cart: { version: number };
+        keepable: number;
+      }>("pos.sale.detail", { sale: id });
+      shop.call("pos.cart.void", {
+        cart: id,
+        version: cart.version,
+        reason: "",
+        keepMoney,
+      });
+      return keepable;
+    };
+    expect(cancel(ayse.id, false)).toBe(tl(200));
+    expect([shop.held("Kasa"), balance()]).toEqual([0, 0]);
+    expect(cancel(ayse.id, true)).toBe(tl(200));
+    expect([shop.held("Kasa"), balance()]).toEqual([tl(200), -tl(200)]);
+    // Nobody's account: there is nothing to ask, and the money goes back.
+    expect(cancel(null, true)).toBe(0);
+    expect(shop.held("Kasa")).toBe(tl(200));
+    expect(shop.onHand(tea.id)).toBe(10 * ONE);
   });
 
   it("exchanges goods for others and finds the sale by number or product", () => {

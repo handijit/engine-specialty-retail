@@ -53,6 +53,18 @@ const freeCode = (
   return { code, code_key: key };
 };
 
+/** What the person wrote; else the first free number, so a code nobody needs is not asked for. */
+const numberedCode = (
+  typed: unknown,
+  isTaken: (code: string) => boolean
+): string => {
+  const own = typeof typed === "string" ? typed.trim() : "";
+  if (own !== "") return own;
+  let next = 1;
+  while (isTaken(String(next))) next += 1;
+  return String(next);
+};
+
 /** Goods sold by the piece are never sold in part: 3,5 of them would read as 4 on the slip. */
 const needWhole = (
   { decimals, name }: { readonly decimals: number; readonly name: string },
@@ -191,6 +203,7 @@ export {
   lira,
   marks,
   needWhole,
+  numberedCode,
   NO_REASON,
   page,
   refuse,

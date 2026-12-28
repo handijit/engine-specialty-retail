@@ -10,6 +10,8 @@ const HAND_SOURCE = "retail.movement";
 const SCRAP_SOURCE = "retail.scrap_payment";
 /** Gold taken as money in a sale: the goods' own movement names the payment's line. */
 const TENDER_SOURCE = "retail.goods_tender";
+/** A debt written on a customer by hand ("Borç yaz"). */
+const CHARGE_SOURCE = "retail.charge";
 /** The stock movements of an approved count carry it as their source. */
 const COUNT_SOURCE = "retail.count";
 
@@ -72,6 +74,7 @@ const movementDocuments =
 
 export type { MovementDocument };
 export {
+  CHARGE_SOURCE,
   CONTACT,
   COUNT_SOURCE,
   DEDUCTION_SOURCE,

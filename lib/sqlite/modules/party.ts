@@ -37,6 +37,13 @@ const HAND_MOVEMENTS = {
   wastage: { kind: "wastage", side: "credit", label: "Fire" },
 } as const;
 
+/** What a person writes of a debt of a customer's ("Borç yaz"). */
+const DEBT = {
+  amount: z.number().int().positive("Tutar sıfırdan büyük olmalı.").max(1e13),
+  date: IN.day.optional(),
+  description: z.string().trim().max(300).default(""),
+};
+
 const currency = z.string().min(3).max(8);
 
 /** `party`: the people, their accounts, and two cards made one. */
@@ -50,13 +57,14 @@ const partyModule = (
     contacts,
     data,
     operations,
-    party: { accounts: accountStore, contacts: cards, ledger },
+    party,
     program,
     read,
     record,
     registry,
     stock,
   } = world;
+  const { accounts: accountStore, contacts: cards, ledger } = party;
   const suppliers = SUPPLIER_KINDS.filter((kind) =>
     program.contactKinds.includes(kind)
   );
@@ -91,6 +99,12 @@ const partyModule = (
       .filter(({ currency: code }) =>
         (program.currencies as readonly string[]).includes(code)
       );
+  const handDebts = createHandDebts({
+    data,
+    ledger,
+    source: CHARGE_SOURCE,
+    today: clock.today,
+  });
   const need = (contact: string) =>
     contacts.get(contact) ?? refuse("NOT_FOUND", "Kişi bulunamadı.");
 
@@ -109,12 +123,6 @@ const partyModule = (
         run: ({ contact }) =>
           heldBy(contact).map(({ id }) => ({
             ...accounts.state(id),
-  const handDebts = createHandDebts({
-    data,
-    ledger,
-    source: CHARGE_SOURCE,
-    today: clock.today,
-  });
             debts: accounts.openDebts(id).map((debt) => ({
               movement: debt.movement.id,
               label: debt.label,
@@ -142,24 +150,6 @@ const partyModule = (
             : accounts.statement(account.id, { from, to });
         },
       }),
-      "party.account.due": operation({
-        input: z.object({ movement: IN.id, dueOn: IN.day.nullable() }),
-        undo: "Ödeme tarihi",
-        run: ({ dueOn, movement }) => {
-          if (dueOn !== null && dueOn < clock.today())
-            refuse("INVALID", "Ödeme tarihi bugünden önce olamaz.", {
-              field: "dueOn",
-            });
-          ledger.setDue({ movementId: movement as MovementId, dueOn });
-          return {};
-        },
-      }),
-      "party.debtors": operation({
-        input: z.object({
-          search: z.string().max(200).default(""),
-          overdue: z.boolean().default(false),
-          currency: currency.default("TRY"),
-          ...page,
       "party.charge": operation({
         input: z.object({ contact: IN.id, ...DEBT }),
         write: true,
@@ -182,6 +172,24 @@ const partyModule = (
         input: z.object({ debt: IN.id }),
         run: ({ debt }) => handDebts.get(debt),
       }),
+      "party.account.due": operation({
+        input: z.object({ movement: IN.id, dueOn: IN.day.nullable() }),
+        undo: "Ödeme tarihi",
+        run: ({ dueOn, movement }) => {
+          if (dueOn !== null && dueOn < clock.today())
+            refuse("INVALID", "Ödeme tarihi bugünden önce olamaz.", {
+              field: "dueOn",
+            });
+          ledger.setDue({ movementId: movement as MovementId, dueOn });
+          return {};
+        },
+      }),
+      "party.debtors": operation({
+        input: z.object({
+          search: z.string().max(200).default(""),
+          overdue: z.boolean().default(false),
+          currency: currency.default("TRY"),
+          ...page,
         }),
         run: ({ currency: code, limit, offset, overdue, search }) => {
           const found = ledger.debtors({
@@ -360,18 +368,20 @@ const partyModule = (
       "party.sales": operation({
         input: z.object({ contact: IN.id, ...page }),
         run: ({ contact, limit, offset }) =>
-          readPage(data.db, {
-            select:
-              "id, kind, receipt_no AS number, business_day AS date, total, status",
-            from: "pos_cart",
-            where: {
-              sql: "customer_id = ? AND status IN ('completed', 'voided')",
-              params: [contact],
-            },
-            orderBy: "completed_at DESC, id",
-            offset,
-            limit,
-          }),
+          toldPage(
+            readPage(data.db, {
+              select: `t.id, t.kind, t.receipt_no AS number, t.business_day AS date, t.total, t.status, ${OPEN_DEBT} AS open_debt`,
+              from: "pos_cart t",
+              where: {
+                sql: "t.customer_id = ? AND t.status IN ('completed', 'voided')",
+                params: [contact],
+              },
+              orderBy: "t.completed_at DESC, t.id",
+              offset,
+              limit,
+            }),
+            saleColumns(world)
+          ),
       }),
     }),
   };

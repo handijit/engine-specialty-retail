@@ -143,7 +143,7 @@ const purchaseModule = (
   const SELECT = `r.id, r.version, r.created_at, r.updated_at, r.deleted_at, r.source, r.status, r.posted_at,
     COALESCE(d.external_ref, d.number) AS number, d.date AS date, c.name AS supplier_name,
     c.id AS supplier, ${KNOWN_TOTAL}, d.id AS document`;
-  const service: RecordService = {
+  const plain: RecordService = {
     list: ({ filters, limit, offset, search, sort }) =>
       readPage(data.db, {
         select: SELECT,
@@ -1403,25 +1403,28 @@ const purchaseModule = (
       "purchase.documents": operation({
         input: z.object({ supplier: IN.id, ...page }),
         run: ({ limit, offset, supplier }) =>
-          readPage(data.db, {
-            select: `d.id AS document, d.type AS type, COALESCE(NULLIF(d.external_ref, ''), d.number) AS number,
+          toldPage(
+            readPage(data.db, {
+              select: `d.id AS document, d.type AS type, COALESCE(NULLIF(d.external_ref, ''), d.number) AS number,
                 d.date AS date, ${KNOWN_TOTAL}, r.id AS receiving, b.id AS returnList,
                 CASE WHEN r.status IN ('scanning', 'checked') THEN 'draft'
                   WHEN r.status = 'cancelled' OR EXISTS (SELECT 1 FROM commercialdocument_event e
                     WHERE e.document_id = d.id AND e.kind IN ('cancelled', 'rejected')) THEN 'cancelled'
                   ELSE d.status END AS status`,
-            from: `commercialdocument_document d JOIN party_account a ON a.id = d.account_id
+              from: `commercialdocument_document d JOIN party_account a ON a.id = d.account_id
               LEFT JOIN retail_receiving r ON r.document_id = d.id
               LEFT JOIN retail_return_list b ON b.document_id = d.id`,
-            where: {
-              sql: `a.contact_id = ? AND d.deleted_at IS NULL
+              where: {
+                sql: `a.contact_id = ? AND d.deleted_at IS NULL
                 AND d.type IN ('purchase_order', 'purchase_invoice', 'purchase_return')`,
-              params: [supplier],
-            },
-            orderBy: "d.date DESC, d.created_at DESC, d.id",
-            offset,
-            limit,
-          }),
+                params: [supplier],
+              },
+              orderBy: "d.date DESC, d.created_at DESC, d.id",
+              offset,
+              limit,
+            }),
+            contentsOf
+          ),
       }),
       "purchase.netCost": operation({
         input: z.object({

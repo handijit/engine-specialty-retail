@@ -40,6 +40,8 @@ type GoldBasis = {
   /** The lowest the labour table lets it go for (kuruş). */
   readonly least: number;
   readonly pricedOn: string;
+  /** Of 22 carats, yet by the fine gold: the table's own line was empty or of an earlier day. */
+  readonly isByFine?: true;
   /** The VAT base the user wrote, when it sells under the bullion's value. */
   readonly vatBase?: number;
 };
@@ -68,6 +70,8 @@ type Valued = {
   /** Kuruş. */
   readonly value: number;
   readonly pricedOn: string;
+  /** As `GoldBasis.isByFine`. */
+  readonly isByFine?: true;
 };
 
 type Gold = {
@@ -135,6 +139,28 @@ const createGold = ({ read }: Pick<RetailWorld, "read">): Gold => {
       { field: "unit_price", details: { reason: "priceMissing", key } }
     );
 
+  /**
+   * A gram of fine gold as goods of a carat are priced by. Those of 22 carats go by the table's own
+   * line for them: what it says of their gram is what they come to. A line left empty, or of a day
+   * before the fine gold's, prices nothing: then it is the fine gold's own.
+   */
+  const fineOf = (
+    carat: string,
+    side: "buy" | "sell",
+    day: string
+  ): {
+    readonly price: number;
+    readonly pricedOn: string;
+    readonly isByFine?: true;
+  } => {
+    const gold = need("gold.24", side, day);
+    if (carat !== "22") return gold;
+    const own = priceOf("gold.22", side, day);
+    return own === undefined || own.pricedOn < gold.pricedOn
+      ? { ...gold, isByFine: true }
+      : { ...own, price: mulDiv(own.price, 1_000, finenessOf("22")) };
+  };
+
   const labourOf = (
     { groupId }: VariantHead,
     carat: string
@@ -161,7 +187,7 @@ const createGold = ({ read }: Pick<RetailWorld, "read">): Gold => {
       "SELECT json_extract(custom_json, '$.net') AS net FROM retail_unit WHERE id = ?",
       unit
     ) as { net: number };
-    const gold = need("gold.24", "sell", day);
+    const gold = fineOf(carat, "sell", day);
     const labour = labourOf(head, carat);
     const fine = fineMilligrams(net, fineness);
     const at = (extra: number): number =>
@@ -179,6 +205,7 @@ const createGold = ({ read }: Pick<RetailWorld, "read">): Gold => {
         bullion: bullionOf(fine, gold.price, day),
         least: at(labour.least),
         pricedOn: gold.pricedOn,
+        ...(gold.isByFine === true ? { isByFine: true } : {}),
       },
     };
   };
@@ -225,13 +252,13 @@ const createGold = ({ read }: Pick<RetailWorld, "read">): Gold => {
     }
     const net = afterLoss(gross, loss);
     const fine = fineMilligrams(net, card.fineness);
-    const { price, pricedOn } = need("gold.24", "buy", day);
+    const { price, ...of } = fineOf(card.carat, "buy", day);
     return {
       net,
       fine: fine * 10,
       price,
       value: goldWorth(fine, price),
-      pricedOn,
+      ...of,
     };
   };
   return { cardOf, coin, jewel, value };

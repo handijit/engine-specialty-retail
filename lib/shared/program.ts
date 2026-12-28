@@ -40,6 +40,30 @@ const MENU_ITEMS = Object.freeze([
 
 type MenuItemId = (typeof MENU_ITEMS)[number];
 
+/** The figures the bottom bar can show, each of a list of the engine that opens with it. */
+const BAR_FIGURES = Object.freeze([
+  "sold-today",
+  "cash",
+  "bank",
+  "receivable",
+  "institutions",
+  "payable",
+  "critical",
+  "expiring",
+] as const);
+
+type BarFigureId = (typeof BAR_FIGURES)[number];
+type BarFigure = { readonly id: BarFigureId; readonly label: string };
+
+/** Every program has a counter, a till and people who owe it. */
+const DEFAULT_BAR: readonly BarFigure[] = Object.freeze([
+  { id: "sold-today", label: "Bugünkü satış" },
+  { id: "cash", label: "Kasa" },
+  { id: "bank", label: "Banka" },
+  { id: "receivable", label: "Alacak" },
+  { id: "payable", label: "Borç" },
+]);
+
 /** What a program's sector file says (engine document section 8). */
 type RetailProgramSpec = {
   /** The program's id at Han Dijit; it names its licence, backups and update feed. */
@@ -67,6 +91,8 @@ type RetailProgramSpec = {
    * and group say no rate is sold with; default the general rate, %20.
    */
   readonly vatRate?: number;
+  /** The bottom bar's figures, in order, by the names the program gives them. */
+  readonly bar?: readonly BarFigure[];
   /** The sector's words over the engine's. */
   readonly terms?: TermWords;
 };
@@ -101,6 +127,7 @@ const defineRetailProgram = ({
   flags = PRODUCT_FLAGS.map(({ value }) => value),
   isLoose = true,
   vatRate = 2_000,
+  bar = DEFAULT_BAR,
   terms = {},
 }: RetailProgramSpec): RetailProgramDefinition => {
   checkProfile(
@@ -128,6 +155,7 @@ const defineRetailProgram = ({
     flags,
     isLoose,
     vatRate,
+    bar,
     contact,
     product,
     records: ALL_RECORDS.map(
@@ -141,5 +169,11 @@ const defineRetailProgram = ({
   });
 };
 
-export type { MenuItemId, RetailProgramDefinition, RetailProgramSpec };
-export { defineRetailProgram, MENU_ITEMS };
+export type {
+  BarFigure,
+  BarFigureId,
+  MenuItemId,
+  RetailProgramDefinition,
+  RetailProgramSpec,
+};
+export { BAR_FIGURES, defineRetailProgram, MENU_ITEMS };

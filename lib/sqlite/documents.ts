@@ -52,8 +52,9 @@ const sheetTemplate = ({
 <div class="hd-boxes hd-boxes--3">
 ${boxes
   .map(
+    // What is not known yet (the day of an approval still to come) has no box.
     ({ label, value }) =>
-      `  <div class="hd-field"><span class="hd-field__label">${label}</span><span class="hd-field__value">{{${value}}}</span></div>`
+      `{{#if ${value.split(" | ")[0] as string}}}  <div class="hd-field"><span class="hd-field__label">${label}</span><span class="hd-field__value">{{${value}}}</span></div>{{/if}}`
   )
   .join("\n")}
 </div>
@@ -123,13 +124,13 @@ const sheetOutput = (
   return {
     code: sheet.output,
     layouts: { A4: sheetTemplate(sheet) },
-    title: (_record, _params, printed) =>
     fileName: (_record, _params, printed) => ({
       of: ((printed["facts"] as Record<string, unknown>)["supplier"] ??
         null) as string | null,
       document: name,
       detail: (printed["document"] as { subtitle: string }).subtitle,
     }),
+    title: (_record, _params, printed) =>
       `${name} · ${(printed["document"] as { subtitle: string }).subtitle}`,
     data: (record, company: DocumentCompany) => {
       const { facts, lines, no } = read(record);

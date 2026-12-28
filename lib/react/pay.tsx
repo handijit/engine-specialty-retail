@@ -37,7 +37,6 @@ import { quantity, QuantityField, refusalDetails } from "./kit";
 import type { Page } from "./kit";
 import { ID_PAPERS, PapersPanel, useDiscardPapers } from "./papers";
 import { WeighButton } from "./scale";
-import { useQuestion } from "./question";
 import { useSettled } from "./use-settled";
 
 /** A way to pay as `pos.types` answers it. */
@@ -148,10 +147,13 @@ const GoodsFields = ({
   const valued = useLoad(async () => {
     const given = JSON.parse(asked) as Goods;
     return isWeighed(given)
-      ? call<{ value: number; fine: number }>("pos.goods.value", {
-          ...given,
-          loss: given.loss ?? 0,
-        })
+      ? call<{ value: number; fine: number; isByFine?: true }>(
+          "pos.goods.value",
+          {
+            ...given,
+            loss: given.loss ?? 0,
+          }
+        )
       : null;
   }, [asked]);
   // The last goods' value is no value of these.
@@ -238,7 +240,7 @@ const GoodsFields = ({
         {error === null ? (
           <p className="retail-note" role="status">
             {worth !== null
-              ? `Değeri ${formatMoney(worth.value)}${worth.fine > 0 ? `, has ${quantity(worth.fine, "g")}` : ""}`
+              ? `Değeri ${formatMoney(worth.value)}${worth.fine > 0 ? `, has ${quantity(worth.fine, "g")}` : ""}${worth.isByFine === true ? ". Bugünün 22 ayar fiyatı yazılmadığı için has altından hesaplandı." : ""}`
               : isWeighed(goods)
                 ? "Değeri hesaplanıyor."
                 : "Tartılınca değeri burada yazar."}
@@ -367,8 +369,6 @@ type PayDialogProps = {
   /** What is missing among them. */
   readonly check?: () => Readonly<Record<string, string>>;
   readonly isDirty?: boolean;
-  /** The page's own values: what the engine asked of others is asked anew. */
-  readonly values?: unknown;
   /** Writes; its refusal is said in the dialog. */
   readonly onPay: (paid: Paid) => Promise<void>;
   readonly onClose: () => void;
@@ -392,7 +392,6 @@ const PayDialog = ({
   submitLabel = "Ödemeyi al",
   title,
   total,
-  values,
   whose = null,
   without = [],
 }: PayDialogProps): ReactElement => {
@@ -549,7 +548,7 @@ const PayDialog = ({
     setError(null);
     setProblems({});
     try {
-      await onPay({
+      const paying = {
         requestId,
         identity: idAsked?.required === true ? identity : null,
         payments: lines
@@ -576,7 +575,6 @@ const PayDialog = ({
       };
       await write(({ accept = [] }) => onPay({ ...paying, accept }));
     } catch (failure) {
-      if (question.take(failure)) return;
       const limit = refusalDetails(failure);
       if (limit.warning !== undefined && limit.subject === "payment")
         setPassed({ of: asked, text: limit.warning });
@@ -610,7 +608,7 @@ const PayDialog = ({
       isOpen
       size="standard"
       title={title}
-      submitLabel={question.label(submitLabel)}
+      submitLabel={submitLabel}
       isSubmitting={isSaving}
       isDirty={
         isDirty ||
@@ -730,9 +728,6 @@ const PayDialog = ({
         )}
         {hasDebt && whose !== null && (
           <FormGridItem span={12}>{whose}</FormGridItem>
-        )}
-        {question.alert === null ? null : (
-          <FormGridItem span={12}>{question.alert}</FormGridItem>
         )}
         {warning !== null && (
           <>

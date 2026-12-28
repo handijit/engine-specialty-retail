@@ -11,6 +11,7 @@ import { PARTY_RECORD_TYPES, PARTY_TEXTS } from "@handijitcom/domain-party";
 import { customerStatement } from "@handijitcom/domain-party/sqlite";
 
 import {
+  CHARGE_SOURCE,
   DEDUCTION_SOURCE,
   DOCUMENT_SOURCE,
   EXAM_SOURCE,
@@ -36,6 +37,10 @@ const PEOPLE_TEXTS: typeof PARTY_TEXTS = {
     contactHasMovements: "Hesabında hareket olan kişi silinemez.",
   },
 };
+
+/** A debt written by hand, by what it was written for. */
+const chargeName = (description: string): string =>
+  description === "" ? "Borç" : `Borç · ${description}`;
 
 /** A person's account in one currency, as a page and a slip say it. */
 type AccountState = AccountSummary & { readonly overdue: number };
@@ -68,14 +73,6 @@ const createAccounts = ({
   RetailWorld,
   "clock" | "documents" | "party" | "read"
 >): PeopleAccounts => {
-  const named =
-    (document: string, word: string): StatementSource =>
-    (documentId, row) => ({
-      document,
-      documentId,
-      number: row.documentLabel,
-      label: `${word} ${row.documentLabel}`,
-    });
   /** A purchase opens the page it came from: the goods received, or the list sent back. */
   const purchase: StatementSource = (documentId) => {
     const row = read.one(
@@ -90,6 +87,23 @@ const createAccounts = ({
     ) as { label: string; document: string; documentId: string };
     return { ...row, number: row.label };
   };
+  /** The invoice a sale has now: it is named on the sale's own line. */
+  const invoiceOf = (cart: string): string | undefined =>
+    read.one<{ number: string }>(
+      `SELECT d.number FROM commercialdocument_document d
+        WHERE d.origin_type = '${SALE_SOURCE}' AND d.origin_id = ? AND d.finalized_at IS NOT NULL
+          AND d.type IN ('${SALES_INVOICE_TYPES.join("', '")}') AND NOT EXISTS (
+            SELECT 1 FROM commercialdocument_event e WHERE e.document_id = d.id AND e.kind = 'cancelled')`,
+      cart
+    )?.number;
+  /** Whether a sale is on the account; one paid at the till is not, and its invoice has a line. */
+  const isOnAccount = (cart: string | undefined, account: string): boolean =>
+    read.one(
+      `SELECT 1 FROM party_movement WHERE account_id = ? AND source_type = '${SALE_SOURCE}'
+        AND source_id = ? LIMIT 1`,
+      account,
+      cart ?? ""
+    ) !== undefined;
   /** An institution's month under the invoice that stands for it now, the last one issued. */
   const period: StatementSource = (documentId) => {
     const { number } = read.one<{ number: string }>(
@@ -122,11 +136,35 @@ const createAccounts = ({
     [DEDUCTION_SOURCE, ownKind("period")],
     [
       SALE_SOURCE,
-      (documentId, row) =>
-        named("sale", row.kind === "return" ? "İade" : "Satış")(
+      (documentId, row) => {
+        const invoice = invoiceOf(documentId);
+        return {
+          document: "sale",
           documentId,
-          row
+          number: row.documentLabel,
+          label: [
+            `${row.kind === "return" ? "İade" : "Satış"} ${row.documentLabel}`,
+            ...(invoice === undefined ? [] : [`Fatura ${invoice}`]),
+          ].join(" · "),
+        };
+      },
+    ],
+    [
+      CHARGE_SOURCE,
+      // It goes by what was written of it, and opens its window.
+      (documentId, { id }) => ({
+        document: "charge",
+        documentId,
+        number: "",
+        label: chargeName(
+          (
+            read.one<{ description: string }>(
+              "SELECT description FROM party_movement WHERE id = ?",
+              id
+            ) as { description: string }
+          ).description
         ),
+      }),
     ],
     [PERIOD_SOURCE, period],
     [DOCUMENT_SOURCE, purchase],
@@ -149,7 +187,9 @@ const createAccounts = ({
         label:
           debt.movement.sourceType === SALE_SOURCE
             ? `Satış ${debt.movement.reference}`
-            : debt.movement.description,
+            : debt.movement.sourceType === CHARGE_SOURCE
+              ? chargeName(debt.movement.description)
+              : debt.movement.description,
       }));
 
   return {
@@ -165,7 +205,8 @@ const createAccounts = ({
         {
           ledger,
           sources,
-          // An invoice made from a sale posts no debt, and still has its line. One cancelled on a
+          // The invoice of a sale on the account is named on the sale's line; that of a sale paid
+          // at the till has its own, though it posts no debt. One cancelled on a
           // later day keeps it, and has another on that day; on its own day it never was. An older
           // one may have been cancelled in the days asked for, so they are not cut from the start.
           documents: (accountId, range) =>
@@ -191,7 +232,8 @@ const createAccounts = ({
                   number,
                   label: `Fatura ${number}`,
                 };
-                if (cancelledAt === null) return [cut];
+                if (cancelledAt === null)
+                  return isOnAccount(origin?.id, accountId) ? [] : [cut];
                 const cancelledOn = instantToZonedTime(
                   new Date(cancelledAt)
                 ).date;

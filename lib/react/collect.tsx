@@ -43,7 +43,7 @@ const CollectFor = ({
         toast.success(`${formatMoney(amount)} tahsil edildi.`, {
           action: {
             label: "Makbuzu yazdır",
-            onClick: () => void print({ output: "receipt", record: id }),
+            onClick: () => void print({ output: "receipt", record: taken.id }),
           },
         });
         onCollected();

@@ -23,7 +23,16 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { askFirst, freeCode, IN, inGroups, lira, marks, refuse } from "../kit";
+import {
+  askFirst,
+  freeCode,
+  IN,
+  inGroups,
+  lira,
+  marks,
+  numberedCode,
+  refuse,
+} from "../kit";
 import type { Question } from "../kit";
 import type { Prices } from "../prices";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
@@ -190,7 +199,16 @@ const pricingModule = (
     save: ({ id, values, version }, previous) => {
       const value = fieldOf(values, previous);
       const row = {
-        ...freeCode(ruleStore, value("code") as string, id),
+        ...freeCode(
+          ruleStore,
+          numberedCode(
+            value("code"),
+            (code) =>
+              ruleStore.list({ where: "code_key = ?", params: [code] }).length >
+              0
+          ),
+          id
+        ),
         name: value("name"),
         kind: value("kind"),
         rounding_kurus: value("rounding"),

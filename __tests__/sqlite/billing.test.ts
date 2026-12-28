@@ -457,7 +457,9 @@ describe("an invoice", () => {
         output: "invoice",
         record,
       }).html;
-    expect(htmlOf(wrong.id)).toContain("borçlu");
+    // The paper tells its own money only; older debts are on the statement.
+    expect(htmlOf(wrong.id)).toMatch(/Kalan[\s\S]*100,00 TL/u);
+    expect(htmlOf(wrong.id)).not.toContain("borcunuz");
     const before = {
       sale: shop.rows("pos.sale"),
       stock: shop.onHand(tea.id),

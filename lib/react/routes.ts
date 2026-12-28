@@ -14,6 +14,8 @@ type Route =
   | {
       readonly view: "till";
       readonly tab?: string;
+      /** Of Kasalar, only the tills or only the banks. */
+      readonly kind?: "cash" | "bank";
       /** What a customer gives back, its worth counted towards the new sale. */
       readonly exchange?: Exchange;
     }
@@ -34,13 +36,15 @@ type Route =
   | { readonly view: "campaign"; readonly id: string }
   | { readonly view: "staff"; readonly tab?: string }
   | { readonly view: "jobs"; readonly tab?: string }
-  | { readonly view: "new-job" }
+  | { readonly view: "new-job"; readonly contact?: string }
   | { readonly view: "job"; readonly id: string }
   | {
       readonly view: "claims";
       readonly tab?: string;
       /** Opens on the form of a new prescription. */
       readonly isNew?: boolean;
+      /** Whose prescription it is, when it is opened from the person's page. */
+      readonly patient?: string;
     }
   | { readonly view: "claim"; readonly id: string }
   | { readonly view: "periods"; readonly tab?: string }
@@ -63,7 +67,7 @@ type Route =
       readonly order?: string;
       readonly supplier?: string;
     }
-  | { readonly view: "receiving"; readonly id: string }
+  | { readonly view: "receiving"; readonly id: string; readonly tab?: string }
   | { readonly view: "supplier-return" }
   | { readonly view: "return-lists" }
   | { readonly view: "return-list"; readonly id: string }
@@ -73,7 +77,7 @@ type Route =
   | { readonly view: "supplier"; readonly id: string; readonly tab?: string }
   | { readonly view: "prices"; readonly tab?: string }
   | { readonly view: "units"; readonly tab?: string }
-  | { readonly view: "unit"; readonly id: string }
+  | { readonly view: "unit"; readonly id: string; readonly tab?: string }
   | { readonly view: "reports" }
   | { readonly view: "report"; readonly id: string }
   | { readonly view: "import" }

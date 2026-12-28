@@ -235,10 +235,10 @@ it("asks about a price a tenth off the last one, and writes it only when it is r
   fireEvent.change(box, { target: { value: "7000" } });
   fireEvent.keyDown(box, { key: "Enter" });
   await settled();
-  const asked = await dialog("Fiyat doğru mu?");
+  const asked = await screen.findByRole("dialog");
   expect(asked.textContent).toContain("önceki 6.000,00 TL");
   expect(sells()).toBe(6_000 * ONE);
-  await press("button", "Evet, doğru");
+  await press("button", "Evet, yine de");
   await waitFor(() => expect(sells()).toBe(7_000 * ONE));
 });
 

@@ -230,6 +230,13 @@ describe("what is added up", () => {
       number_key: "t.number_key || n.n",
       number_seq: "t.number_seq + n.n",
     });
+    // An issued invoice has a line.
+    const [line] = shop.engine.data.db
+      .prepare("SELECT id FROM commercialdocument_line WHERE document_id = ?")
+      .all(invoice.id) as [{ id: string }];
+    copies(shop, "commercialdocument_line", line.id, 1_100, {
+      document_id: COPY,
+    });
     const { rows } = shop.call<{ rows: { document: string }[] }>(
       "party.account.statement",
       { contact: ayse.id }

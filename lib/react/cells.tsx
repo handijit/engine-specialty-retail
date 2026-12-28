@@ -129,7 +129,14 @@ const priceCell = <Each,>({
       value === null ? "Birim fiyatı yazın." : onSave(row, value),
   });
 
+/** Whether any row says something in a field: a column nobody fills is not drawn. */
+const anyOf = <Each,>(
+  rows: readonly Each[],
+  value: (row: Each) => unknown
+): boolean => rows.some((row) => Boolean(value(row)));
+
 export {
+  anyOf,
   readColumns,
   editIn,
   priceCell,

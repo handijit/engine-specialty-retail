@@ -170,6 +170,7 @@ const RetailProgram: FC<RetailProgramProps> = ({
       case "till":
         return (
           <TillPage
+            {...(route.kind === undefined ? {} : { kind: route.kind })}
             {...tabOf(route)}
             {...(route.exchange === undefined
               ? {}
@@ -206,11 +207,21 @@ const RetailProgram: FC<RetailProgramProps> = ({
       case "jobs":
         return <JobsPage {...tabOf(route)} />;
       case "new-job":
-        return <NewJobPage />;
+        return (
+          <NewJobPage
+            {...(route.contact === undefined ? {} : { contact: route.contact })}
+          />
+        );
       case "job":
         return <JobPage key={route.id} id={route.id} />;
       case "claims":
-        return <ClaimsPage {...tabOf(route)} isNew={route.isNew === true} />;
+        return (
+          <ClaimsPage
+            {...tabOf(route)}
+            isNew={route.isNew === true}
+            {...(route.patient === undefined ? {} : { patient: route.patient })}
+          />
+        );
       case "claim":
         return <ClaimPage key={route.id} id={route.id} />;
       case "periods":
@@ -255,7 +266,7 @@ const RetailProgram: FC<RetailProgramProps> = ({
           />
         );
       case "receiving":
-        return <ReceivingPage key={route.id} id={route.id} />;
+        return <ReceivingPage key={route.id} id={route.id} {...tabOf(route)} />;
       case "supplier-return":
         return <SupplierReturnPage />;
       case "return-lists":
@@ -273,7 +284,7 @@ const RetailProgram: FC<RetailProgramProps> = ({
       case "units":
         return <UnitsPage key={imports} {...tabOf(route)} />;
       case "unit":
-        return <UnitPage key={route.id} id={route.id} />;
+        return <UnitPage key={route.id} id={route.id} {...tabOf(route)} />;
       case "prices":
         return <PricesPage {...tabOf(route)} />;
       case "reports":

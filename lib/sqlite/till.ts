@@ -39,9 +39,17 @@ type Till = {
   readonly claims: () => readonly Account[];
   /** The running day of the lira till, which the first sale opened; null when it was closed. */
   readonly session: () => string | null;
+  /**
+   * The ids a day's sales may carry: its own, and that of the day begun after it was counted and
+   * given up when it was opened again.
+   */
+  readonly sessionIds: (session: string) => readonly string[];
 };
 
-const createTill = ({ treasury }: Pick<RetailWorld, "treasury">): Till => {
+const createTill = ({
+  read,
+  treasury,
+}: Pick<RetailWorld, "read" | "treasury">): Till => {
   const cash = (currency: string): Account => {
     const name = TILL_NAMES[currency];
     if (
@@ -84,6 +92,18 @@ const createTill = ({ treasury }: Pick<RetailWorld, "treasury">): Till => {
       const lira = treasury.defaultAccount({ method: "cash" }) as Account;
       return treasury.currentSession(lira.id)?.id ?? null;
     },
+    sessionIds: (session) => [
+      session,
+      ...read
+        .all<{ id: string }>(
+          `SELECT g.id FROM treasury_session s JOIN treasury_session g
+              ON g.account_id = s.account_id AND g.id <> s.id AND g.deleted_at IS NOT NULL
+                AND g.opened_at >= s.opened_at AND (s.closed_at IS NULL OR g.opened_at < s.closed_at)
+            WHERE s.id = ?`,
+          session
+        )
+        .map(({ id }) => id),
+    ],
   };
 };
 

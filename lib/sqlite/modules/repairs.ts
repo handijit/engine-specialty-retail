@@ -65,7 +65,7 @@ const dueAt = (day: unknown): string | null =>
   typeof day === "string" ? `${day}T18:00` : null;
 
 const SELECT = `j.id, j.version, j.created_at, j.updated_at, j.deleted_at, o.code AS number,
-  c.id AS contact, c.name AS contact_name, t.code AS type_code, j.piece, o.note AS condition,
+  c.id AS contact, c.name AS contact_name, c.phone_e164 AS phone, t.code AS type_code, j.piece, o.note AS condition,
   o.complaint AS wanted, j.fee, j.workshop_contact_id AS workshop, w.name AS workshop_name,
   o.opened_on AS received_on, substr(o.planned_end, 1, 10) AS due_on, o.status,
   (SELECT m.qty FROM retail_job_measure m WHERE m.work_order_id = o.id AND m.phase = 'intake'

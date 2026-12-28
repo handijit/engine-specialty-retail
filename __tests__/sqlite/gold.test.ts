@@ -37,7 +37,8 @@ describe("a jewel", () => {
     expect(lines).toMatchObject([
       {
         specialVatBase: tl(3_381.67),
-        detail: "22 ayar · 10 g · has 9,16 g · işçilik 60 milyem",
+        detail:
+          "22 ayar · 10 g · has 9,16 g · işçilik 60 milyem · has altından hesaplandı",
       },
     ]);
     expect(totals.vat).toBe(tl(676.33));
@@ -54,6 +55,48 @@ describe("a jewel", () => {
     const back = shop.giveBack(sale, [1]);
     expect(back.total).toBe(tl(58_560));
     expect(shop.add(bangle, 1, { unit: piece.id }).total).toBe(tl(58_560));
+  });
+
+  it("of 22 carats goes by the table's own line, and by the fine gold when that is empty or old", () => {
+    const shop = openJeweller();
+    const scrap = shop.gold("scrap");
+    const worth = () => {
+      const bangle = shop.gold("jewel");
+      const { lines } = shop.add(bangle, 1, {
+        unit: shop.piece(bangle, 10).id,
+      });
+      const { total } = shop.cart().lines.at(-1) as unknown as {
+        total: number;
+      };
+      expect(lines.length).toBeGreaterThan(0);
+      return total;
+    };
+    const taken = () =>
+      shop.call<{ value: number }>("pos.goods.value", {
+        product: scrap.id,
+        gross: 10 * ONE,
+        loss: 0,
+      }).value;
+    const write = (day: string, rows: object[]) =>
+      shop.call("pricing.daily.save", { day, rows });
+    write("2026-12-21", [
+      { key: "gold.22", buy: 5_000 * ONE, sell: 5_100 * ONE },
+    ]);
+    // Yesterday's line is behind today's fine gold.
+    expect([worth(), taken()]).toEqual([tl(58_560), tl(54_044)]);
+    write("2026-12-22", [
+      { key: "gold.22", buy: 5_004 * ONE, sell: 5_038 * ONE },
+    ]);
+    expect([worth(), taken()]).toEqual([tl(53_680), tl(50_040)]);
+    // The screen says which it was; the slip never does.
+    expect(
+      (shop.cart().lines as readonly { detail?: string }[]).map(
+        ({ detail }) => detail
+      )
+    ).toEqual([
+      expect.stringContaining("has altından hesaplandı"),
+      expect.not.stringContaining("has altından"),
+    ]);
   });
 
   it("sold under its gold asks for the VAT base, under its least labour for a reason", () => {
@@ -434,7 +477,7 @@ describe("what the shop owes its maker", () => {
     expect(shop.debt(maker)).toBe(tl(-200));
     expect(shop.held("Kasa")).toBe(before - tl(300));
     const slip = slipOf(shop, "receipt", paid);
-    expect(slip).toContain(`Tediye makbuzu ${paid.number}`);
+    expect(slip).toContain(`Ödeme makbuzu ${paid.number}`);
     expect(slip).toContain("Usta Atölye");
     expect(
       shop.refused("billing.pay", {

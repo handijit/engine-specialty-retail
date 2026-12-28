@@ -31,7 +31,14 @@ import type { Gold } from "../gold";
 import { said as quantityText } from "../goods";
 import type { GoodsMoves } from "../goods";
 import type { Labels } from "../labels";
-import { askFirst, freeCode, IN, needWhole, refuse } from "../kit";
+import {
+  askFirst,
+  freeCode,
+  IN,
+  needWhole,
+  numberedCode,
+  refuse,
+} from "../kit";
 import { cardCost } from "../purchase";
 import { HAND_SOURCE } from "../sources";
 import { hit, lotQuantity } from "../world";
@@ -118,7 +125,9 @@ const stockModule = (
       return stock.warehouses.save({
         id: id as WarehouseId | null,
         ...(version === null ? {} : { version }),
-        code: value("code") as string,
+        code: numberedCode(value("code"), (code) =>
+          stock.warehouses.list().some((row) => row.code === code)
+        ),
         name: value("name") as string,
         kind: value("kind") as "store" | "warehouse",
       });

@@ -52,8 +52,10 @@ export {
   TREASURY_METHODS,
 } from "./shared/payments";
 export type { PaymentId, PaymentKind, PaymentType } from "./shared/payments";
-export { defineRetailProgram, MENU_ITEMS } from "./shared/program";
+export { BAR_FIGURES, defineRetailProgram, MENU_ITEMS } from "./shared/program";
 export type {
+  BarFigure,
+  BarFigureId,
   MenuItemId,
   RetailProgramDefinition,
   RetailProgramSpec,

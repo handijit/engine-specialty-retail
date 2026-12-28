@@ -30,6 +30,8 @@ type World = TestWorld & {
   readonly request: () => string;
   /** The lines of finished slips as they were first seen. */
   readonly sold: Map<string, string>;
+  /** The lira till was left short by what was taken back, which is never refused. */
+  isShort: boolean;
 };
 
 const setup = (): World => {
@@ -107,6 +109,7 @@ const setup = (): World => {
     },
     request: () => `istek-${String((asked += 1))}`,
     sold: new Map(),
+    isShort: false,
   };
 };
 
@@ -298,8 +301,13 @@ const TAKES_BACK: ReadonlySet<string> = new Set([
   "cancel-claim",
   "undo",
 ]);
+const SHORT_TILL = `SELECT b.balance FROM treasury_balance b JOIN treasury_account a ON a.id = b.account_id
+  WHERE a.kind = 'cash' AND b.balance < 0`;
 const step = (world: World, taken: WorldStep): unknown => {
   const answer = exec(world, taken);
+  world.isShort =
+    (world.isShort || TAKES_BACK.has(taken.op)) &&
+    world.read(SHORT_TILL).length > 0;
   if (TAKES_BACK.has(taken.op))
     for (const day of world.past.keys())
       world.past.set(day, reportsOn(world, day));
@@ -337,11 +345,13 @@ const invariants: readonly Invariant<World>[] = [
     `SELECT b.account_id, b.balance FROM treasury_balance b WHERE b.balance <>
       COALESCE((SELECT SUM(m.amount) FROM treasury_movement m WHERE m.account_id = b.account_id), 0)`
   ),
-  promise(
-    "the lira till never goes under zero",
-    `SELECT b.balance FROM treasury_balance b JOIN treasury_account a ON a.id = b.account_id
-      WHERE a.kind = 'cash' AND b.balance < 0`
-  ),
+  {
+    name: "the lira till never goes under zero unasked, but by a mistake taken back",
+    check: (world) =>
+      world.isShort
+        ? []
+        : world.read(SHORT_TILL).map((row) => JSON.stringify(row)),
+  },
   promise(
     "the stock is the sum of its movements",
     `SELECT v.id FROM product_variant v WHERE

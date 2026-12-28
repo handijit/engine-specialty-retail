@@ -20,8 +20,8 @@ it("shows a suggested product without a price as one, in its total and its order
   show(shop);
   await press("link", "Sipariş önerisi");
   await screen.findByText("Çay");
-  // Nothing of it is on its way, and nobody has given its price.
-  expect(within(rowOf("Çay")).getAllByText("–")).toHaveLength(2);
+  // Nobody has given its price.
+  expect(within(rowOf("Çay")).getAllByText("–")).toHaveLength(1);
   expect(rowOf("Çay").textContent).not.toContain("0,00");
   expect(
     screen.getByText("2 ürün, 40,00 TL (KDV hariç), 1 ürünün fiyatı yok")

@@ -121,10 +121,8 @@ const BalanceCard = ({
   </ContentCard>
 );
 
-const startOfYear = (): StatementRange => ({
-  from: `${today().slice(0, 4)}-01-01`,
-  to: today(),
-});
+/** The statement opens on every movement; a period is chosen by whoever wants one. */
+const EVERY_DAY: StatementRange = { from: "", to: "" };
 
 /** A payment on the statement: its receipt, or the payment taken back when it was wrong. */
 const MoneyLineDialog = ({
@@ -203,7 +201,11 @@ const AccountTab = ({
   const { call, excel, print } = useEngine();
   const navigation = useNavigation<Route>();
   const [chosen, setChosen] = useState<string | null>(null);
-  const [range, setRange] = useState(startOfYear);
+  const [range, setRange] = useState(EVERY_DAY);
+  const period = {
+    ...(range.from === "" ? {} : { from: range.from }),
+    ...(range.to === "" ? {} : { to: range.to }),
+  };
   const saveCell = useCellSave(onChanged);
   const [undone, setUndone] = useState<StatementLine | null>(null);
   const [money, setMoney] = useState<StatementLine | null>(null);
@@ -216,14 +218,14 @@ const AccountTab = ({
       call<{
         readonly opening: number;
         readonly rows: readonly StatementLine[];
-      } | null>("party.account.statement", { contact, currency, ...range }),
+      } | null>("party.account.statement", { contact, currency, ...period }),
     // A payment or a movement changes the balances: the statement is read again with them.
     [contact, currency, range, JSON.stringify(accounts)]
   );
   const paper = {
     output: "account-statement",
     record: contact,
-    params: { currency, ...range },
+    params: { currency, ...period },
   };
   const openerOf = (line: StatementLine): (() => void) | undefined => {
     const { document, documentId } = line;
@@ -286,7 +288,7 @@ const AccountTab = ({
                   isAlwaysVisible: true,
                   render: ({ dueOn, isOverdue }) =>
                     dueOn === null
-                      ? "–"
+                      ? ""
                       : `${formatDate(dueOn)}${isOverdue ? " (geçti)" : ""}`,
                   edit: dateCell<Debt>({
                     min: today(),
@@ -333,7 +335,11 @@ const AccountTab = ({
         isLoading={statement.isLoading && statement.data === null}
         error={statement.error}
         onRetry={statement.reload}
-        emptyText="Bu tarihler arasında hareket yok."
+        emptyText={
+          range.from === "" && range.to === ""
+            ? "Henüz hareket yok."
+            : "Bu tarihler arasında hareket yok."
+        }
         footer={
           <WriteButton
             isWrite={false}
@@ -345,11 +351,11 @@ const AccountTab = ({
               print({
                 output: "reconciliation",
                 record: contact,
-                params: { currency, ...range },
+                params: { currency, ...period },
               })
             }
           >
-            Mutabakat mektubu
+            Hesabı onaylatma yazısı
           </WriteButton>
         }
       />

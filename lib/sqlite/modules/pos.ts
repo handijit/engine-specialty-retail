@@ -1,6 +1,12 @@
-import { paymentType, SALE } from "@handijitcom/engine-specialty-retail";
+import {
+  CART_DAYS_SQL,
+  paymentType,
+  SALE,
+  TREASURY_METHODS,
+} from "@handijitcom/engine-specialty-retail";
 import { allocate, mulDiv } from "@handijitcom/decimal";
 import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
+import type { AccountId } from "@handijitcom/domain-party";
 import type { Cart, CartLine, JsonObject } from "@handijitcom/domain-pos";
 import { readScan } from "@handijitcom/domain-pos";
 import type { RecordService } from "@handijitcom/engine-kit";
@@ -34,6 +40,13 @@ import { debtSql, OPEN_DEBT, saleColumns } from "../sale-list";
 import { hit } from "../world";
 import type { RetailWorld, StoredRow } from "../world";
 
+/** Money taken for a sale that may stay with the shop, by the till or bank it went to. */
+type KeptMoney = {
+  readonly account: string;
+  readonly amount: Kurus;
+  readonly method: string;
+};
+
 const ONE = 10_000;
 
 /** `Qty4` grams: more than a person brings to a counter. */
@@ -58,13 +71,6 @@ const discountInput = z
     reason: z.string().trim().max(300).nullable().default(null),
   })
   .nullable();
-
-/** A finished cart's debt on the ledger, as a column of the open one. */
-const debtSql = (column: string): string => `(SELECT ${column}
-  FROM party_movement m JOIN party_open_item o ON o.movement_id = m.id
-  LEFT JOIN party_item_due u ON u.movement_id = m.id AND u.deleted_at IS NULL
-  WHERE m.source_type = '${SALE_SOURCE}' AND m.source_id = t.id AND m.side = 'debit')`;
-const OPEN_DEBT = `COALESCE(${debtSql("o.open_amount")}, 0)`;
 
 /** `pos`: the register, the finished sales, the returns and gold bought over the counter. */
 const posModule = (
@@ -95,7 +101,11 @@ const posModule = (
     return {
       ...line,
       product: world.headOf((line.item as { id: string }).id).productId,
-      detail: basis === null ? null : goldText(basis),
+      detail:
+        basis === null
+          ? null
+          : // The papers do not say it: it is the shop's to know which price it sold by.
+            `${goldText(basis)}${basis.isByFine === true ? " · has altından hesaplandı" : ""}`,
       isMedicine:
         read.one(
           `SELECT 1 FROM product_flag f JOIN product_variant v ON v.product_id = f.product_id
@@ -144,10 +154,11 @@ const posModule = (
     WHEN ${OPEN_DEBT} = 0 THEN 'paid'
     WHEN ${debtSql("u.due_on")} < '${clock.today()}' THEN 'overdue'
     ELSE 'credit' END`;
-  const saleSelect =
-    () => `t.id, t.version, t.created_at, t.updated_at, t.deleted_at,
+  const saleSelect = (
+    total = "t.total"
+  ) => `t.id, t.version, t.created_at, t.updated_at, t.deleted_at,
     t.receipt_no AS number, t.completed_at, t.business_day AS day, t.customer_id AS contact,
-    t.customer_name AS contact_name, t.staff_name, t.kind, ${status()} AS status, t.total,
+    t.customer_name AS contact_name, t.staff_name, t.kind, ${status()} AS status, ${total} AS total,
     ${OPEN_DEBT} AS open_debt`;
   const DONE = "t.completed_at IS NOT NULL AND t.deleted_at IS NULL";
   const notEdited = (): never =>
@@ -155,7 +166,7 @@ const posModule = (
       "WRONG_STATUS",
       "Tamamlanan satış değişmez; iptal edin ya da iade alın."
     );
-  const saleRecord: RecordService = {
+  const plainSales: RecordService = {
     list: ({ filters, limit, offset, search, sort }) => {
       const { from = null, to = null } = (filters.day ?? {}) as {
         from?: string | null;
@@ -191,6 +202,7 @@ const posModule = (
     save: notEdited,
     remove: notEdited,
   };
+  const saleRecord = withColumns(plainSales, saleColumns(world));
   registry.sources.push({
     module: "pos",
     find: (search, limit) =>
@@ -202,7 +214,6 @@ const posModule = (
           offset: 0,
           limit,
         })
-  const saleRecord = withColumns(plainSales, saleColumns(world));
         .rows.map((row) =>
           hit(
             "sale",
@@ -241,6 +252,28 @@ const posModule = (
       return `Bu kaydın kasası kapandı, iptal edilemez.${instead}`;
     return world.saleRule(cart.id, "void");
   };
+  /** What a cancelled sale's customer paid in lira and may leave with the shop; goods go back. */
+  const keepable = (cart: Cart): readonly KeptMoney[] =>
+    cart.kind !== "sale" || cart.customer === null
+      ? []
+      : pos.payments
+          .list({ cartId: cart.id })
+          .flatMap(
+            ({
+              account,
+              amountBase,
+              currency,
+              direction,
+              method,
+              reversesId,
+            }) =>
+              reversesId === null &&
+              direction === 1 &&
+              currency === "TRY" &&
+              account !== null
+                ? [{ account: account.id, amount: amountBase, method }]
+                : []
+          );
   const detail = (id: string) => {
     const cart = needDone(id);
     const returns =
@@ -285,6 +318,11 @@ const posModule = (
           ? voidProblem(cart, { canReturn, hasReturns: returns.length > 0 })
           : null,
       canReturn,
+      /** What may stay on the customer's account when the sale is cancelled, in kuruş. */
+      keepable:
+        cart.status === "completed"
+          ? keepable(cart).reduce((sum, { amount }) => sum + amount, 0)
+          : 0,
       identity: identities.of(id),
     };
   };
@@ -365,6 +403,7 @@ const posModule = (
       readonly payments: readonly z.output<typeof paymentInput>[];
       readonly exchange?: z.output<typeof returnInput> | null;
       readonly identity?: z.output<typeof identityInput> | null;
+      readonly accept: readonly string[];
     }
   ) => {
     if (input.identity) identities.add(id, input.identity);
@@ -410,7 +449,6 @@ const posModule = (
         : null,
       amount !== null && amount * 10 > value * 11
         ? {
-      readonly accept: readonly string[];
             word: "overpaid",
             text: `${head.name} değeri ${lira(value)}, ödenecek ${lira(amount)}. Doğru mu?`,
           }
@@ -459,9 +497,27 @@ const posModule = (
         run: () => pos.carts.list({ statuses: ["held"], limit: 100 }).rows,
       }),
       "pos.cart.open": operation({
-        input: IN.noInput,
+        input: z.object({ customer: IN.id.optional() }).optional(),
         write: true,
-        run: () => cartView(pos.carts.open()),
+        run: (input) => {
+          const customer = input?.customer;
+          if (customer === undefined) return cartView(pos.carts.open());
+          const { cart: current } = pos.carts.current();
+          if (current.customer?.id === customer) return cartView(current);
+          // Another's sale on the register is put aside; one with nothing in it is used.
+          const isTaken = current.lines.length > 0;
+          if (isTaken) pos.carts.hold(current.id, current.version);
+          const cart = isTaken ? pos.carts.open() : current;
+          const person =
+            world.contacts.get(customer) ??
+            refuse("NOT_FOUND", "Kişi bulunamadı.");
+          return cartView(
+            pos.carts.update(cart.id, cart.version, {
+              customer: { type: CONTACT, id: customer },
+              customerName: person.name as string,
+            })
+          );
+        },
       }),
       "pos.cart.scan": operation({
         input: z.object({ cart: IN.id, text: z.string().min(1).max(500) }),
@@ -549,8 +605,18 @@ const posModule = (
         write: true,
         run: ({ cart: id, discount, version }) => {
           const cart = needCart(id);
+          const isGold = cart.lines.some((line) => goldOf(line) !== null);
+          const { cartDiscount, gross, total } = cart.totals;
+          // Nothing is given away beyond what the sale comes to without it.
+          if (
+            discount !== null &&
+            discount.amount > (isGold ? gross : total + cartDiscount)
+          )
+            refuse("INVALID", "İskonto satışın tutarını aşamaz.", {
+              field: "discount",
+            });
           return cartView(
-            cart.lines.some((line) => goldOf(line) !== null)
+            isGold
               ? discountLines(cart, discount)
               : pos.carts.setDiscount(
                   id,
@@ -613,16 +679,6 @@ const posModule = (
           const { cart: current } = pos.carts.current();
           if (current.lines.length > 0)
             pos.carts.hold(current.id, current.version);
-          const isGold = cart.lines.some((line) => goldOf(line) !== null);
-          const { cartDiscount, gross, total } = cart.totals;
-          // Nothing is given away beyond what the sale comes to without it.
-          if (
-            discount !== null &&
-            discount.amount > (isGold ? gross : total + cartDiscount)
-          )
-            refuse("INVALID", "İskonto satışın tutarını aşamaz.", {
-              field: "discount",
-            });
           else pos.carts.cancel(current.id, current.version);
           return cartView(pos.carts.resume(cart, version));
         },
@@ -647,6 +703,7 @@ const posModule = (
             .array(z.object({ line: IN.id, base: kurus }))
             .max(500)
             .default([]),
+          accept: IN.accept,
         }),
         write: true,
         run: ({ vatBases, ...input }) =>
@@ -659,11 +716,31 @@ const posModule = (
         input: z.object({
           ...cartVersion,
           reason: IN.why,
+          /** The customer leaves what they paid: it is not given back, it stands on their account. */
+          keepMoney: z.boolean().default(false),
         }),
         write: true,
-        run: ({ cart, reason: why, version }) => {
+        run: ({ cart, keepMoney, reason: why, version }) => {
           world.checkSale(cart, "void");
+          const sold = needDone(cart);
+          const kept = keepMoney ? keepable(sold) : [];
           const voided = pos.carts.void(cart, version, why);
+          for (const { account, amount, method } of kept)
+            world.party.ledger.collect({
+              // The money never left: what it is counted in is not asked about.
+              accept: ["insufficient_balance", "over_debt"],
+              accountId: world.accountOf(
+                (sold.customer as { id: string }).id
+              ) as AccountId,
+              date: clock.today(),
+              amount,
+              cashAccountId: account as never,
+              method: TREASURY_METHODS[
+                (paymentType(method) as { kind: "cash" }).kind
+              ] as "cash",
+              description: `Satış ${sold.receiptNo ?? ""} iptal edildi, para hesabında kaldı`,
+              allocate: "oldest",
+            });
           return { id: voided.id };
         },
       }),
@@ -691,6 +768,31 @@ const posModule = (
         input: z.object({ sale: IN.id }),
         run: ({ sale }) => detail(sale),
       }),
+      // What the day's sales figure adds up: a return, and a cancelled sale of an earlier day, less.
+      "pos.sales.today": operation({
+        input: z.object({
+          search: z.string().max(200).default(""),
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(200).default(50),
+        }),
+        run: ({ limit, offset, search }) =>
+          readPage<StoredRow>(data.db, {
+            select: saleSelect(
+              "t.turn * CASE t.kind WHEN 'return' THEN -t.total ELSE t.total END"
+            ),
+            from: `${CART_DAYS_SQL} t`,
+            where: allOf([
+              {
+                sql: "t.kind IN ('sale', 'return') AND t.day = ?",
+                params: [clock.today()],
+              },
+              searchClause("t.search", search),
+            ]),
+            orderBy: "t.at DESC, t.id",
+            offset,
+            limit,
+          }),
+      }),
       // A sale to give back from, by its number or by the product read.
       "pos.return.find": operation({
         input: z.object({ text: z.string().trim().min(1).max(500) }),
@@ -706,7 +808,6 @@ const posModule = (
             kind: "sale",
             statuses: ["completed"],
             limit: 50,
-          accept: IN.accept,
             ...(scanned === null
               ? { search: text }
               : {
@@ -728,22 +829,6 @@ const posModule = (
       "pos.return.preview": operation({
         input: returnInput.extend({ towards: kurus.default(0) }),
         run: ({ towards, ...asked }) => {
-          for (const { account, amount, method } of kept)
-            world.party.ledger.collect({
-              // The money never left: what it is counted in is not asked about.
-              accept: ["insufficient_balance", "over_debt"],
-              accountId: world.accountOf(
-                (sold.customer as { id: string }).id
-              ) as AccountId,
-              date: clock.today(),
-              amount,
-              cashAccountId: account as never,
-              method: TREASURY_METHODS[
-                (paymentType(method) as { kind: "cash" }).kind
-              ] as "cash",
-              description: `Satış ${sold.receiptNo ?? ""} iptal edildi, para hesabında kaldı`,
-              allocate: "oldest",
-            });
           const { lines, saleId } = returnTerms(asked, "");
           return pos.returns.preview({
             saleId,
@@ -758,6 +843,7 @@ const posModule = (
           reason: z.string().trim().max(300).default(""),
           staff: IN.id.nullable().default(null),
           payments: z.array(paymentInput).max(20).optional(),
+          accept: IN.accept,
         }),
         write: true,
         run: ({
@@ -855,7 +941,6 @@ const posModule = (
             const { fine, head, net, price, pricedOn, value } =
               sales.goodsValue(goods);
             last = pos.carts.addLine(cart.id, {
-          accept: IN.accept,
               item: { type: "product.variant", id: head.variantId },
               name: head.name,
               quantity: goods.gross as Qty4,

@@ -614,7 +614,7 @@ describe("an institution's month", () => {
     const invoice = htmlOf("invoice", shop.view().invoice?.id);
     // 80 + 80 billed; the 40 the patients paid for the visit came off it.
     expect(invoice).toMatch(/Ödenen<\/td><td class="num">40,00 TL/u);
-    expect(invoice).toContain("120,00 TL borçlu");
+    expect(invoice).toMatch(/Kalan<\/td><td class="num">120,00 TL/u);
     expect(htmlOf("period-summary", month.id)).toContain("120,00 TL");
     const statement = htmlOf("account-statement", shop.institution.id);
     expect(statement).toContain("Hastadan alınan muayene payı");

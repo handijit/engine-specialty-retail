@@ -307,7 +307,14 @@ const SCREENS: readonly Screen[] = [
   {
     name: "Kasa",
     open: { menu: "Kasa" },
-    tabs: ["Satış", "Satışlar", "Faturalar", "Gün sonları", "Kasalar"],
+    tabs: [
+      "Satış",
+      "Bugünkü satışlar",
+      "Satışlar",
+      "Faturalar",
+      "Gün sonları",
+      "Kasalar",
+    ],
   },
   ...panels("Kasa", [["Kurallar"]]),
   {

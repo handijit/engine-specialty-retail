@@ -103,6 +103,19 @@ describe("a person's account", () => {
         })
         .rows.map(({ label }) => label);
     expect(labels(ayse.id)).toEqual([`Fatura ${number}`]);
+    // One on the account is named on the sale's own line, and has none of its own.
+    const owed = shop.sale(tea, 1, [{ method: "account", amount: tl(100) }], {
+      customer: ayse.id,
+    });
+    const second = shop.call<Row>("billing.invoice.draft", { sale: owed.id });
+    const issued = shop.call<{ number: string }>("billing.invoice.issue", {
+      invoice: second.id,
+      version: second.version,
+    });
+    expect(labels(ayse.id)).toHaveLength(2);
+    expect(labels(ayse.id)[1]).toMatch(
+      new RegExp(`^Satış \\S+ · Fatura ${issued.number}$`, "u")
+    );
     expect(
       shop.call("party.account.statement", {
         contact: ayse.id,

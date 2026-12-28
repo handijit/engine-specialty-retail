@@ -43,7 +43,7 @@ import { createProductService } from "@handijitcom/domain-product/sqlite";
 import type { ProductService } from "@handijitcom/domain-product/sqlite";
 import { instantToZonedTime } from "@handijitcom/date";
 import { uniqueKey } from "@handijitcom/data";
-import type { Pct2, Rate6 } from "@handijitcom/decimal";
+import type { Kurus, Pct2, Rate6 } from "@handijitcom/decimal";
 import type { MovementId, WarehouseId } from "@handijitcom/domain-stock";
 import type { MovementKindDefinition } from "@handijitcom/domain-treasury";
 import {
@@ -62,7 +62,10 @@ import {
   PRODUCT_FLAGS,
   SETTING_DEFAULTS,
 } from "@handijitcom/engine-specialty-retail";
-import { serviceRecordOps } from "@handijitcom/engine-kit";
+import {
+  BANK_ACCOUNTS_SETTING,
+  serviceRecordOps,
+} from "@handijitcom/engine-kit";
 import type {
   RecordDefinition,
   RecordService,
@@ -181,6 +184,9 @@ type Registry = {
 };
 
 /** One open file's services (`createWorld`). */
+/** A till this far off its count is asked about: 1.000 of its own currency. */
+const LARGE_DIFFERENCE = 100_000 as Kurus;
+
 type RetailWorld = EngineWorld & {
   readonly program: RetailProgramDefinition;
   readonly stylesheet: string;
@@ -234,18 +240,18 @@ type RetailWorld = EngineWorld & {
   readonly holderOf: (account: string) => Holder;
   /** What a currency is worth in lira now; null when nobody wrote the day's price. */
   readonly rateOf: (currency: string) => Rate6 | null;
-  /** The company's wall time now, `YYYY-MM-DDTHH:MM`. */
-  readonly wall: () => string;
-  /** Refuses what another module keeps a finished sale from. */
-  readonly checkSale: (cart: string, action: keyof SaleRule) => void;
-  /** Why a module keeps a finished sale from it; null when none does. */
-  readonly saleRule: (cart: string, action: keyof SaleRule) => string | null;
   /** Runs a write whose money the user already said yes to; what it posts reads `answered`. */
   readonly answering: <Result>(
     accept: readonly string[],
     run: () => Result
   ) => Result;
   readonly answered: () => readonly string[];
+  /** The company's wall time now, `YYYY-MM-DDTHH:MM`. */
+  readonly wall: () => string;
+  /** Refuses what another module keeps a finished sale from. */
+  readonly checkSale: (cart: string, action: keyof SaleRule) => void;
+  /** Why a module keeps a finished sale from it; null when none does. */
+  readonly saleRule: (cart: string, action: keyof SaleRule) => string | null;
   /** The VAT rate of what has no card (`Pct2`): Ayarlar › Firma › "KDV oranı". */
   readonly companyRate: () => number;
   /** The card a service is sold with (a repair, a fee), made when it is first needed. */
@@ -381,12 +387,10 @@ const createWorld = (
     ledger: () => party.ledger,
     requireReversalReason: true,
     extraMovementKinds: TILL_KINDS,
-    texts: {
-      errors: {
-        // A till holds what is in it: there is no account to let below zero here.
-        INSUFFICIENT_BALANCE:
-          "“{name}” içinde bu kadar yok. Tutarı düşürün ya da başka bir ödeme şekli seçin.",
-      },
+    ask: {
+      overDebt: true,
+      largeDifference: LARGE_DIFFERENCE,
+      futureDate: true,
     },
   });
   const party = createPartyStore(data, {
@@ -459,7 +463,11 @@ const createWorld = (
   });
   const settings = createSettingStore(data, {
     table: SETTING_TABLE,
-    defaults: { ...SETTING_DEFAULTS, [VAT_RATE_SETTING]: program.vatRate },
+    defaults: {
+      ...SETTING_DEFAULTS,
+      [BANK_ACCOUNTS_SETTING]: [],
+      [VAT_RATE_SETTING]: program.vatRate,
+    },
   });
   // The program's own rate is its default, so there is always one.
   const companyRate = (): Pct2 => companyVatRate(settings) as Pct2;
@@ -600,24 +608,16 @@ const createWorld = (
   const outputs = createOutputs({
     data,
     store: createDocTemplateStore(data),
-    company: () => companyLetterhead(data),
+    company: () => companyLetterhead(data, settings),
     stylesheet,
   });
   const saleRule: RetailWorld["saleRule"] = (cart, action) =>
     registry.saleRules
       .map((rule) => rule(cart)?.[action])
       .find((text): text is string => Boolean(text)) ?? null;
+  let answers: readonly string[] = [];
   return {
     ...engine,
-    program,
-    stylesheet,
-    data,
-    operations,
-    clock,
-    read,
-    registry,
-    sequences: createSequences(data),
-    party,
     answered: () => answers,
     answering: (accept, run) => {
       const before = answers;
@@ -628,6 +628,15 @@ const createWorld = (
         answers = before;
       }
     },
+    program,
+    stylesheet,
+    data,
+    operations,
+    clock,
+    read,
+    registry,
+    sequences: createSequences(data),
+    party,
     treasury,
     employee,
     invoices: createSalesInvoices(documents, {
