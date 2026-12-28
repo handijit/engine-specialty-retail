@@ -5,6 +5,7 @@ import type { CashClosePort } from "@handijitcom/domain-treasury/react";
 import { CashCloseWizard } from "@handijitcom/domain-treasury/react";
 import {
   Checkbox,
+  ConfirmDialog,
   DataTable,
   Field,
   FormGrid,
@@ -24,6 +25,7 @@ import {
   ONE,
   quantity,
   QuantityField,
+  useRun,
 } from "../kit";
 import type { Frame } from "../kit";
 import { usePages } from "../use-rows";
@@ -194,7 +196,7 @@ const DayEndWizard = (): ReactElement => {
         },
         // Reading the day opens its tills.
         open: () => Promise.resolve(),
-        close: async (counts) => {
+        close: async (counts, yes) => {
           const goldCounts = items.map(({ expected, product }) => {
             const entry = counted[product] ?? UNCOUNTED;
             return {
@@ -209,7 +211,7 @@ const DayEndWizard = (): ReactElement => {
             ),
             items: goldCounts,
             // Every far count was said to be right on the screen before the day is closed.
-            accept: ["gold_difference"],
+            accept: ["gold_difference", ...(yes?.accept ?? [])],
           });
           closed.current = id;
         },
@@ -266,6 +268,7 @@ const DayEndWizard = (): ReactElement => {
 
 type DayEnd = {
   readonly id: string;
+  readonly version: number;
   readonly day: string;
   readonly zTotal: number | null;
   readonly counted: number;
@@ -290,85 +293,124 @@ const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
   const settled = useSettled(search.trim());
   const list = usePages<DayEnd>("treasury.day.list", { search: settled });
   const { rows } = list;
+  const { isBusy, run } = useRun();
+  const [reopened, setReopened] = useState<DayEnd | null>(null);
+  // The newest day stands first; only that one can be opened again.
+  const last = search === "" ? rows[0] : undefined;
   return (
-    <ListPage
-      {...frame}
-      primaryAction={{
-        label: "Gün sonu yap",
-        isWrite: true,
-        onClick: () => navigation.navigate({ view: "day-end" }),
-      }}
-      search={{
-        value: search,
-        onChange: setSearch,
-        placeholder: "Tarih (21.12.2026)",
-      }}
-      isLoading={list.isLoading}
-      error={list.error}
-      onRetry={list.reload}
-      isEmpty={rows.length === 0}
-      isFiltered={search !== ""}
-      onClearFilter={() => setSearch("")}
-      empty={{ title: "Henüz kapanmış gün yok." }}
-      {...(list.more === undefined
-        ? {
-            footer: {
-              count: countText(rows.length, list.total),
-              hint: "Satıra tıklayınca gün sonu tutanağı açılır",
-            },
+    <>
+      <ListPage
+        {...frame}
+        primaryAction={{
+          label: "Gün sonu yap",
+          isWrite: true,
+          onClick: () => navigation.navigate({ view: "day-end" }),
+        }}
+        {...(last === undefined
+          ? {}
+          : {
+              secondaryActions: [
+                {
+                  label: "Son gün sonunu geri al",
+                  isWrite: true,
+                  isDisabled: isBusy,
+                  onClick: () => setReopened(last),
+                },
+              ],
+            })}
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: "Tarih (21.12.2026)",
+        }}
+        isLoading={list.isLoading}
+        error={list.error}
+        onRetry={list.reload}
+        isEmpty={rows.length === 0}
+        isFiltered={search !== ""}
+        onClearFilter={() => setSearch("")}
+        empty={{ title: "Henüz kapanmış gün yok." }}
+        {...(list.more === undefined
+          ? {
+              footer: {
+                count: countText(rows.length, list.total),
+                hint: "Satıra tıklayınca gün sonu tutanağı açılır",
+              },
+            }
+          : listFooter(list))}
+      >
+        <DataTable<DayEnd>
+          label="Gün sonları"
+          rows={rows}
+          getRowKey={({ id }) => id}
+          onRowActivate={({ id }) =>
+            print({ output: "cash-close", record: id })
           }
-        : listFooter(list))}
-    >
-      <DataTable<DayEnd>
-        label="Gün sonları"
-        rows={rows}
-        getRowKey={({ id }) => id}
-        onRowActivate={({ id }) => print({ output: "cash-close", record: id })}
-        columns={readColumns<DayEnd>("final", [
-          {
-            key: "day",
-            label: "Gün",
-            isAlwaysVisible: true,
-            render: ({ day }) => formatDate(day),
-          },
-          {
-            key: "z",
-            label: "Z raporu",
-            isMoney: true,
-            render: ({ zTotal }) =>
-              zTotal === null ? "–" : formatMoney(zTotal),
-          },
-          {
-            key: "counted",
-            label: "Sayılan",
-            isMoney: true,
-            render: (row) => formatMoney(row.counted),
-          },
-          {
-            key: "difference",
-            label: "Fark",
-            isNumeric: true,
-            isAlwaysVisible: true,
-            render: ({ differences, goods }) => {
-              const wayOf = (amount: number): string =>
-                amount > 0 ? "Fazla" : "Eksik";
-              return (
-                [
-                  ...differences.map(
-                    ({ amount, currency }) =>
-                      `${wayOf(amount)} ${moneyOf(Math.abs(amount), currency)}`
-                  ),
-                  ...goods.map(
-                    ({ amount, name, unit }) =>
-                      `${wayOf(amount)} ${name} ${quantity(Math.abs(amount), unit)}`
-                  ),
-                ].join(", ") || "Fark yok"
-              );
+          columns={readColumns<DayEnd>("final", [
+            {
+              key: "day",
+              label: "Gün",
+              isAlwaysVisible: true,
+              render: ({ day }) => formatDate(day),
             },
-          },
-        ])}
-      />
-    </ListPage>
+            {
+              key: "z",
+              label: "Z raporu",
+              isMoney: true,
+              render: ({ zTotal }) =>
+                zTotal === null ? "" : formatMoney(zTotal),
+            },
+            {
+              key: "counted",
+              label: "Sayılan",
+              isMoney: true,
+              render: (row) => formatMoney(row.counted),
+            },
+            {
+              key: "difference",
+              label: "Fark",
+              isNumeric: true,
+              isAlwaysVisible: true,
+              render: ({ differences, goods }) => {
+                const wayOf = (amount: number): string =>
+                  amount > 0 ? "Fazla" : "Eksik";
+                return (
+                  [
+                    ...differences.map(
+                      ({ amount, currency }) =>
+                        `${wayOf(amount)} ${moneyOf(Math.abs(amount), currency)}`
+                    ),
+                    ...goods.map(
+                      ({ amount, name, unit }) =>
+                        `${wayOf(amount)} ${name} ${quantity(Math.abs(amount), unit)}`
+                    ),
+                  ].join(", ") || "Fark yok"
+                );
+              },
+            },
+          ])}
+        />
+      </ListPage>
+      {reopened === null ? null : (
+        <ConfirmDialog
+          isOpen
+          variant="neutral"
+          title={`${formatDate(reopened.day)} gün sonu geri alınsın mı?`}
+          description="Kasa o günden devam eder, sayım farkları silinir. Bitince kasayı yeniden sayıp gün sonu yapın."
+          confirmLabel="Gün sonunu geri al"
+          onClose={() => setReopened(null)}
+          onConfirm={async () => {
+            await run(
+              "treasury.day.reopen",
+              { id: reopened.id, version: reopened.version },
+              { done: "Gün sonu geri alındı." }
+            );
+            setReopened(null);
+            list.reload();
+          }}
+        />
+      )}
+    </>
   );
 };
 

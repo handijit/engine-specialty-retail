@@ -504,7 +504,7 @@ const DeliverDialog = ({
         (weighed.quantity ?? 0) > 0 ? {} : { quantity: "Gramını yazın." }
       }
       onClose={onClose}
-      onPay={async ({ payments, requestId }) => {
+      onPay={async ({ accept, payments, requestId }) => {
         const { change } = await call<{ change: number }>("repairs.deliver", {
           job: job.id,
           version: job.version,
@@ -546,6 +546,7 @@ const DeliverDialog = ({
                   minorDigits={2}
                   currency="TL"
                   value={fee}
+          accept,
                   onChange={setFee}
                 />
               )}

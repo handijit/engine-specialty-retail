@@ -76,8 +76,8 @@ const dayText = (day: string): string => day.split("-").reverse().join(".");
 /** Something unusual the user may still mean. `word` is what a "yes" sends back. */
 type Question = { readonly word: string; readonly text: string };
 /**
- * Refuses with the questions not answered yet; the same input with their words in `accept` passes.
- * Every question is said at once: nobody answers one only to meet the next.
+ * Refuses with the first question not answered yet (`details.accept`, its word); the same input
+ * with the word in `accept` passes it, and the next one is asked.
  */
 const askFirst = (
   accepted: readonly string[],
@@ -87,10 +87,15 @@ const askFirst = (
     (question): question is Question =>
       question !== null && !accepted.includes(question.word)
   );
-  if (open.length > 0)
-    refuse("INVALID", open.map(({ text }) => text).join(" "), {
-      details: { accept: open.map(({ word }) => word) },
-    });
+  const [first] = open;
+  if (first === undefined) return;
+  // One yes answers one word: what else there is to ask comes after it.
+  const { word } = first;
+  refuse(
+    "INVALID",
+    open.flatMap((each) => (each.word === word ? [each.text] : [])).join(" "),
+    { details: { accept: word } }
+  );
 };
 
 /** Reads of the open file. */

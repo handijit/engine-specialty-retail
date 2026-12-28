@@ -3,6 +3,7 @@ import {
   PatternState,
   PaymentLines,
   WriteFormDialog,
+  useAcceptQuestion,
 } from "@handijitcom/app-kit/react";
 import type { FormRead, PaymentRow } from "@handijitcom/app-kit/react";
 import {
@@ -439,7 +440,7 @@ const PayDialog = ({
   // The limit was passed with these payments of this person: others are asked about anew.
   const asked = JSON.stringify([lines, contact]);
   const warning = passed?.of === asked ? passed.text : null;
-  const question = useQuestion([lines, contact, values]);
+  const write = useAcceptQuestion();
   const [reason, setReason] = useState("");
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>(
     {}
@@ -550,7 +551,6 @@ const PayDialog = ({
     try {
       await onPay({
         requestId,
-        accept: question.accept,
         identity: idAsked?.required === true ? identity : null,
         payments: lines
           .filter((line) => (line.amount ?? 0) > 0)
@@ -573,7 +573,8 @@ const PayDialog = ({
                   : null,
             };
           }),
-      });
+      };
+      await write(({ accept = [] }) => onPay({ ...paying, accept }));
     } catch (failure) {
       if (question.take(failure)) return;
       const limit = refusalDetails(failure);

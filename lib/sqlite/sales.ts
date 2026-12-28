@@ -577,6 +577,7 @@ const createSales = (
       } as const;
       for (const move of moves)
         treasury.recordMovement({
+          accept: world.answered(),
           accountId: (move.account as RecordRef).id as never,
           kind: move.isChange ? "change" : kinds[cart.kind],
           amount: ((move.isChange ? move.direction : 1) * move.amount) as Kurus,

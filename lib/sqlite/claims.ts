@@ -603,6 +603,7 @@ const createClaims = (
       ...checkout.payments(payments),
     ];
     const cart = checkout.sell({
+      accept,
       requestId,
       contact: row.patient_contact_id,
       staff,

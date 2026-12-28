@@ -705,7 +705,7 @@ const OpenRegister = ({
             )
           }
           onClose={() => setMethod(null)}
-          onPay={async ({ identity, payments, requestId }) => {
+          onPay={async ({ accept, identity, payments, requestId }) => {
             const { id, version } = cart;
             const sold = await call<Omit<Done, "debt" | "medicines" | "paid">>(
               "pos.cart.complete",
@@ -715,6 +715,7 @@ const OpenRegister = ({
                 requestId,
                 payments,
                 identity,
+                accept,
                 exchange: exchange ?? null,
                 vatBases: lowGold.map(({ id: line }) => ({
                   line,

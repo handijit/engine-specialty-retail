@@ -52,6 +52,7 @@ const open = () => {
       contact: person.id,
       amount: 10_000,
       method: "cash",
+      accept: ["over_debt"],
     }).id;
   const ordered = (): string =>
     shop.call<{ orders: string[] }>("replenish.createOrders", {

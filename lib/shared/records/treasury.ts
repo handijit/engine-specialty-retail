@@ -23,6 +23,7 @@ const CASH_ACCOUNT = defineRecord({
       ],
     },
     currency: ACCOUNT_FIELDS.currency,
+    bank_name: ACCOUNT_FIELDS.bank_name,
     iban: ACCOUNT_FIELDS.iban,
     commission_ppm: ACCOUNT_FIELDS.commission_ppm,
     settlement_days: {

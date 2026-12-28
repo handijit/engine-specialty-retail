@@ -23,6 +23,7 @@ import { z } from "zod";
 
 import { said } from "../goods";
 import type { GoodsMoves } from "../goods";
+import { throughDayLock } from "../day-lock";
 import { askFirst, IN, page, refuse } from "../kit";
 import type { Till } from "../till";
 import { TILL_KINDS } from "../world";
@@ -170,9 +171,9 @@ const treasuryModule = (
       read.one<{ total: number }>(
         `SELECT COALESCE(SUM(p.direction * p.amount_base), 0) AS total
           FROM pos_cart c JOIN pos_payment p ON p.cart_id = c.id
-          WHERE c.deleted_at IS NULL AND c.business_day >= ? AND c.session_ref = ? AND p.method = ?`,
+          WHERE c.deleted_at IS NULL AND c.business_day >= ? AND c.session_ref IN (SELECT value FROM json_each(?)) AND p.method = ?`,
         openedAt.slice(0, 10),
-        id,
+        JSON.stringify(till.sessionIds(id)),
         method
       ) as { total: number }
     ).total;
@@ -181,10 +182,10 @@ const treasuryModule = (
     (
       read.one<{ total: number }>(
         `SELECT COALESCE(SUM(total), 0) AS total FROM pos_cart
-          WHERE deleted_at IS NULL AND business_day >= ? AND session_ref = ?
+          WHERE deleted_at IS NULL AND business_day >= ? AND session_ref IN (SELECT value FROM json_each(?))
             AND status = 'completed' AND kind = 'sale'`,
         openedAt.slice(0, 10),
-        id
+        JSON.stringify(till.sessionIds(id))
       ) as { total: number }
     ).total;
 
@@ -200,11 +201,11 @@ const treasuryModule = (
       .all<{ method: string; amount: number }>(
         `SELECT p.method AS method, SUM(p.direction * p.amount_base) AS amount
           FROM pos_cart c JOIN pos_payment p ON p.cart_id = c.id
-          WHERE c.deleted_at IS NULL AND c.business_day >= ? AND c.session_ref = ?
+          WHERE c.deleted_at IS NULL AND c.business_day >= ? AND c.session_ref IN (SELECT value FROM json_each(?))
             AND c.status = 'completed' AND c.kind = 'sale'
           GROUP BY p.method`,
         openedAt.slice(0, 10),
-        id
+        JSON.stringify(till.sessionIds(id))
       )
       .map(({ amount, method }) => ({
         label: paymentType(method)?.label ?? "Değişim",
@@ -346,6 +347,7 @@ const treasuryModule = (
                 );
               return {
                 ...count,
+                accept,
                 sessionId,
                 ...(breakdown === undefined ? {} : { breakdown }),
                 ...(rate === undefined ? {} : { rate, rateDate: day }),
@@ -412,7 +414,7 @@ const treasuryModule = (
           const found = readPage<{ id: string; tills: string; items: string }>(
             data.db,
             {
-              select: `e.id, e.day, e.z_total AS zTotal, e.closed_at AS closedAt,
+              select: `e.id, e.version, e.day, e.z_total AS zTotal, e.closed_at AS closedAt,
                 e.item_counts_json AS items,
                 (SELECT SUM(s.counted) FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id
                   WHERE a.currency = 'TRY' AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS counted,
@@ -421,7 +423,7 @@ const treasuryModule = (
                   WHERE s.difference <> 0 AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS tills`,
               from: "retail_day_end e",
               where: {
-                sql: "e.deleted_at IS NULL AND instr(strftime('%d.%m.%Y', e.day), ?) > 0",
+                sql: "e.deleted_at IS NULL AND e.status = 'closed' AND instr(strftime('%d.%m.%Y', e.day), ?) > 0",
                 params: [search],
               },
               orderBy: "e.closed_at DESC, e.id",
@@ -443,6 +445,34 @@ const treasuryModule = (
               differences: differencesOf(JSON.parse(tills) as Difference[]),
             })),
           };
+        },
+      }),
+      // The day was counted wrong, or closed too early: it goes on from where it was.
+      "treasury.day.reopen": operation({
+        input: z.object({ id: IN.id, version: IN.version }),
+        write: true,
+        run: ({ id, version }) => {
+          const row =
+            dayEnds.get(id) ?? refuse("NOT_FOUND", "Gün sonu bulunamadı.");
+          if (row.status !== "closed")
+            refuse("WRONG_STATUS", "Bu gün zaten yeniden açılmış.");
+          const last = read.one<{ id: string }>(
+            `SELECT id FROM retail_day_end WHERE status = 'closed' AND deleted_at IS NULL
+              ORDER BY closed_at DESC, id DESC LIMIT 1`
+          );
+          if (last?.id !== id)
+            refuse(
+              "WRONG_STATUS",
+              "Yalnız son yapılan gün sonu geri alınabilir."
+            );
+          throughDayLock(data.db, () => {
+            for (const session of JSON.parse(row.session_ids_json) as string[])
+              treasury.reopenSession(session as never);
+            dayEnds.update(id, version, { status: "open" });
+          });
+          const source = { type: "retail.day_end", id };
+          if (stock.movementsOf(source).length > 0) stock.reverse(source);
+          return { id };
         },
       }),
       "treasury.movements": operation({
@@ -472,10 +502,12 @@ const treasuryModule = (
           kind: z.enum(["expense", "income"]).default("expense"),
           description: reason,
           rate: rate6.optional(),
+          accept: IN.accept,
         }),
         write: true,
-        run: ({ account, amount, date, description, kind, rate }) =>
+        run: ({ accept, account, amount, date, description, kind, rate }) =>
           treasury.recordMovement({
+            accept,
             ...(rate === undefined ? {} : { rate: rate as Rate6 }),
             accountId: account as never,
             kind,
@@ -495,9 +527,11 @@ const treasuryModule = (
           toRate: rate6.optional(),
           date: IN.day.optional(),
           description: IN.note,
+          accept: IN.accept,
         }),
         write: true,
         run: ({
+          accept,
           amount,
           date,
           description,
@@ -509,6 +543,7 @@ const treasuryModule = (
         }) =>
           treasury
             .transfer({
+              accept,
               ...(toAmount === undefined
                 ? {}
                 : { toAmount: toAmount as Kurus }),

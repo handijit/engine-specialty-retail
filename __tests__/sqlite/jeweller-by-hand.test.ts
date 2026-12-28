@@ -9,10 +9,12 @@ import { cash, request, tl } from "../support/till";
 const TODAY = "2026-12-22";
 type Refused = {
   readonly message: string;
-  readonly details?: { readonly accept?: readonly string[] };
+  readonly details?: { readonly accept?: string };
 };
-const wordsOf = (refused: unknown): readonly string[] | undefined =>
-  (refused as Refused).details?.accept;
+/** The one question asked; the next comes once this is answered. */
+const wordsOf = (refused: unknown): readonly (string | undefined)[] => [
+  (refused as Refused).details?.accept,
+];
 
 describe("the day's price", () => {
   it("is asked about when it jumps or sells under what is paid", () => {
@@ -28,7 +30,7 @@ describe("the day's price", () => {
       ],
     });
     const jump = shop.refused("pricing.daily.save", row(5_900, 6.002));
-    expect(wordsOf(jump)).toEqual(["price_jump", "sell_below_buy"]);
+    expect(wordsOf(jump)).toEqual(["price_jump"]);
     expect(jump.message).toContain(
       "Has altın (gram) satış fiyatı 6,00 TL yazıldı, önceki 6.000,00 TL."
     );
@@ -51,7 +53,7 @@ describe("the day's price", () => {
           reason: "x",
         })
       )
-    ).toEqual(["price_jump", "sell_below_buy"]);
+    ).toEqual(["price_jump"]);
   });
 
   it("copied from the day before fills only what is empty, and says when nothing was", () => {
@@ -96,7 +98,7 @@ describe("gold over the counter", () => {
       "pos.buyback",
       buy({ gross: 105_000, loss: 9_000, amount: tl(100_000) }, 100_000)
     );
-    expect(wordsOf(dear)).toEqual(["loss", "overpaid"]);
+    expect(wordsOf(dear)).toEqual(["loss"]);
     expect(dear.message).toContain("fire %90");
     const { id } = shop.call<Row>(
       "pos.buyback",

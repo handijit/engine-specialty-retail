@@ -470,6 +470,7 @@ describe("the papers", () => {
       contact: ayse.id,
       amount: 10_000,
       method: "usd",
+      accept: ["over_debt"],
     });
     expect(shop.held("Dolar kasası")).toBe(10_000);
     expect(shop.rows("party.contact")).toHaveLength(1);

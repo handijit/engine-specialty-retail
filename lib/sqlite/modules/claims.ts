@@ -1042,6 +1042,8 @@ const claimsModule = (
               field: "amount",
             });
           const { cash } = ledger.collect({
+            // Bound by the period's own rest above; the account may owe less by another paper.
+            accept: ["over_debt"],
             accountId: accountOf(row),
             date,
             amount: amount as Kurus,

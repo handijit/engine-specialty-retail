@@ -160,6 +160,7 @@ const MoneyDialog = ({
             save: async ({
               accountId,
               amount,
+              accept,
               date,
               description,
               documentRef,
@@ -169,6 +170,7 @@ const MoneyDialog = ({
                 account: accountId,
                 amount,
                 date,
+                accept,
                 kind,
                 description: [description, documentRef]
                   .filter(Boolean)

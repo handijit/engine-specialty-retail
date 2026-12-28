@@ -8,6 +8,8 @@ import {
   RecordPage,
   TableCard,
   WriteButton,
+  useNavigation,
+  useAcceptQuestion,
 } from "@handijitcom/app-kit/react";
 import { today } from "@handijitcom/date";
 import { DAILY_PRICES } from "@handijitcom/engine-specialty-retail";
@@ -144,10 +146,7 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
   const [current, setCurrent] = useState(tab);
   const { hasGold } = useSector();
   const [pinning, setPinning] = useState<Row | null>(null);
-  const [doubt, setDoubt] = useState<{
-    readonly text: string;
-    readonly onYes: () => Promise<void>;
-  } | null>(null);
+  const write = useAcceptQuestion();
   const load = useLoad(
     async () => ({
       day,
@@ -176,24 +175,17 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
     (latest, { at }) => (at !== null && at > (latest ?? "") ? at : latest),
     null
   );
-  const save = async (
-    changed: readonly Row[],
-    accept: readonly string[] = []
-  ): Promise<void> => {
+  const save = async (changed: readonly Row[]): Promise<void> => {
     try {
-      await call("pricing.daily.save", {
-        day,
-        rows: changed.map(({ buy, key, sell }) => ({ key, buy, sell })),
-        accept,
-      });
+      await write((yes) =>
+        call("pricing.daily.save", {
+          day,
+          rows: changed.map(({ buy, key, sell }) => ({ key, buy, sell })),
+          ...yes,
+        })
+      );
     } catch (error) {
-      const question = questionIn(error);
-      if (question === null) toast.error(sayError(error));
-      else
-        setDoubt({
-          text: question.text,
-          onYes: () => save(changed, [...accept, ...question.words]),
-        });
+      toast.error(sayError(error));
     }
     load.reload();
   };

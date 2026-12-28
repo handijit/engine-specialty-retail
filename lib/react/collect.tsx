@@ -1,5 +1,5 @@
 import { useEngine } from "@handijitcom/app-kit/program-react";
-import { CollectDialog } from "@handijitcom/app-kit/react";
+import { CollectDialog, useAcceptQuestion } from "@handijitcom/app-kit/react";
 import { formatMoney, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
@@ -25,6 +25,7 @@ const CollectFor = ({
   readonly onCollected: () => void;
 }): ReactElement => {
   const { call, print } = useEngine();
+  const ask = useAcceptQuestion();
   return (
     <CollectDialog<Method>
       isOpen
@@ -34,11 +35,11 @@ const CollectFor = ({
       methods={METHODS}
       onClose={onClose}
       onCollect={async ({ amount, method }) => {
-        const { id } = await call<{ id: string }>("billing.collect", {
-          contact: contact.id,
-          amount,
-          method,
-        });
+        const input = { contact: contact.id, amount, method };
+        const taken = await ask((yes) =>
+          call<{ id: string }>("billing.collect", { ...input, ...yes })
+        );
+        if (taken === null) return;
         toast.success(`${formatMoney(amount)} tahsil edildi.`, {
           action: {
             label: "Makbuzu yazdır",

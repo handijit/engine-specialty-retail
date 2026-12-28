@@ -365,11 +365,15 @@ const posModule = (
     }
   ) => {
     if (input.identity) identities.add(id, input.identity);
-    const result = pos.carts.complete(id, version, {
-      requestId: input.requestId,
-      payments: payments(input.payments),
-      exchange: input.exchange ? returnTerms(input.exchange, "Değişim") : null,
-    });
+    const result = world.answering(input.accept, () =>
+      pos.carts.complete(id, version, {
+        requestId: input.requestId,
+        payments: payments(input.payments),
+        exchange: input.exchange
+          ? returnTerms(input.exchange, "Değişim")
+          : null,
+      })
+    );
     if (!result.isReplay) {
       if (result.exchange !== null) printed(result.exchange.cart);
       printed(result.cart);
@@ -403,6 +407,7 @@ const posModule = (
         : null,
       amount !== null && amount * 10 > value * 11
         ? {
+      readonly accept: readonly string[];
             word: "overpaid",
             text: `${head.name} değeri ${lira(value)}, ödenecek ${lira(amount)}. Doğru mu?`,
           }
@@ -698,6 +703,7 @@ const posModule = (
             kind: "sale",
             statuses: ["completed"],
             limit: 50,
+          accept: IN.accept,
             ...(scanned === null
               ? { search: text }
               : {
@@ -719,6 +725,22 @@ const posModule = (
       "pos.return.preview": operation({
         input: returnInput.extend({ towards: kurus.default(0) }),
         run: ({ towards, ...asked }) => {
+          for (const { account, amount, method } of kept)
+            world.party.ledger.collect({
+              // The money never left: what it is counted in is not asked about.
+              accept: ["insufficient_balance", "over_debt"],
+              accountId: world.accountOf(
+                (sold.customer as { id: string }).id
+              ) as AccountId,
+              date: clock.today(),
+              amount,
+              cashAccountId: account as never,
+              method: TREASURY_METHODS[
+                (paymentType(method) as { kind: "cash" }).kind
+              ] as "cash",
+              description: `Satış ${sold.receiptNo ?? ""} iptal edildi, para hesabında kaldı`,
+              allocate: "oldest",
+            });
           const { lines, saleId } = returnTerms(asked, "");
           return pos.returns.preview({
             saleId,
@@ -735,14 +757,23 @@ const posModule = (
           payments: z.array(paymentInput).max(20).optional(),
         }),
         write: true,
-        run: ({ payments: back, reason: why, requestId, staff, ...asked }) => {
+        run: ({
+          accept,
+          payments: back,
+          reason: why,
+          requestId,
+          staff,
+          ...asked
+        }) => {
           world.checkSale(asked.sale, "return");
-          const result = pos.returns.create({
-            ...returnTerms(asked, why),
-            requestId,
-            staff: staffOf(staff),
-            ...(back === undefined ? {} : { payments: payments(back) }),
-          });
+          const result = world.answering(accept, () =>
+            pos.returns.create({
+              ...returnTerms(asked, why),
+              requestId,
+              staff: staffOf(staff),
+              ...(back === undefined ? {} : { payments: payments(back) }),
+            })
+          );
           if (!result.isReplay) printed(result.cart);
           return {
             id: result.cart.id,
@@ -821,6 +852,7 @@ const posModule = (
             const { fine, head, net, price, pricedOn, value } =
               sales.goodsValue(goods);
             last = pos.carts.addLine(cart.id, {
+          accept: IN.accept,
               item: { type: "product.variant", id: head.variantId },
               name: head.name,
               quantity: goods.gross as Qty4,
@@ -840,7 +872,7 @@ const posModule = (
           }
           return complete(
             { cart: cart.id, version: last.version },
-            { requestId, payments: paid.payments, identity }
+            { requestId, payments: paid.payments, identity, accept }
           );
         },
       }),

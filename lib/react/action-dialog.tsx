@@ -1,12 +1,10 @@
 import { ProgramRefusalError } from "@handijitcom/app-kit";
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { useAcceptQuestion, WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { FormRead } from "@handijitcom/app-kit/react";
 import { sayError } from "@handijitcom/app-kit/program-react";
 import { Field, FormGrid, FormGridItem, Input } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
-
-import { useQuestion } from "./question";
 
 type Problems = Readonly<Record<string, string | undefined>>;
 
@@ -19,11 +17,9 @@ type ActionDialogProps = {
   readonly reads?: readonly FormRead[];
   /** What is missing before the engine is asked, by field; nothing is sent while there is any. */
   readonly check?: () => Problems;
-  /** The values it writes: with them what the engine asks is answered here by pressing again. */
-  readonly asked?: unknown;
   /**
    * Writes; a refusal is said under its field, or at the foot when it has none here. `accept` is
-   * what the user said yes to.
+   * what the user said yes to when the engine asked (`useAcceptQuestion`).
    */
   readonly onSubmit: (accept: readonly string[]) => Promise<void>;
   readonly onClose: () => void;
@@ -38,7 +34,6 @@ type ActionDialogProps = {
 
 /** A short action's form: its fields, its own checks and the engine's refusals under them. */
 const ActionDialog = ({
-  asked,
   check = () => ({}),
   children,
   description,
@@ -54,7 +49,7 @@ const ActionDialog = ({
   const [problems, setProblems] = useState<Problems>({});
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setSaving] = useState(false);
-  const question = useQuestion(asked);
+  const write = useAcceptQuestion();
   const submit = async (): Promise<void> => {
     const missing = check();
     setProblems(missing);
@@ -62,9 +57,8 @@ const ActionDialog = ({
     if (Object.values(missing).some(Boolean)) return;
     setSaving(true);
     try {
-      await onSubmit(question.accept);
+      await write(({ accept = [] }) => onSubmit(accept));
     } catch (failure) {
-      if (asked !== undefined && question.take(failure)) return;
       const refused =
         failure instanceof ProgramRefusalError ? failure.fields : [];
       const own = refused.filter(({ field }) => fields.includes(field));
@@ -80,7 +74,7 @@ const ActionDialog = ({
     <WriteFormDialog
       isOpen
       title={title}
-      submitLabel={question.label(submitLabel)}
+      submitLabel={submitLabel}
       isDirty={isDirty}
       isSubmitting={isSaving}
       reads={reads}
@@ -90,12 +84,7 @@ const ActionDialog = ({
       {...(description === undefined ? {} : { description })}
       {...(testId === undefined ? {} : { testId })}
     >
-      <FormGrid>
-        {children((field) => problems[field])}
-        {question.alert === null ? null : (
-          <FormGridItem span={12}>{question.alert}</FormGridItem>
-        )}
-      </FormGrid>
+      <FormGrid>{children((field) => problems[field])}</FormGrid>
     </WriteFormDialog>
   );
 };

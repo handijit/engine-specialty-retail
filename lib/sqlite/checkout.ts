@@ -35,6 +35,8 @@ type SideSale = {
   /** Puts the lines on the cart it opened. */
   readonly fill: (cart: string) => void;
   readonly payments: readonly PaymentInput[];
+  /** The engine's questions the user said yes to. */
+  readonly accept: readonly string[];
 };
 
 /** What every page that takes money does the same way. */
@@ -92,8 +94,16 @@ const createCheckout = (
         };
       }),
     printed,
-    isOfToday: ({ sessionRef }) => sessionRef === till.session(),
-    sell: ({ contact, fill, note, payments, requestId, staff }) => {
+    isOfToday: ({ sessionRef }) => {
+      const running = till.session();
+      return (
+        sessionRef === running ||
+        (running !== null &&
+          sessionRef !== null &&
+          till.sessionIds(running).includes(sessionRef))
+      );
+    },
+    sell: ({ accept, contact, fill, note, payments, requestId, staff }) => {
       const { id } = pos.carts.open({
         customer: { type: CONTACT, id: contact },
         customerName: contacts.get(contact)?.name as string,
@@ -101,10 +111,12 @@ const createCheckout = (
         note,
       });
       fill(id);
-      const { cart } = pos.carts.complete(
-        id,
-        (pos.carts.get(id) as Cart).version,
-        { requestId, payments, exchange: null }
+      const { cart } = world.answering(accept, () =>
+        pos.carts.complete(id, (pos.carts.get(id) as Cart).version, {
+          requestId,
+          payments,
+          exchange: null,
+        })
       );
       printed(cart);
       return cart;

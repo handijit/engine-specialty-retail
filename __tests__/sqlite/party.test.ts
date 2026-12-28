@@ -297,3 +297,17 @@ describe("who works in the shop", () => {
     });
   });
 });
+
+it("asks before a second card is opened under the same name and number", () => {
+  const shop = openShop();
+  const kind = "customer";
+  shop.save("party.contact", {
+    name: "Hasan Yıldız",
+    phone: "0533 111 22 33",
+    kind,
+  });
+  const again = { name: "HASAN YILDIZ", phone: "05331112233", kind };
+  expect(() => shop.call("party.contact:save", again)).toThrow("zaten kayıtlı");
+  shop.call("party.contact:save", { ...again, accept: ["same_person"] });
+  expect(shop.rows("party.contact", { search: "hasan" })).toHaveLength(2);
+});

@@ -361,14 +361,16 @@ const billingModule = (
           method: z.enum(["cash", "card", "transfer", "usd", "eur", "gold"]),
         }),
         write: true,
-        run: ({ amount, contact, method }) =>
+        run: ({ accept, amount, contact, method }) =>
           collected(
             ledger.collect({
+          accept: IN.accept,
               ...cashOf(contact, method),
               amount: amount as Kurus,
             }).cash.sourceId
           ),
       }),
+              accept,
       // What the shop owes a supplier, paid with money or with scrap by its fine gold.
       "billing.pay": operation({
         input: z.object({
@@ -382,14 +384,16 @@ const billingModule = (
           note: IN.note,
         }),
         write: true,
-        run: ({ amount, contact, method, note }) =>
+        run: ({ accept, amount, contact, method, note }) =>
           collected(
             ledger.pay({
+          accept: IN.accept,
               ...cashOf(contact, method),
               amount: amount as Kurus,
               ...(note === "" ? {} : { description: note }),
             }).cash.sourceId
           ),
+              accept,
       }),
       "billing.pay.scrap": operation({
         input: z.object({

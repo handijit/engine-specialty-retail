@@ -90,7 +90,7 @@ const SettleAccountDialog = ({
             ? { amount: "Tutarı yazın." }
             : {}
       }
-      onSubmit={async () => {
+      onSubmit={async (accept) => {
         if (isScrap) {
           const { fine } = await call<{ fine: number }>("billing.pay.scrap", {
             contact: person.id,
@@ -106,6 +106,7 @@ const SettleAccountDialog = ({
               contact: person.id,
               amount,
               method,
+              accept,
               ...(isIn ? {} : { note }),
             }
           );

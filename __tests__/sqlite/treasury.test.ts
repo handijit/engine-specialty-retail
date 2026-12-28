@@ -208,7 +208,7 @@ describe("the day's end", () => {
     };
     expect(() => {
       write("day_end");
-    }).toThrow("kapanmış gün değişmez");
+    }).toThrow("Bu günün kasası kapandı");
   });
 
   it("of a jeweller counts every currency, the coins and the scrap", () => {
@@ -442,5 +442,149 @@ describe("money outside a sale", () => {
       .rows("treasury.account")
       .filter(({ kind }) => kind === "bank");
     expect(banks).toMatchObject([{ balance: tl(194) }]);
+  });
+});
+
+describe("a day's end taken back", () => {
+  it("goes on from where it was, with the sales made since counted in it", () => {
+    let at = Date.parse("2026-12-22T09:00:00.000Z");
+    const shop = openCounter(openShop({ now: () => (at += 1_000) }));
+    const tea = shop.stocked({ name: "Çay" });
+    shop.sale(tea, 1, [cash(100)]);
+    const { id } = shop.call<{ id: string }>("treasury.session.close", {
+      counts: counts(readDay(shop), { counted: tl(90), note: "Yanlış saydım" }),
+    });
+    expect(shop.held("Kasa")).toBe(tl(90));
+    // A sale of the day that began after it, then the count is seen to be wrong.
+    const later = shop.sale(tea, 2, [cash(200)]);
+    const [row] = shop.call<{ rows: Row[] }>("treasury.day.list", {}).rows;
+    shop.call("treasury.day.reopen", { id, version: row?.version });
+    expect(shop.held("Kasa")).toBe(tl(300));
+    expect(shop.call("treasury.day.list", {})).toMatchObject({ total: 0 });
+    const day = readDay(shop);
+    expect(day.tills).toHaveLength(1);
+    expect(day.tills[0]).toMatchObject({
+      summary: { expected: tl(300) },
+      comparisons: [{ label: "Yazarkasa Z raporu", expected: tl(300) }],
+      sales: [{ label: "Nakit", amount: tl(300) }],
+    });
+    // The later sale is still of the running day: it can be cancelled.
+    expect(shop.call("pos.sale.detail", { sale: later.id })).toMatchObject({
+      voidProblem: null,
+    });
+    const again = shop.call<{ sessions: object[] }>("treasury.session.close", {
+      counts: counts(day),
+    });
+    expect(again.sessions).toMatchObject([{ difference: 0 }]);
+    expect(shop.call("treasury.day.list", {})).toMatchObject({
+      total: 1,
+      rows: [{ differences: [] }],
+    });
+    // Taken back once: the same day is not opened twice.
+    expect(
+      shop.refused("treasury.day.reopen", { id, version: 1 }).message
+    ).toContain("zaten yeniden açılmış");
+  });
+
+  it("is the last one's alone, and brings the counted gold back", () => {
+    let at = Date.parse("2026-12-22T09:00:00.000Z");
+    const shop = openJeweller({ now: () => (at += 1_000) });
+    shop.gold("coin", { opening_stock: 5 * ONE });
+    const close = (more: object = {}) => {
+      const day = readDay(shop);
+      return shop.call<{ id: string }>("treasury.session.close", {
+        counts: counts(day),
+        items: day.items.map(({ expected, product }) => ({
+          product,
+          counted: expected,
+          ...more,
+        })),
+        accept: ["gold_difference"],
+      }).id;
+    };
+    const first = close();
+    const before = readDay(shop).items;
+    const second = close({ counted: ONE, note: "Fazla çıktı" });
+    expect(readDay(shop).items).not.toEqual(before);
+    expect(
+      shop.refused("treasury.day.reopen", { id: first, version: 1 }).message
+    ).toContain("Yalnız son yapılan gün sonu");
+    shop.call("treasury.day.reopen", { id: second, version: 1 });
+    expect(readDay(shop).items).toEqual(before);
+    // The one before it is the last now.
+    shop.call("treasury.day.reopen", { id: first, version: 1 });
+    expect(shop.call("treasury.day.list", {})).toMatchObject({ total: 0 });
+  });
+});
+
+describe("unusual money is asked about, never refused for good", () => {
+  it("asks before a till goes below nothing", () => {
+    const shop = openCounter();
+    const input = {
+      account: readDay(shop).tills[0]?.accountId,
+      amount: tl(50),
+      description: "Kargo",
+    };
+    const asked = shop.refused("treasury.expense", input);
+    expect(asked.details).toMatchObject({ accept: "insufficient_balance" });
+    expect(asked.message).toContain("Yine de kaydedilsin mi?");
+    expect(shop.held("Kasa")).toBe(0);
+    shop.call("treasury.expense", {
+      ...input,
+      accept: ["insufficient_balance"],
+    });
+    expect(shop.held("Kasa")).toBe(tl(-50));
+  });
+
+  it("asks before a return is paid out of an empty till", () => {
+    const shop = openCounter();
+    const tea = shop.stocked({ name: "Çay" });
+    const sale = shop.sale(tea, 1, [{ method: "card", amount: tl(100) }]);
+    const back = (more: object = {}) =>
+      shop.giveBack(sale, [1], { payments: [cash(100)], ...more });
+    expect(() => back()).toThrow("Yine de kaydedilsin mi?");
+    back({ accept: ["insufficient_balance"] });
+    expect(shop.held("Kasa")).toBe(tl(-100));
+  });
+
+  it("asks when more is collected than is owed", () => {
+    const shop = openCounter();
+    const ayse = shop.save("party.contact", { name: "Ayşe", kind: "customer" });
+    shop.sale(
+      shop.stocked({ name: "Çay" }),
+      1,
+      [{ method: "account", amount: tl(100) }],
+      { customer: ayse.id }
+    );
+    const input = { contact: ayse.id, amount: tl(1_000), method: "cash" };
+    expect(shop.refused("billing.collect", input).details).toMatchObject({
+      accept: "over_debt",
+    });
+    expect(shop.debt(ayse)).toBe(tl(100));
+    shop.call("billing.collect", { ...input, accept: ["over_debt"] });
+    expect(shop.debt(ayse)).toBe(tl(-900));
+  });
+
+  it("asks when the count is far off, and takes no day that has not come", () => {
+    const shop = openCounter();
+    shop.funds(5_000);
+    const input = {
+      counts: counts(readDay(shop), { counted: tl(500), note: "Eksik" }),
+    };
+    expect(shop.refused("treasury.session.close", input).details).toMatchObject(
+      { accept: "large_difference" }
+    );
+    expect(
+      shop.refused("treasury.expense", {
+        account: readDay(shop).tills[0]?.accountId,
+        amount: tl(5),
+        date: "2027-12-22",
+        description: "Kira",
+      }).fields
+    ).toMatchObject([{ field: "date" }]);
+    shop.call("treasury.session.close", {
+      ...input,
+      accept: ["large_difference"],
+    });
   });
 });

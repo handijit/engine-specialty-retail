@@ -12,7 +12,7 @@ import { cash, tl } from "../support/till";
 
 type Refused = {
   readonly message: string;
-  readonly details?: { readonly accept?: readonly string[] };
+  readonly details?: { readonly accept?: string };
   readonly fields?: readonly { readonly field: string }[];
 };
 type Pharmacy = ReturnType<typeof openPharmacy>;
@@ -23,8 +23,10 @@ const answer = (patient: number, institution: number, more: object = {}) => ({
   institutionShare: tl(institution),
   ...more,
 });
-const wordsOf = (refused: unknown): readonly string[] | undefined =>
-  (refused as Refused).details?.accept;
+/** The one question asked; the next comes once this is answered. */
+const wordsOf = (refused: unknown): readonly (string | undefined)[] => [
+  (refused as Refused).details?.accept,
+];
 const closeDay = (shop: Pharmacy): void => {
   const day = shop.call<{
     tills: {
@@ -138,7 +140,7 @@ describe("a prescription's answer", () => {
       "claims.claim.complete",
       complete(answer(20, 99_999, { authNo: "3J1" }))
     );
-    expect(wordsOf(far)).toEqual(["shares", "same_auth"]);
+    expect(wordsOf(far)).toEqual(["shares"]);
     expect(far.message).toContain("ilaçların fiyatı 100,00 TL");
     expect(
       wordsOf(

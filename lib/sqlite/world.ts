@@ -240,6 +240,12 @@ type RetailWorld = EngineWorld & {
   readonly checkSale: (cart: string, action: keyof SaleRule) => void;
   /** Why a module keeps a finished sale from it; null when none does. */
   readonly saleRule: (cart: string, action: keyof SaleRule) => string | null;
+  /** Runs a write whose money the user already said yes to; what it posts reads `answered`. */
+  readonly answering: <Result>(
+    accept: readonly string[],
+    run: () => Result
+  ) => Result;
+  readonly answered: () => readonly string[];
   /** The VAT rate of what has no card (`Pct2`): Ayarlar › Firma › "KDV oranı". */
   readonly companyRate: () => number;
   /** The card a service is sold with (a repair, a fee), made when it is first needed. */
@@ -612,6 +618,16 @@ const createWorld = (
     registry,
     sequences: createSequences(data),
     party,
+    answered: () => answers,
+    answering: (accept, run) => {
+      const before = answers;
+      answers = accept;
+      try {
+        return run();
+      } finally {
+        answers = before;
+      }
+    },
     treasury,
     employee,
     invoices: createSalesInvoices(documents, {

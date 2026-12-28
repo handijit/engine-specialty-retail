@@ -13,6 +13,7 @@ import {
   useOpen,
   useReadOnly,
   WriteButton,
+  useAcceptQuestion,
 } from "@handijitcom/app-kit/react";
 import {
   expiryName,
@@ -704,12 +705,6 @@ const PostDialog = ({
 };
 
 type Dialog =
-  | {
-      readonly kind: "past";
-      readonly code: string;
-      readonly text: string;
-      readonly accept: readonly string[];
-    }
   | { readonly kind: "quick"; readonly code: string }
   | { readonly kind: "lot"; readonly code: string; readonly product: string }
   | { readonly kind: "hand" | "post" | "cancel" }
@@ -757,6 +752,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
     [id]
   );
   const saveCell = useCellSave(load.reload);
+  const write = useAcceptQuestion();
   const { data } = load;
   const changed = (): void => {
     close();
@@ -796,14 +792,6 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
       return `${value.name}: ${quantity(value.total, value.unit)}`;
     } catch (error) {
       const { product, reason } = refusalDetails(error);
-      const question = questionIn(error);
-      if (question !== null)
-        ask({
-          kind: "past",
-          code,
-          text: question.text,
-          accept: question.words,
-        });
       if (reason === "unknownCode") ask({ kind: "quick", code });
       if (
         (reason === "lotMissing" || reason === "expiryMissing") &&
@@ -812,17 +800,6 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
         ask({ kind: "lot", code, product });
       throw error;
     }
-  };
-  /** Goods past their day are taken only when the user says so. */
-  const takePast = async (
-    asked: Extract<Dialog, { kind: "past" }>
-  ): Promise<void> => {
-    await run(
-      "purchase.receiving.scan",
-      { id, code: asked.code, accept: asked.accept },
-      { done: "Ürün yazıldı." }
-    );
-    changed();
   };
   const takeBack = async (scan: string): Promise<void> => {
     await run(

@@ -407,9 +407,11 @@ const repairsModule = (
           fee: z.number().int().min(0).max(1e13).default(0),
           staff: IN.id.nullable().default(null),
           payments: z.array(paymentInput).max(20).default([]),
+          accept: IN.accept,
         }),
         write: true,
         run: ({
+          accept,
           fee,
           job,
           payments,
@@ -428,6 +430,7 @@ const repairsModule = (
             fee === 0
               ? null
               : checkout.sell({
+                  accept,
                   requestId,
                   contact: row.contact as string,
                   staff,
