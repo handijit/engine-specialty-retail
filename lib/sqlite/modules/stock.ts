@@ -8,6 +8,7 @@ import {
   WAREHOUSE,
 } from "@handijitcom/engine-specialty-retail";
 import { uniqueKey } from "@handijitcom/data";
+import { addDays } from "@handijitcom/date";
 import type { ProductId } from "@handijitcom/domain-product";
 import type { Price4, Qty4 } from "@handijitcom/decimal";
 import type { SerialId, WarehouseId } from "@handijitcom/domain-stock";
@@ -25,10 +26,12 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import type { Boxes } from "../boxes";
 import type { Gold } from "../gold";
+import { said as quantityText } from "../goods";
 import type { GoodsMoves } from "../goods";
 import type { Labels } from "../labels";
-import { freeCode, IN, refuse } from "../kit";
+import { askFirst, freeCode, IN, needWhole, refuse } from "../kit";
 import { cardCost } from "../purchase";
 import { HAND_SOURCE } from "../sources";
 import { hit, lotQuantity } from "../world";
@@ -59,6 +62,8 @@ const moveInput = z.object({
   quantity: IN.quantity,
   lot: IN.id.nullable().default(null),
   unit: IN.id.nullable().default(null),
+  /** The box's data matrix or its serial number, for goods followed box by box. */
+  code: z.string().trim().max(500).default(""),
   warehouse: IN.id.optional(),
   note: IN.note,
 });
@@ -67,10 +72,12 @@ const moveInput = z.object({
 const stockModule = (
   world: RetailWorld,
   {
+    boxes,
     gold,
     goods,
     labels,
   }: {
+    readonly boxes: Boxes;
     readonly gold: Gold;
     readonly goods: GoodsMoves;
     readonly labels: Labels;
@@ -192,6 +199,13 @@ const stockModule = (
       const net = value("net") as number;
       if (net > gross)
         refuse("INVALID", "Net gram brüt gramı aşamaz.", { field: "net" });
+      // Stones or a watch's body may weigh that much, but then the note says so.
+      if (gross > 5 * net && textOf(value("note")).trim() === "")
+        refuse(
+          "INVALID",
+          `Brüt ${quantityText(gross, "g")}, net ${quantityText(net, "g")}: arada çok fark var. Doğruysa nedenini Not'a yazın.`,
+          { field: "gross" }
+        );
       const custom_json = JSON.stringify({
         gross,
         net,
@@ -372,6 +386,67 @@ const stockModule = (
     ...row,
     is_open: row.is_open === 1,
   });
+  type Loan = {
+    readonly contact: string;
+    readonly product: string;
+    readonly quantity: number;
+    readonly kind: DebtRow["kind"];
+    readonly note: string;
+    readonly code: string;
+    readonly accept: readonly string[];
+  };
+  /** The goods a customer took before the sale leave the shelf: the box read, or so many of them. */
+  const lend = (id: string, loan: Loan): void => {
+    const head = world.variantOf(loan.product);
+    goods.leave({ type: DEBT_SOURCE, id }, [
+      {
+        head,
+        warehouse: world.shop(),
+        quantity: loan.quantity,
+        serialId:
+          head.tracking === "serial" ? boxes.find(head, loan.code).id : null,
+        kind: "custody_out",
+      },
+    ]);
+  };
+  const openDebt = (loan: Loan): string => {
+    const head = world.variantOf(loan.product);
+    const isBox = head.tracking === "serial" && loan.kind === "short_given";
+    if (isBox && loan.quantity !== ONE)
+      refuse("INVALID", `${head.name}: kutular tek tek okutulur.`, {
+        field: "quantity",
+      });
+    needWhole(head, loan.quantity);
+    // What is kept for somebody was sold: it is of what was on the shelf or sold lately.
+    const { sold } = read.one<{ sold: number }>(
+      `SELECT COALESCE(SUM(0 - direction * quantity), 0) AS sold FROM stock_movement
+        WHERE variant_id = ? AND kind IN ('issue', 'sales_return') AND date >= ?`,
+      head.variantId,
+      addDays(clock.today(), -30)
+    ) as { sold: number };
+    const there = Math.max(0, stock.onHand(head.variantId)) + sold;
+    askFirst(loan.accept, [
+      loan.kind === "held_for_customer" && loan.quantity > there
+        ? {
+            word: "over_stock",
+            text: `${head.name}: ${quantityText(loan.quantity, head.unit)} yazıldı, stokta ${quantityText(stock.onHand(head.variantId), head.unit)} var. Doğru mu?`,
+          }
+        : null,
+    ]);
+    const row = debts.insert({
+      contact_id: loan.contact,
+      variant_id: head.variantId,
+      qty: loan.quantity,
+      kind: loan.kind,
+      opened_on: clock.today(),
+      note: loan.note,
+    });
+    // What a customer took before it was sold left the shelf; what is kept for one was sold,
+    // and the sale took it out of the stock already.
+    if (row.kind === "short_given") lend(row.id, loan);
+    else depositSlip(row.id);
+    return row.id;
+  };
   const itemDebts: RecordService = {
     list: ({ filters, limit, offset, search, sort }) => {
       const page = readPage<StoredRow>(data.db, {
@@ -417,28 +492,15 @@ const stockModule = (
         if (previous["kind"] === "held_for_customer") depositSlip(id as string);
         return id as string;
       }
-      const head = world.variantOf(value("product") as string);
-      const row = debts.insert({
-        contact_id: value("contact"),
-        variant_id: head.variantId,
-        qty: value("quantity"),
-        kind: value("kind"),
-        opened_on: clock.today(),
+      return openDebt({
+        contact: value("contact") as string,
+        product: value("product") as string,
+        quantity: value("quantity") as number,
+        kind: value("kind") as DebtRow["kind"],
         note,
+        code: "",
+        accept: ["over_stock"],
       });
-      // What a customer took before it was sold left the shelf; what is kept for one was sold,
-      // and the sale took it out of the stock already.
-      if (row.kind === "short_given")
-        goods.leave({ type: DEBT_SOURCE, id: row.id }, [
-          {
-            head,
-            warehouse: world.shop(),
-            quantity: row.qty,
-            kind: "custody_out",
-          },
-        ]);
-      else depositSlip(row.id);
-      return row.id;
     },
     remove: ({ id, version }) => {
       stock.reverse({ type: DEBT_SOURCE, id });
@@ -562,6 +624,68 @@ const stockModule = (
           return { source: source.id };
         },
       }),
+      // What is really on the shelf: a wrong entry is put right, no loss is written for it.
+      "stock.correct": operation({
+        input: z.object({
+          product: IN.id,
+          lot: IN.id.nullable().default(null),
+          total: z.number().int().min(0, "Stok eksi olamaz.").max(1e13),
+          note: IN.note,
+        }),
+        write: true,
+        run: ({ lot, note, product, total }) => {
+          const head = world.variantOf(product);
+          const warehouse = world.shop();
+          if (head.tracking === "serial")
+            refuse(
+              "INVALID",
+              `${head.name} tek tek izleniyor: stoğu parçalarından düzeltin.`,
+              { field: "product" }
+            );
+          if (head.tracking === "lot" && lot === null)
+            refuse("INVALID", "Lotu seçin.", { field: "lot" });
+          const now = (
+            read.one(
+              `SELECT COALESCE(SUM(quantity), 0) AS quantity FROM stock_balance
+                WHERE variant_id = ?1 AND warehouse_id = ?2 AND (?3 IS NULL OR lot_key = ?3)`,
+              head.variantId,
+              warehouse,
+              lot
+            ) as { quantity: number }
+          ).quantity;
+          if (total !== now) needWhole(head, total, "total");
+          const source = goods.handSource();
+          if (total < now)
+            goods.leave(source, [
+              {
+                head,
+                warehouse,
+                quantity: now - total,
+                lotId: lot,
+                kind: "adjustment_out",
+                note,
+              },
+            ]);
+          else if (total > now)
+            stock.post(source, [
+              {
+                variantId: head.variantId,
+                warehouseId: warehouse,
+                locationId: stock.policies.defaultLocation(
+                  head.variantId,
+                  warehouse
+                ),
+                lotId: lot as never,
+                direction: 1,
+                quantity: (total - now) as Qty4,
+                kind: "adjustment_in",
+                isManual: true,
+                note,
+              },
+            ]);
+          return { source: total === now ? null : source.id };
+        },
+      }),
       "stock.reasons": operation({
         input: z.object({ scope: z.enum(["scrap", "count", "return"]) }),
         run: ({ scope }) => reasons(scope),
@@ -569,15 +693,27 @@ const stockModule = (
       "stock.scrap": operation({
         input: moveInput.extend({ reason: IN.id }),
         write: true,
-        run: ({ lot, note, product, quantity, reason, unit, warehouse }) => {
+        run: ({
+          code,
+          lot,
+          note,
+          product,
+          quantity,
+          reason,
+          unit,
+          warehouse,
+        }) => {
+          const head = world.variantOf(product);
+          const serialId =
+            code === "" ? serialOf(unit) : boxes.find(head, code).id;
           const source = goods.handSource();
           goods.leave(source, [
             {
-              head: world.variantOf(product),
+              head,
               warehouse: warehouseOf(warehouse),
               quantity,
               lotId: lot,
-              serialId: serialOf(unit),
+              serialId,
               kind: "scrap",
               reasonId: reason,
               note,
@@ -634,6 +770,58 @@ const stockModule = (
           if (undone.length === 0)
             refuse("NOT_FOUND", "Geri alınacak hareket yok.");
           return { reversed: undone.length };
+        },
+      }),
+      /** A box in the stock by its data matrix or its serial number, before it is written anywhere. */
+      "stock.box": operation({
+        input: z.object({ product: IN.id, code: z.string().trim().max(500) }),
+        run: ({ code, product }) => ({
+          serialNo: boxes.find(world.variantOf(product), code).serialNo,
+        }),
+      }),
+      "stock.item-debt.open": operation({
+        input: z.object({
+          contact: IN.id,
+          product: IN.id,
+          quantity: IN.quantity.default(ONE),
+          kind: z.enum(["held_for_customer", "short_given"]),
+          note: IN.note,
+          code: z.string().trim().max(500).default(""),
+          accept: IN.accept,
+        }),
+        write: true,
+        run: (loan) => itemDebts.get(openDebt(loan)),
+      }),
+      // Closed by mistake: it waits again, and goods said to have come back are out again.
+      "stock.item-debt.reopen": operation({
+        input: z.object({ id: IN.id, version: IN.version }),
+        write: true,
+        run: ({ id, version }) => {
+          const row = debts.require(id);
+          if (row.closed_on === null)
+            refuse("WRONG_STATUS", "Bu kayıt zaten açık.");
+          const source = { type: DEBT_SOURCE, id } as const;
+          const moves = stock.movementsOf(source);
+          const isBack =
+            moves.reduce(
+              (sum, { direction, quantity }) => sum + direction * quantity,
+              0
+            ) === 0 && moves.length > 0;
+          if (isBack) {
+            const head = world.headOf(row.variant_id);
+            const last = moves.at(-1);
+            goods.leave(source, [
+              {
+                head,
+                warehouse: world.shop(),
+                quantity: row.qty,
+                serialId: last?.serialId ?? null,
+                kind: "custody_out",
+              },
+            ]);
+          }
+          debts.update(id, version, { closed_on: null });
+          return itemDebts.get(id);
         },
       }),
       "stock.item-debt.close": operation({

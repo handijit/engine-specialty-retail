@@ -30,7 +30,7 @@ import type { Expired } from "./expired";
 import type { Gold, GoldBasis } from "./gold";
 import type { GoodsMoves } from "./goods";
 import type { IdCheck, IdOperation } from "./idcheck";
-import { refuse } from "./kit";
+import { needWhole, refuse } from "./kit";
 import type { PriceBasis, Prices } from "./prices";
 import type { Restrictions } from "./restrictions";
 import type { Scanned } from "./scan";
@@ -464,16 +464,21 @@ const createSales = (
       lot: string | null;
       serial: string | null;
       warehouse: string;
+      shelf: string | null;
       quantity: number;
     }>(
-      `SELECT lot_id AS lot, serial_id AS serial, warehouse_id AS warehouse,
-          SUM(-direction * quantity) AS quantity
-        FROM stock_movement WHERE source_type = '${SALE_SOURCE}' AND source_line_id = ?1
-          -- Its own cart's and its returns': the movements are found by their cart.
-          AND source_id IN (SELECT cart_id FROM pos_cart_line WHERE id = ?1
-            UNION SELECT cart_id FROM pos_cart_line WHERE return_of_line_id = ?1)
-        GROUP BY lot_id, serial_id, warehouse_id HAVING SUM(-direction * quantity) > 0
-        ORDER BY MIN(created_at)`,
+      `SELECT q.lot, q.serial, q.warehouse, q.quantity,
+          -- The shelf it left from, while the shop still has it.
+          (SELECT l.id FROM stock_location l WHERE l.id = q.shelf AND l.deleted_at IS NULL) AS shelf
+        FROM (SELECT lot_id AS lot, serial_id AS serial, warehouse_id AS warehouse,
+            MAX(CASE WHEN direction = -1 THEN location_id END) AS shelf,
+            SUM(-direction * quantity) AS quantity, MIN(created_at) AS at
+          FROM stock_movement WHERE source_type = '${SALE_SOURCE}' AND source_line_id = ?1
+            -- Its own cart's and its returns': the movements are found by their cart.
+            AND source_id IN (SELECT cart_id FROM pos_cart_line WHERE id = ?1
+              UNION SELECT cart_id FROM pos_cart_line WHERE return_of_line_id = ?1)
+          GROUP BY lot_id, serial_id, warehouse_id HAVING SUM(-direction * quantity) > 0) q
+        ORDER BY q.at`,
       line
     );
   const goodsPort: NonNullable<PosServiceOptions["goods"]> = {
@@ -525,7 +530,7 @@ const createSales = (
           const sold = line.returnOfLineId as string;
           let wanted: number = line.quantity;
           return leftOf(sold).flatMap(
-            ({ lot, quantity, serial, warehouse }) => {
+            ({ lot, quantity, serial, shelf, warehouse }) => {
               const back = Math.min(wanted, quantity);
               wanted -= back;
               return back === 0
@@ -538,6 +543,7 @@ const createSales = (
                       quantity: back as Qty4,
                       lotId: lot as never,
                       serialId: serial as never,
+                      locationId: shelf as never,
                       kind: "sales_return" as const,
                       sourceLineId: sold,
                     },
@@ -758,6 +764,8 @@ const createSales = (
         field: "code",
         details: { notices: [...notices] },
       });
+    // A label with its own amount says what it holds.
+    if (amount === null) needWhole(head, quantity);
     const piece = pieceOf(head, picked);
     expired.check({
       head,

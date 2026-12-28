@@ -46,6 +46,8 @@ type CountResult = {
     readonly surplus: number;
     readonly shortage: number;
     readonly missing: number;
+    /** What the uncounted would add when the stock says less than none of them. */
+    readonly missingSurplus: number;
     /** The largest single difference in `Kurus`, for the limit. */
     readonly largest: number;
   };
@@ -82,6 +84,7 @@ const totalsOf = (
     surplus: sum(lines, 1),
     shortage: sum(lines, -1),
     missing: sum(missing, -1),
+    missingSurplus: sum(missing, 1),
     largest: Math.max(0, ...lines.map(({ value }) => Math.abs(value))),
   };
 };
@@ -134,11 +137,13 @@ const createCounts = (world: RetailWorld): Counts => {
     );
   };
 
+  // A piece is itself: the batch its code also names is no second place it is looked for at.
   const countedOf = (session: SessionRow): Counted[] =>
     read.all<Counted>(
-      `SELECT variant_id AS variant, lot_id AS lot, serial_id AS serial, SUM(qty) AS quantity,
-          MAX(scanned_at) AS at FROM retail_count_entry WHERE session_id = ?
-        GROUP BY variant_id, lot_id, serial_id
+      `SELECT variant_id AS variant, CASE WHEN serial_id IS NULL THEN lot_id END AS lot,
+          serial_id AS serial, SUM(qty) AS quantity, MAX(scanned_at) AS at
+        FROM retail_count_entry WHERE session_id = ?
+        GROUP BY variant_id, 2, serial_id
         HAVING SUM(CASE WHEN reverses_id IS NULL THEN 1 ELSE -1 END) > 0`,
       session.id
     );
@@ -219,7 +224,9 @@ const createCounts = (world: RetailWorld): Counts => {
           FROM stock_movement m LEFT JOIN stock_lot l ON l.id = m.lot_id
           LEFT JOIN stock_serial n ON n.id = m.serial_id
           WHERE m.source_type = '${COUNT_SOURCE}' AND m.source_id = ?1
-          GROUP BY m.variant_id, m.serial_id`,
+          GROUP BY m.variant_id, m.serial_id
+          -- An approval taken back and given again leaves only what it changed at last.
+          HAVING SUM(m.direction * m.quantity) <> 0`,
         session.id
       )
       .map(

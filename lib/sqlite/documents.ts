@@ -110,8 +110,11 @@ const sheetOutput = (
     read,
   }: {
     readonly read: (record: string) => SheetData;
-    /** Whether the record is final: its first printout is then kept. */
-    readonly frozen: (record: string) => boolean;
+    /**
+     * Whether the record is final: its first printout is then kept. A text names which of the
+     * record's papers it is, for one that was opened again.
+     */
+    readonly frozen: (record: string) => boolean | string;
     /** What the paper says when the record was cancelled after it was printed. */
     readonly live?: (record: string) => Readonly<Record<string, unknown>>;
   }

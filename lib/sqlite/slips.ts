@@ -13,6 +13,7 @@ import { serialsOf } from "./claims";
 import type { Claims } from "./claims";
 import { refuse } from "./kit";
 import { said } from "./goods";
+import * as SOURCES from "./sources";
 import type { RetailWorld, StoredRow } from "./world";
 
 type Paper = TemplateDefinition["paper"];
@@ -383,7 +384,18 @@ const registerSlips = (
         owed: billed - examFees,
       };
     },
-    frozen: (id) => periodOf(id).status === "finalized",
+    // A month opened again and billed anew has a paper of its own; the first one stays as it was.
+    frozen: (id) => {
+      const { document_id, finalize_ref, status } = periodOf(id);
+      if (status !== "finalized") return false;
+      const isAnew =
+        read.one(
+          `SELECT 1 FROM party_movement WHERE source_type IN ('${SOURCES.PERIOD_SOURCE}', '${SOURCES.EXAM_SOURCE}')
+            AND source_id = ? AND reversed_by IS NOT NULL LIMIT 1`,
+          id
+        ) !== undefined;
+      return isAnew ? ((document_id ?? finalize_ref) as string) : true;
+    },
   });
 
   outputs.register({

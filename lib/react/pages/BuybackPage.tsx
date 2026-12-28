@@ -250,9 +250,10 @@ const BuybackPage: FC = () => {
           operation="purchase"
           total={total}
           contact={contact}
+          values={items.map(({ goods, offer }) => [goods, offer])}
           person={term("customer").toLocaleLowerCase("tr-TR")}
           onClose={() => setPaying(false)}
-          onPay={async ({ identity, payments, requestId }) => {
+          onPay={async ({ accept, identity, payments, requestId }) => {
             const { id } = await call<{ id: string }>("pos.buyback", {
               requestId,
               contact,
@@ -264,6 +265,7 @@ const BuybackPage: FC = () => {
               })),
               payments,
               identity,
+              accept,
             });
             if (payments.some(({ method }) => method === "cash"))
               // eslint-disable-next-line handijit/no-dropped-press -- the payment is written: the drawer opens beside it

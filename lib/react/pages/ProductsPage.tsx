@@ -5,11 +5,7 @@ import {
   useOpen,
   WriteButton,
 } from "@handijitcom/app-kit/react";
-import {
-  ProgramRecordDialog,
-  useEngine,
-  useLoad,
-} from "@handijitcom/app-kit/program-react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   ITEM_DEBT_KINDS,
   LABEL_KINDS,
@@ -39,6 +35,7 @@ import type { Route } from "../routes";
 import { ProductRules } from "../rules";
 import { ChosenBar, useSelection } from "../selection";
 import { useRows } from "../use-rows";
+import { LoanDialog } from "./loan-dialog";
 import { DiscountDialog, ReturnListDialog } from "./product-dialogs";
 import type { ExpiringLot } from "./product-dialogs";
 
@@ -558,7 +555,7 @@ const ExpiringList = ({ frame, onChanged }: TabProps): ReactElement => {
 };
 
 /** Emanet ve borç: goods kept for a customer, or given short and owed. */
-const DebtList = ({ frame }: TabProps): ReactElement => {
+const DebtList = ({ frame, onChanged }: TabProps): ReactElement => {
   const [search, setSearch] = useState("");
   const open = useOpen<Route>();
   const { print, term } = useEngine();
@@ -566,6 +563,10 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
   const [isAdding, setAdding] = useState(false);
   const [closing, setClosing] = useState<Debt | null>(null);
   const list = useRows<Debt>("stock.item-debt", { search, filters: OPEN });
+  const changed = (): void => {
+    list.reload();
+    onChanged?.();
+  };
   const inCells = useRecordColumns<Debt>("item_debt", {
     onChanged: list.reload,
   });
@@ -576,7 +577,7 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
       { done: "Kayıt kapandı." }
     );
     setClosing(null);
-    list.reload();
+    changed();
   };
   return (
     <>
@@ -691,14 +692,11 @@ const DebtList = ({ frame }: TabProps): ReactElement => {
         />
       </ListPage>
       {isAdding ? (
-        <ProgramRecordDialog
-          record="item_debt"
-          spans={{ note: 12 }}
-          title="Yeni emanet ya da borç"
+        <LoanDialog
           onClose={() => setAdding(false)}
-          onSaved={() => {
+          onDone={() => {
             setAdding(false);
-            list.reload();
+            changed();
           }}
         />
       ) : null}

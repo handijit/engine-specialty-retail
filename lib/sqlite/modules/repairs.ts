@@ -59,7 +59,6 @@ const weight = {
   quantity: IN.quantity,
   source: z.enum(["scale", "manual"]).default("manual"),
 };
-const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
 const jobInput = { job: IN.id, version: IN.version };
 
 const dueAt = (day: unknown): string | null =>
@@ -466,7 +465,7 @@ const repairsModule = (
       }),
       // A delivery written by mistake: the sale goes back, the piece is ready again.
       "repairs.takeBack": operation({
-        input: z.object({ ...jobInput, reason }),
+        input: z.object({ ...jobInput, reason: IN.why }),
         write: true,
         run: ({ job, reason: why, version }) => {
           const order = needStatus(
@@ -488,7 +487,7 @@ const repairsModule = (
         },
       }),
       "repairs.cancel": operation({
-        input: z.object({ ...jobInput, reason }),
+        input: z.object({ ...jobInput, reason: IN.why }),
         write: true,
         run: ({ job, reason: why, version }) => {
           const order = needStatus(

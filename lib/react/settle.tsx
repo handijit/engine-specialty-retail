@@ -203,9 +203,9 @@ const SettleAccountDialog = ({
 };
 
 const KINDS = [
-  { value: "gold_debt", label: "Has borç (veresiye alınan altın)" },
-  { value: "labour", label: "İşçilik borcu" },
-  { value: "wastage", label: "Fire" },
+  { value: "gold_debt", label: "Veresiye altın aldık (biz borçluyuz)" },
+  { value: "labour", label: "İşçilik borcumuz" },
+  { value: "wastage", label: "Atölyenin firesi (onların borcundan düşülür)" },
 ] as const;
 type Kind = (typeof KINDS)[number]["value"];
 

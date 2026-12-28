@@ -169,11 +169,9 @@ const UnitList = ({
                 key: "product",
                 label: "Ürün",
                 isAlwaysVisible: true,
-                render: ({ product, product_name }) => (
-                  <Reference
-                    text={product_name}
-                    onOpen={open("product", product)}
-                  />
+                // The name opens the piece itself; its model is a click further, on the piece's page.
+                render: ({ id, product_name }) => (
+                  <Reference text={product_name} onOpen={open("unit", id)} />
                 ),
               },
               {

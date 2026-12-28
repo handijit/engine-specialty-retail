@@ -238,6 +238,8 @@ type RetailWorld = EngineWorld & {
   readonly wall: () => string;
   /** Refuses what another module keeps a finished sale from. */
   readonly checkSale: (cart: string, action: keyof SaleRule) => void;
+  /** Why a module keeps a finished sale from it; null when none does. */
+  readonly saleRule: (cart: string, action: keyof SaleRule) => string | null;
   /** The VAT rate of what has no card (`Pct2`): Ayarlar › Firma › "KDV oranı". */
   readonly companyRate: () => number;
   /** The card a service is sold with (a repair, a fee), made when it is first needed. */
@@ -595,6 +597,10 @@ const createWorld = (
     company: () => companyLetterhead(data),
     stylesheet,
   });
+  const saleRule: RetailWorld["saleRule"] = (cart, action) =>
+    registry.saleRules
+      .map((rule) => rule(cart)?.[action])
+      .find((text): text is string => Boolean(text)) ?? null;
   return {
     ...engine,
     program,
@@ -668,11 +674,10 @@ const createWorld = (
             variants: [{ id: null, key: "new", sku: code }],
           })
       ),
+    saleRule,
     checkSale: (cart, action) => {
-      for (const rule of registry.saleRules) {
-        const text = rule(cart)?.[action];
-        if (text) refuse("WRONG_STATUS", text);
-      }
+      const text = saleRule(cart, action);
+      if (text !== null) refuse("WRONG_STATUS", text);
     },
     headOf: (id) => headWhere("v.id = ?", id),
     headsWhere,

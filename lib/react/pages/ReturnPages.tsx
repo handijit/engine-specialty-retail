@@ -55,11 +55,11 @@ import {
   quantity,
   QuantityField,
   statusOf,
-  SupplierPicker,
   useRun,
   knownTotal,
   totalOf,
 } from "../kit";
+import { SupplierPicker } from "../people";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
 
@@ -138,13 +138,16 @@ const GoingBackDialog = ({
       })}
       onSubmit={async () => {
         if (card === null || product === null) return;
+        const box = isSingle
+          ? await call<{ serialNo: string }>("stock.box", { product, code })
+          : null;
         await onPicked({
           product,
           name: card.name,
           unit: card.unit,
           quantity: isSingle ? ONE : (count as number),
           lot: isSingle ? null : lot,
-          lotNo: isSingle ? code.trim() : (chosenLot?.lotNo ?? null),
+          lotNo: box?.serialNo ?? chosenLot?.lotNo ?? null,
           code: isSingle ? code.trim() : "",
           unitPrice,
         });

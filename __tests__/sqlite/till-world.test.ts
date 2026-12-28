@@ -224,7 +224,9 @@ const exec = (world: World, { draws, op }: WorldStep): unknown => {
         patient: one(world.people),
         institution: world.institution,
         claim_on: world.today(),
-        kind: "normal",
+        kind: "green",
+        prescriber: "Dr. Can Er",
+        external_ref: "E1",
       });
       for (let n = 0; n <= draw(2); n += 1)
         world.answer("claims.claim.addLine", {

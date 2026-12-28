@@ -53,6 +53,46 @@ const freeCode = (
   return { code, code_key: key };
 };
 
+/** Goods sold by the piece are never sold in part: 3,5 of them would read as 4 on the slip. */
+const needWhole = (
+  { decimals, name }: { readonly decimals: number; readonly name: string },
+  quantity: number,
+  field = "quantity"
+): void => {
+  if (decimals === 0 && quantity % 10_000 !== 0)
+    refuse("INVALID", `${name} adetle satılır, tam sayı yazın.`, { field });
+};
+
+/** `Kurus` as a sentence writes it: 1.250,00 TL. */
+const lira = (kurus: number): string =>
+  `${(kurus / 100).toLocaleString("tr-TR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} TL`;
+
+/** A day as a sentence writes it: 01.01.2025. */
+const dayText = (day: string): string => day.split("-").reverse().join(".");
+
+/** Something unusual the user may still mean. `word` is what a "yes" sends back. */
+type Question = { readonly word: string; readonly text: string };
+/**
+ * Refuses with the questions not answered yet; the same input with their words in `accept` passes.
+ * Every question is said at once: nobody answers one only to meet the next.
+ */
+const askFirst = (
+  accepted: readonly string[],
+  questions: readonly (Question | null)[]
+): void => {
+  const open = questions.filter(
+    (question): question is Question =>
+      question !== null && !accepted.includes(question.word)
+  );
+  if (open.length > 0)
+    refuse("INVALID", open.map(({ text }) => text).join(" "), {
+      details: { accept: open.map(({ word }) => word) },
+    });
+};
+
 /** Reads of the open file. */
 type Reader = {
   readonly all: <R>(sql: string, ...params: SqlValue[]) => R[];
@@ -78,8 +118,29 @@ const quantity = z
 const price = z.number().int().min(0, "Fiyat eksi olamaz.").max(1e13);
 const note = z.string().trim().max(300).default("");
 const noInput = z.object({}).optional();
+/** Kept where something is taken back without a word: the reason is asked, never demanded. */
+const NO_REASON = "Neden yazılmadı";
+const why = z
+  .string()
+  .trim()
+  .max(300)
+  .default("")
+  .transform((text) => (text === "" ? NO_REASON : text));
 
-const IN = { id, day, version, quantity, price, note, noInput } as const;
+/** The questions of `askFirst` the user said yes to. */
+const accept = z.array(z.string().min(1).max(40)).max(20).default([]);
+
+const IN = {
+  id,
+  day,
+  version,
+  quantity,
+  price,
+  note,
+  noInput,
+  why,
+  accept,
+} as const;
 
 /** The page of a list an operation answers. */
 const page = {
@@ -113,5 +174,19 @@ const inGroups = (ids: readonly string[]): string =>
     UNION SELECT g.id FROM product_group g JOIN down ON g.parent_id = down.id
   ) SELECT id FROM down)`;
 
-export type { Reader, RetailRefusal };
-export { allPages, createReader, freeCode, IN, inGroups, marks, page, refuse };
+export type { Question, Reader, RetailRefusal };
+export {
+  allPages,
+  askFirst,
+  createReader,
+  dayText,
+  freeCode,
+  IN,
+  inGroups,
+  lira,
+  marks,
+  needWhole,
+  NO_REASON,
+  page,
+  refuse,
+};

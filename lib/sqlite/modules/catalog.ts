@@ -481,9 +481,11 @@ const catalogModule = (
 
   // --- Hızlı tuş --------------------------------------------------------------------------
   const KEY_FROM = `retail_quick_key k LEFT JOIN product_variant v ON v.id = k.variant_id
-    LEFT JOIN product_product p ON p.id = v.product_id`;
+    LEFT JOIN product_product p ON p.id = v.product_id
+    LEFT JOIN product_unit u ON u.id = p.base_unit_id`;
   const KEY_SELECT = `k.id, k.version, k.created_at, k.updated_at, k.deleted_at, k.page, k.position,
-    p.id AS product, NULLIF(k.label, '') AS label, p.name AS product_name`;
+    p.id AS product, NULLIF(k.label, '') AS label, p.name AS product_name,
+    u.symbol AS unit, u.decimals AS decimals`;
   const quickKeys: RecordService = {
     list: ({ limit, offset, search }) =>
       readPage(data.db, {

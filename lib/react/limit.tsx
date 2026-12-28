@@ -16,13 +16,21 @@ type Limit = {
   readonly fields: (error: string | undefined) => ReactElement | null;
 };
 
-/** A shop's limit (discount, lowest milyem, credit) is passed only with a written reason. */
-const useLimit = (): Limit => {
-  const [warning, setWarning] = useState<string | null>(null);
+/**
+ * A shop's limit (discount, lowest milyem, credit) is passed only with a written reason. The
+ * warning is of the values it was given for (`asked`): once they change it is gone, and the engine
+ * is asked anew.
+ */
+const useLimit = (asked: unknown): Limit => {
+  const now = JSON.stringify(asked);
+  const [passed, setPassed] = useState<{ of: string; text: string } | null>(
+    null
+  );
+  const warning = passed?.of === now ? passed.text : null;
   const [reason, setReason] = useState("");
   return {
     warning,
-    reason: reason.trim(),
+    reason: warning === null ? "" : reason.trim(),
     check: (): Readonly<Record<string, string>> =>
       warning !== null && reason.trim() === ""
         ? { reason: "Nedenini yazın." }
@@ -32,9 +40,9 @@ const useLimit = (): Limit => {
         await write();
         return true;
       } catch (error) {
-        const { warning: passed } = refusalDetails(error);
-        if (passed === undefined) throw error;
-        setWarning(passed);
+        const { warning: text } = refusalDetails(error);
+        if (text === undefined) throw error;
+        setPassed({ of: now, text });
         return false;
       }
     },

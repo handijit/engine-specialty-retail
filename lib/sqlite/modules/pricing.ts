@@ -1,4 +1,5 @@
 import {
+  DAILY_PRICES,
   LABOUR,
   MARGIN_TARGET,
   PRICE_RULE,
@@ -22,7 +23,8 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { freeCode, IN, inGroups, marks, refuse } from "../kit";
+import { askFirst, freeCode, IN, inGroups, lira, marks, refuse } from "../kit";
+import type { Question } from "../kit";
 import type { Prices } from "../prices";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
@@ -321,6 +323,57 @@ const pricingModule = (
       key,
       day
     );
+  type Typed = {
+    readonly key: string;
+    readonly buy?: number | null;
+    readonly sell?: number | null;
+  };
+  /** What was written before of this key: on the day itself, else on the last day that has it. */
+  const before = (
+    key: string,
+    side: "buy" | "sell",
+    day: string
+  ): number | null =>
+    read.one<{ price: number }>(
+      `SELECT ${side}_price AS price FROM retail_daily_price
+        WHERE kind = 'daily' AND price_key = ? AND priced_on <= ? AND ${side}_price > 0
+          AND deleted_at IS NULL ORDER BY priced_on DESC LIMIT 1`,
+      key,
+      day
+    )?.price ?? null;
+  /** A day's price moves by hundredths: a tenth and more is a slip of the finger until said otherwise. */
+  const doubtsOf = (
+    day: string,
+    typed: readonly Typed[]
+  ): readonly (Question | null)[] =>
+    typed.flatMap(({ key, ...sides }) => {
+      const label = DAILY_PRICES.find((each) => each.key === key)?.label ?? key;
+      const stored = rowAt("daily", key, day);
+      const { buy = null, sell = null } = sides;
+      return [
+        ...(["buy", "sell"] as const).map((side): Question | null => {
+          const price = sides[side] ?? null;
+          const last = before(key, side, day);
+          return price === null ||
+            last === null ||
+            Math.abs(price - last) * 10 <= last
+            ? null
+            : {
+                word: "price_jump",
+                text: `${label} ${side === "buy" ? "alış" : "satış"} fiyatı ${lira(Math.round(price / 100))} yazıldı, önceki ${lira(Math.round(last / 100))}. Doğru mu?`,
+              };
+        }),
+        sell !== null &&
+        buy !== null &&
+        sell < buy &&
+        sell !== stored?.sell_price
+          ? {
+              word: "sell_below_buy",
+              text: `${label} satış fiyatı alış fiyatından düşük. Doğru mu?`,
+            }
+          : null,
+      ];
+    });
   const dayRows = (day: string) =>
     read.all(
       `SELECT d.id, d.version, d.price_key AS key, d.buy_price AS buy, d.sell_price AS sell,
@@ -448,9 +501,11 @@ const pricingModule = (
             )
             .min(1)
             .max(200),
+          accept: IN.accept,
         }),
         undo: "Günün fiyatı",
-        run: ({ day, rows }) => {
+        run: ({ accept, day, rows }) => {
+          askFirst(accept, doubtsOf(day, rows));
           for (const { buy, key, sell } of rows)
             putRow("daily", key, day, {
               buy_price: buy,
@@ -475,14 +530,29 @@ const pricingModule = (
             where: "kind = 'daily' AND priced_on = ?",
             params: [last],
           });
-          // What was typed for the day already stays.
-          for (const row of rows)
-            if (rowAt("daily", row.price_key, day) === undefined)
-              putRow("daily", row.price_key, day, {
-                buy_price: row.buy_price,
-                sell_price: row.sell_price,
-                source: `kopya ${last}`,
-              });
+          // What was typed for the day already stays: only what is empty is filled.
+          let filled = 0;
+          for (const row of rows) {
+            const typed = rowAt("daily", row.price_key, day);
+            const buy = typed?.buy_price ?? row.buy_price;
+            const sell = typed?.sell_price ?? row.sell_price;
+            if (
+              buy === (typed?.buy_price ?? null) &&
+              sell === (typed?.sell_price ?? null)
+            )
+              continue;
+            filled += 1;
+            putRow("daily", row.price_key, day, {
+              buy_price: buy,
+              sell_price: sell,
+              source: `kopya ${last}`,
+            });
+          }
+          if (filled === 0)
+            refuse(
+              "WRONG_STATUS",
+              "Boş fiyat yok; yazılmış fiyatlar değişmedi. Birini değiştirmek için üstüne tıklayıp yazın."
+            );
           return dayRows(day);
         },
       }),
@@ -510,9 +580,10 @@ const pricingModule = (
           pinned: z.boolean().default(true),
           sell: IN.price.optional(),
           reason: z.string().trim().max(300).default(""),
+          accept: IN.accept,
         }),
         undo: "Fiyat sabitlendi",
-        run: ({ key, pinned, reason, sell }) => {
+        run: ({ accept, key, pinned, reason, sell }) => {
           if (pinned && reason === "")
             refuse("INVALID", "Neden sabitlediğinizi yazın.", {
               field: "reason",
@@ -523,6 +594,11 @@ const pricingModule = (
             refuse("NOT_FOUND", "Bu fiyat henüz girilmemiş.", {
               field: "sell",
             });
+          if (sell !== undefined)
+            askFirst(
+              accept,
+              doubtsOf(today, [{ key, sell, buy: last?.buy_price ?? null }])
+            );
           putRow("daily", key, today, {
             buy_price: last?.buy_price ?? null,
             sell_price: sell ?? (last as DailyRow).sell_price,

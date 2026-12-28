@@ -171,7 +171,7 @@ const TASKS: readonly Task[] = [
       await menu(page, "Kasa");
       await tab(page, /^Satışlar/);
       await openRow(page, /Hasan Çelik/);
-      await button(page, "Fatura kes").click();
+      await button(page, "Fatura hazırla").click();
       await button(page, "Faturayı kes").click();
       await said(page, "Fatura kesildi.");
       await button(page, /XML/).click();

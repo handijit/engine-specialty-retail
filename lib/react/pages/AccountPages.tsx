@@ -682,6 +682,7 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
       {undone === null || undone.undo === null ? null : (
         <TreasuryTextsProvider texts={WORDS}>
           <ReverseMovementDialog
+            isReasonRequired={false}
             movement={{ ...undone, undo: undone.undo }}
             onClose={() => setUndone(null)}
             onDone={() => {

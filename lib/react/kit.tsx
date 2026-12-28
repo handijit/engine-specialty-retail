@@ -25,15 +25,11 @@ import {
 } from "@handijitcom/ui";
 import type { FieldChildProps } from "@handijitcom/ui";
 import { currencyLabelOf } from "@handijitcom/tr-codes";
-import {
-  SUPPLIER_KINDS,
-  unpricedText,
-} from "@handijitcom/engine-specialty-retail";
+import { unpricedText } from "@handijitcom/engine-specialty-retail";
 import type { ListPage, TableCard } from "@handijitcom/app-kit/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 
-import { useProgram } from "./program-context";
 import type { Rows } from "./use-rows";
 
 /** 1 in `Qty4` and one lira in `Price4`. */
@@ -381,25 +377,6 @@ const ProductPicker = ({
   />
 );
 
-const SupplierPicker = (props: OwnedPicker): ReactElement => {
-  const { contactKinds } = useProgram();
-  const { term } = useEngine();
-  return (
-    <RecordPicker
-      {...props}
-      label={term("supplier")}
-      channel="party.contact"
-      filters={{
-        kind: contactKinds.filter((kind) =>
-          (SUPPLIER_KINDS as readonly string[]).includes(kind)
-        ),
-      }}
-      searchPlaceholder="Ad ya da telefon"
-      emptyMessage="Bu adla kayıt yok."
-    />
-  );
-};
-
 /** A `Qty4` typed with up to four decimals, with its unit after it. */
 const QuantityField = ({
   error,
@@ -518,6 +495,5 @@ export {
   RecordPicker,
   refusalDetails,
   statusOf,
-  SupplierPicker,
   useRun,
 };

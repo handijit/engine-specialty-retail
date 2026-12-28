@@ -31,6 +31,10 @@ const OWN_KINDS: Readonly<Record<string, string>> = {
 const PEOPLE_TEXTS: typeof PARTY_TEXTS = {
   ...PARTY_TEXTS,
   movementKinds: { ...PARTY_TEXTS.movementKinds, ...OWN_KINDS },
+  errors: {
+    ...PARTY_TEXTS.errors,
+    contactHasMovements: "Hesabında hareket olan kişi silinemez.",
+  },
 };
 
 /** A person's account in one currency, as a page and a slip say it. */

@@ -193,12 +193,19 @@ const LABOUR = defineRecord({
   },
 });
 
+/** The jewels are priced by their fine gold: this one is written down, nothing is worked out of it. */
+const NOTE_ONLY = "Yalnız bilgi; satış ve alış has altından hesaplanır";
+
 /** What the shop writes a price for every day: gold by its gram, the coins and the currencies. */
 const DAILY_PRICES = Object.freeze([
-  { key: "gold.24", label: "Has altın (gram)" },
+  {
+    key: "gold.24",
+    label: "Has altın (gram)",
+    hint: "Takı satışı ve hurda alımı bundan hesaplanır",
+  },
   { key: "gold.exchange", label: "Has altın, Borsa İstanbul kapanışı (gram)" },
-  { key: "gold.22", label: "22 ayar (gram)" },
-  { key: "gold.14", label: "14 ayar (gram)" },
+  { key: "gold.22", label: "22 ayar (gram)", hint: NOTE_ONLY },
+  { key: "gold.14", label: "14 ayar (gram)", hint: NOTE_ONLY },
   { key: "coin.gram", label: "Gram altın" },
   { key: "coin.quarter", label: "Çeyrek altın" },
   { key: "coin.half", label: "Yarım altın" },

@@ -34,9 +34,10 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import type { Boxes } from "../boxes";
 import { sheetOutput } from "../documents";
 import { said } from "../goods";
-import { IN, page, refuse } from "../kit";
+import { askFirst, dayText, IN, page, refuse } from "../kit";
 import type { Labels } from "../labels";
 import { netCost } from "../prices";
 import {
@@ -74,6 +75,8 @@ type Read = {
   readonly quantity: number;
 };
 
+/** How the sentence of what did not come starts in the document's note. */
+const SHORT = "Eksik gelen: ";
 const cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 const invoiceNo = z.string().trim().max(40).default("");
 const startInput = z.discriminatedUnion("source", [
@@ -105,10 +108,12 @@ const startInput = z.discriminatedUnion("source", [
 const purchaseModule = (
   world: RetailWorld,
   {
+    boxes,
     labels,
     purchases,
     scan,
   }: {
+    readonly boxes: Boxes;
     readonly labels: Labels;
     readonly purchases: Purchases;
     readonly scan: Scan;
@@ -235,7 +240,7 @@ const purchaseModule = (
   const writeLines = (
     row: ReceivingRow,
     change: (lines: readonly LineInput[]) => readonly LineInput[],
-    more: Pick<DraftInput, "vatCorrections"> = {}
+    more: Pick<DraftInput, "note" | "vatCorrections"> = {}
   ): void => {
     const document = documentOf(row);
     documents.updateDraft(document.id, document.version, {
@@ -332,6 +337,27 @@ const purchaseModule = (
       }),
       ...unwritten(row, lines),
     ];
+  };
+
+  /** What was written and did not come in full, as one sentence; null when everything came. */
+  const missingText = (
+    lines: readonly {
+      readonly state: string;
+      readonly name: string;
+      readonly unit: string | null;
+      readonly expected: number;
+      readonly received: number;
+    }[]
+  ): string | null => {
+    const missing = lines.filter(({ state }) => state === "missing");
+    return missing.length === 0
+      ? null
+      : `${SHORT}${missing
+          .map(
+            ({ expected, name, received, unit }) =>
+              `${name} (${said(expected, unit ?? "")} yazıldı, ${said(received, unit ?? "")} geldi)`
+          )
+          .join(", ")}`;
   };
 
   // --- Karşılaştırma ----------------------------------------------------------------------
@@ -445,6 +471,12 @@ const purchaseModule = (
             withholding: document.totals.withholdingTotal,
             payable: document.totals.payable,
           },
+      /** What did not come when the receipt was made final. */
+      shortNote:
+        document.note
+          ?.split("\n")
+          .find((text) => text.startsWith(SHORT))
+          ?.slice(SHORT.length) ?? null,
       /** How many of the lines the totals are of have no price. */
       unpriced: draft.lines.filter(isUnpriced).length,
       unmapped: lines.filter(({ state }) => state === "unmapped").length,
@@ -698,9 +730,10 @@ const purchaseModule = (
       readonly serial: string;
       readonly gtin: string;
       readonly raw: string;
+      readonly accept: readonly string[];
     }
   ) => {
-    const { expires, gtin, lot, quantity, raw, serial } = reading;
+    const { accept, expires, gtin, lot, quantity, raw, serial } = reading;
     if (head.tracking === "serial") {
       if (head.expiryKind === "none")
         refuse(
@@ -731,6 +764,14 @@ const purchaseModule = (
         field: "expiresOn",
         details: { reason: "expiryMissing", product: head.productId },
       });
+    askFirst(accept, [
+      expires !== null && head.expiryKind !== "none" && expires < clock.today()
+        ? {
+            word: "expired",
+            text: `${head.name}: son tarihi ${dayText(expires)} idi, geçmiş. Tedarikçiye geri verin. Yine de alınsın mı?`,
+          }
+        : null,
+    ]);
     const row = scans.insert({
       receiving_id: receiving,
       variant_id: head.variantId,
@@ -788,7 +829,14 @@ const purchaseModule = (
         { details: { reason: "extras" } }
       );
     const received = receivedOf(row.id);
-    if (row.source !== "file") writeLines(row, () => linesToPost(row));
+    // The document says what came; what did not is kept in words, for the supplier to be told.
+    if (row.source !== "file")
+      writeLines(row, () => linesToPost(row), {
+        note:
+          [documentOf(row).note, missingText(result.lines)]
+            .filter(Boolean)
+            .join("\n") || null,
+      });
     const draft = documentOf(row);
     const document = documents.finalize(draft.id, draft.version);
 
@@ -880,7 +928,7 @@ const purchaseModule = (
         read: (id) => {
           const row = receivings.require(id);
           const document = documentOf(row);
-          const { extras, lines } = compare(row);
+          const { extras, lines, shortNote } = compare(row);
           return {
             no: numberOf(row),
             facts: {
@@ -890,7 +938,7 @@ const purchaseModule = (
               date: document.date,
               postedAt: row.posted_at,
               ...knownBreakdown(document),
-              note: null,
+              note: shortNote === null ? null : `${SHORT}${shortNote}`,
             },
             lines: [
               ...lines.map((line) => ({
@@ -982,13 +1030,22 @@ const purchaseModule = (
             quantity: IN.quantity.default(ONE),
             lot: z.string().trim().max(64).optional(),
             expiresOn: IN.day.optional(),
+            accept: IN.accept,
           })
           .refine(({ code, product: id }) => code !== "" || id !== undefined, {
             message: "Barkod okutun ya da ürün seçin.",
             path: ["code"],
           }),
         write: true,
-        run: ({ code, expiresOn, id, lot, product: chosen, quantity }) => {
+        run: ({
+          accept,
+          code,
+          expiresOn,
+          id,
+          lot,
+          product: chosen,
+          quantity,
+        }) => {
           opened(id);
           if (chosen !== undefined)
             return addRead(id, world.variantOf(chosen), {
@@ -998,6 +1055,7 @@ const purchaseModule = (
               serial: "",
               gtin: "",
               raw: "",
+              accept,
             });
           const found = scan(code);
           if (found === null)
@@ -1015,6 +1073,7 @@ const purchaseModule = (
             serial: found.serialNo ?? "",
             gtin: found.gtin ?? "",
             raw: code,
+            accept,
           });
         },
       }),
@@ -1073,6 +1132,7 @@ const purchaseModule = (
               serial: "",
               gtin: "",
               raw: "",
+              accept: [],
             });
             filled += 1;
           }
@@ -1320,7 +1380,7 @@ const purchaseModule = (
         input: z.object({
           id: IN.id,
           version: IN.version,
-          reason: z.string().trim().min(1, "Nedenini yazın.").max(300),
+          reason: IN.why,
         }),
         write: true,
         run: ({ id, reason, version }) => {
@@ -1396,15 +1456,14 @@ const purchaseModule = (
             lines: lines.map(
               ({ code, lot, product: id, quantity, unitPrice }) => {
                 const head = world.variantOf(id);
-                const serialNo = code === "" ? null : scan(code)?.serialNo;
-                const serial = serialNo
-                  ? stock.serials.find(head.variantId, serialNo)
-                  : null;
                 return {
                   head,
                   quantity: head.tracking === "serial" ? ONE : quantity,
                   lotId: lot,
-                  serialId: serial?.id ?? null,
+                  serialId:
+                    head.tracking === "serial"
+                      ? boxes.find(head, code).id
+                      : null,
                   unitPrice,
                 };
               }
@@ -1421,7 +1480,7 @@ const purchaseModule = (
       "purchase.return.cancel": operation({
         input: z.object({
           document: IN.id,
-          reason: z.string().trim().min(1, "Nedenini yazın.").max(300),
+          reason: IN.why,
         }),
         write: true,
         run: ({ document: id, reason }) => {

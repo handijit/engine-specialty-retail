@@ -297,6 +297,7 @@ describe("the acceptance scenarios", () => {
         // The bullion's worth goes by the exchange's price.
         { key: "gold.exchange", sell: 7_000 * ONE },
       ],
+      accept: ["price_jump"],
     });
     const ayse = shop.save("party.contact", {
       name: "Ayşe Kara",

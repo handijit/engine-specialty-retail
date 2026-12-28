@@ -1,4 +1,4 @@
-import { OUTPUT } from "@handijitcom/engine-specialty-retail";
+import { OUTPUT, paymentType } from "@handijitcom/engine-specialty-retail";
 import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
 import { allocate, mulDiv } from "@handijitcom/decimal";
 import type { PaymentInput } from "@handijitcom/domain-pos";
@@ -7,7 +7,9 @@ import { z } from "zod";
 import { paymentInput } from "./checkout";
 import type { Checkout } from "./checkout";
 import type { Expired } from "./expired";
-import { IN, refuse } from "./kit";
+import { said } from "./goods";
+import { askFirst, IN, lira, refuse } from "./kit";
+import type { Question } from "./kit";
 import type { Sales } from "./sales";
 import type { Scan } from "./scan";
 import type { RetailWorld, StoredRow, VariantHead } from "./world";
@@ -38,6 +40,7 @@ type ClaimRow = StoredRow & {
   readonly exam_fee: number;
   readonly institution_share: number;
   readonly check_status: "unchecked" | "ok" | "issue";
+  readonly prescriber: string;
 };
 type ClaimLineRow = StoredRow & {
   readonly claim_id: string;
@@ -81,6 +84,10 @@ const approvalInput = z.object({
   lines: z
     .array(z.object({ line: IN.id, institution: money, patient: money }))
     .default([]),
+  /** Asked with the answer when a controlled medicine's prescription has none yet. */
+  prescriber: z.string().trim().max(120).optional(),
+  externalRef: z.string().trim().max(40).optional(),
+  accept: IN.accept,
 });
 type Approval = z.output<typeof approvalInput>;
 const completeInput = z.object({
@@ -90,7 +97,10 @@ const completeInput = z.object({
   approval: approvalInput.optional(),
   staff: IN.id.nullable().default(null),
   payments: z.array(paymentInput).max(20).default([]),
+  accept: IN.accept,
 });
+/** How the patient's money goes back: the ways it came, or all of it one way. */
+const AS_PAID = "as_paid";
 
 type Claims = {
   readonly need: (id: string) => ClaimRow;
@@ -107,13 +117,26 @@ type Claims = {
     version: number,
     approval: Approval
   ) => ClaimRow;
+  /** What the prescription must say because a medicine on it is a controlled one. */
+  readonly needsPrescriber: (claim: string) => boolean;
+  /** An answer or a refusal written by mistake: the prescription is a draft again. */
+  readonly reopen: (claim: string, version: number) => ClaimRow;
+  /** The patient's money a cancellation has to give back by hand; null when the sale is just undone. */
+  readonly refundOf: (claim: string) => {
+    readonly amount: number;
+    readonly ways: readonly { readonly id: string; readonly label: string }[];
+  } | null;
   /** Written down as turned down, with why. */
   readonly reject: (claim: string, version: number, reason: string) => ClaimRow;
   readonly complete: (input: z.output<typeof completeInput>) => {
     readonly sale: string;
     readonly change: number;
   };
-  readonly cancel: (claim: string, version: number, reason: string) => ClaimRow;
+  readonly cancel: (
+    claim: string,
+    version: number,
+    asked: { readonly reason: string; readonly refund: string }
+  ) => ClaimRow;
 };
 
 const serialsOf = (line: Pick<ClaimLineRow, "serials_json">): string[] =>
@@ -136,7 +159,7 @@ const createClaims = (
     readonly scan: Scan;
   }
 ): Claims => {
-  const { clock, headOf, outputs, program, read, registry } = world;
+  const { clock, headOf, outputs, program, read, registry, stock } = world;
   const { pos } = sales;
   const claims = world.store<ClaimRow>("claim");
   const answers = world.store<AnswerRow>("claim_answer");
@@ -201,7 +224,7 @@ const createClaims = (
         note: row.status === "cancelled" ? row.note : "",
         reverses_id: id,
       });
-    if (row.status !== "cancelled")
+    if (row.status === "approved" || row.status === "rejected")
       answers.insert({
         claim_id: row.id,
         at,
@@ -243,6 +266,10 @@ const createClaims = (
         expiresOn: scanned.expiresOn,
       });
       if (isFollowed(head)) {
+        if (scanned.serialNo === null)
+          refuse("INVALID", `${head.name}: kutunun karekodunu okutun.`, {
+            field: "code",
+          });
         const box = read.one<{ id: string }>(
           `SELECT id FROM stock_serial WHERE variant_id = ? AND serial_no = ? AND deleted_at IS NULL`,
           head.variantId,
@@ -324,13 +351,78 @@ const createClaims = (
     else if (row.status === "finalized")
       refuse(
         "WRONG_STATUS",
-        "Bu dönem sonlandırılmış; reçeteyi başka gruba yazın.",
+        "Bu dönem sonlandırılmış; dönemi yeniden açın ya da reçeteyi başka gruba yazın.",
         { field: "group" }
       );
     else if (row.status === "checked")
       periods.update(row.id, row.version, { status: "open" });
   };
-  const approve: Claims["approve"] = (id, version, answer) => {
+  const isControlled = ({ variant_id }: ClaimLineRow): boolean =>
+    read.one(
+      `SELECT 1 FROM product_flag WHERE product_id = ? AND flag = 'controlled' AND deleted_at IS NULL`,
+      headOf(variant_id).productId
+    ) !== undefined;
+  const needsPrescriber: Claims["needsPrescriber"] = (claim) =>
+    linesOf(claim).some(isControlled);
+  /** What is unusual in an answer: said once, never refused. */
+  const questionsOf = (
+    row: ClaimRow,
+    lines: readonly ClaimLineRow[],
+    { authNo, institutionShare, patientShare }: Approval
+  ): readonly (Question | null)[] => {
+    const isSaid =
+      row.status === "approved" &&
+      row.auth_no === authNo &&
+      row.patient_share === patientShare &&
+      row.institution_share === institutionShare;
+    if (isSaid) return [];
+    const shares = patientShare + institutionShare;
+    const prices = lines.map(priceOf);
+    const worth = prices.reduce((sum, price) => sum + price, 0);
+    // The institution pays less than the shelf price, never much more.
+    const isFar =
+      prices.every((price) => price > 0) &&
+      (shares * 5 > worth * 6 || shares * 2 < worth);
+    const same = read.one<{ no: string }>(
+      `SELECT no FROM retail_claim WHERE auth_no = ? AND id <> ? AND status = 'approved'
+        AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`,
+      authNo,
+      row.id
+    );
+    const controlled = lines.find(isControlled);
+    return [
+      isFar
+        ? {
+            word: "shares",
+            text: `Payların toplamı ${lira(shares)}, ilaçların fiyatı ${lira(worth)}. Paylar doğru mu?`,
+          }
+        : null,
+      same === undefined
+        ? null
+        : {
+            word: "same_auth",
+            text: `${authNo} takip numarası ${same.no} reçetesinde de var. Doğru mu?`,
+          },
+      /\d/u.test(authNo)
+        ? null
+        : {
+            word: "auth_no",
+            text: `"${authNo}" takip numarasına benzemiyor. Doğru mu?`,
+          },
+      controlled !== undefined && row.kind === "normal"
+        ? {
+            word: "normal_kind",
+            text: `${headOf(controlled.variant_id).name} kontrole tabi, reçete türü ise Normal. Doğru mu?`,
+          }
+        : null,
+    ];
+  };
+  const answerWith = (
+    id: string,
+    version: number,
+    answer: Approval,
+    others: readonly (Question | null)[]
+  ): ClaimRow => {
     const row = needDraft(id);
     const lines = linesOf(id);
     if (lines.length === 0)
@@ -358,6 +450,21 @@ const createClaims = (
       refuse("INVALID", "Hasta payını ve kurum payını yazın.", {
         field: "institutionShare",
       });
+    const prescriber = answer.prescriber ?? row.prescriber;
+    const externalRef = answer.externalRef ?? row.external_ref;
+    const controlled = lines.find(isControlled);
+    if (controlled !== undefined && (prescriber === "" || externalRef === ""))
+      refuse(
+        "INVALID",
+        `${headOf(controlled.variant_id).name} kontrole tabi: ${
+          prescriber === "" ? "hekimi" : "e-reçete numarasını"
+        } yazın.`,
+        { field: prescriber === "" ? "prescriber" : "externalRef" }
+      );
+    // What cannot be is said before what is only unusual.
+    const period = row.claim_on.slice(0, 7);
+    openPeriod(row.institution_contact_id, period, group);
+    askFirst(answer.accept, [...questionsOf(row, lines, answer), ...others]);
     const shares = new Map<string, { institution: number; patient: number }>();
     if (given.length === 0) {
       const prices = lines.map(priceOf);
@@ -400,12 +507,12 @@ const createClaims = (
         patient_amount: patient,
       });
     }
-    const period = row.claim_on.slice(0, 7);
-    openPeriod(row.institution_contact_id, period, group);
     const isSame = row.period === period && row.group_code === group;
     return say(
       claims.update(id, version, {
         status: "approved",
+        prescriber,
+        external_ref: externalRef,
         auth_no: authNo,
         patient_share: patientShare,
         price_difference: priceDifference,
@@ -421,6 +528,19 @@ const createClaims = (
       })
     );
   };
+  const approve: Claims["approve"] = (id, version, answer) =>
+    answerWith(id, version, answer, []);
+  const reopen: Claims["reopen"] = (id, version) => {
+    const { cart_id, status } = need(id);
+    if (cart_id !== null || (status !== "approved" && status !== "rejected"))
+      refuse(
+        "WRONG_STATUS",
+        cart_id === null
+          ? "Bu reçete taslağa döndürülmez."
+          : "İlaçları verilmiş reçete taslağa dönmez; iptal edin."
+      );
+    return say(claims.update(id, version, { status: "draft", note: "" }));
+  };
   const reject: Claims["reject"] = (id, version, note) => {
     if (need(id).status !== "draft")
       refuse("WRONG_STATUS", "Yalnız taslak reçete reddedildi yazılır.");
@@ -428,7 +548,28 @@ const createClaims = (
   };
 
   // --- Giving the medicines ---------------------------------------------------------------
+  /** Goods sold by the count that the records do not have: asked, as the shelf may hold them. */
+  const shortagesOf = (claim: string): readonly Question[] => {
+    const asked = new Map<string, number>();
+    for (const { qty, variant_id } of linesOf(claim))
+      asked.set(variant_id, (asked.get(variant_id) ?? 0) + qty);
+    return [...asked].flatMap(([variant, quantity]) => {
+      const head = headOf(variant);
+      const onHand = stock.available(head.variantId, world.shop());
+      return head.kind === "stock" &&
+        head.tracking === "none" &&
+        quantity > onHand
+        ? [
+            {
+              word: "shortage",
+              text: `${head.name}: stokta ${said(onHand, head.unit)} var, ${said(quantity, head.unit)} yazılmış. Yine de verilsin mi?`,
+            },
+          ]
+        : [];
+    });
+  };
   const complete: Claims["complete"] = ({
+    accept,
     approval,
     claim: id,
     payments,
@@ -437,8 +578,17 @@ const createClaims = (
     version,
   }) => {
     needDraft(id);
+    const shortages = shortagesOf(id);
+    if (approval === undefined) askFirst(accept, shortages);
     const row =
-      approval === undefined ? need(id) : approve(id, version, approval);
+      approval === undefined
+        ? need(id)
+        : answerWith(
+            id,
+            version,
+            { ...approval, accept: [...approval.accept, ...accept] },
+            shortages
+          );
     if (row.status !== "approved")
       refuse("WRONG_STATUS", "Önce takip numarasını ve payları yazın.");
     const paid: PaymentInput[] = [
@@ -516,7 +666,52 @@ const createClaims = (
     };
   };
 
-  const cancel: Claims["cancel"] = (id, version, reason) => {
+  /** What the patient paid, by the way it goes back when nobody says otherwise. */
+  const paidBy = (cart: string): Map<string, number> => {
+    const paid = new Map<string, number>();
+    for (const { amount, change, method, reversesId } of pos.payments.list({
+      cartId: cart as never,
+    })) {
+      if (reversesId !== null || method === "institution") continue;
+      const way =
+        pos.methods.find(({ id }) => id === method)?.refundAs ?? "cash";
+      paid.set(way, (paid.get(way) ?? 0) + amount - change);
+    }
+    return paid;
+  };
+  const labelOf = (way: string): string => paymentType(way)?.label ?? way;
+  const refundOf: Claims["refundOf"] = (id) => {
+    const { cart_id } = need(id);
+    const cart = cart_id === null ? null : pos.carts.get(cart_id as never);
+    if (
+      cart === null ||
+      cart.status !== "completed" ||
+      checkout.isOfToday(cart)
+    )
+      return null;
+    const paid = paidBy(cart.id);
+    const amount = [...paid.values()].reduce((sum, each) => sum + each, 0);
+    if (amount === 0) return null;
+    const only = paid.size === 1 ? [...paid.keys()][0] : undefined;
+    return {
+      amount,
+      ways: [
+        {
+          id: AS_PAID,
+          label:
+            only === undefined
+              ? [...paid]
+                  .map(([way, each]) => `${labelOf(way)} ${lira(each)}`)
+                  .join(", ")
+              : labelOf(only),
+        },
+        ...["cash", "transfer"]
+          .filter((way) => way !== only)
+          .map((way) => ({ id: way, label: labelOf(way) })),
+      ],
+    };
+  };
+  const cancel: Claims["cancel"] = (id, version, { reason, refund }) => {
     const row = need(id);
     if (row.status === "cancelled")
       refuse("WRONG_STATUS", "Bu reçete zaten iptal edilmiş.");
@@ -555,14 +750,12 @@ const createClaims = (
                   },
                 ]
               : []),
-            ...(row.patient_share + row.exam_fee > 0
-              ? [
-                  {
-                    method: "cash",
-                    amount: (row.patient_share + row.exam_fee) as Kurus,
-                  },
-                ]
-              : []),
+            ...[...paidBy(cart.id)]
+              .filter(([, amount]) => amount > 0)
+              .map(([way, amount]) => ({
+                method: refund === AS_PAID ? way : refund,
+                amount: amount as Kurus,
+              })),
           ],
         });
     }
@@ -571,8 +764,19 @@ const createClaims = (
     );
   };
 
-  return { need, linesOf, add, approve, reject, complete, cancel };
+  return {
+    need,
+    linesOf,
+    add,
+    approve,
+    needsPrescriber,
+    reopen,
+    refundOf,
+    reject,
+    complete,
+    cancel,
+  };
 };
 
 export type { Approval, ClaimLineRow, ClaimRow, Claims, PeriodRow };
-export { approvalInput, completeInput, createClaims, serialsOf };
+export { approvalInput, AS_PAID, completeInput, createClaims, serialsOf };

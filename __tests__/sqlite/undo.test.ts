@@ -355,6 +355,40 @@ const CASES: Readonly<Record<string, readonly Case[]>> = {
       };
     },
   ],
+  "claims.notice.markPending": [
+    () => {
+      const shop = openPharmacy();
+      shop.receive(CODE, ["S1"]);
+      const notices = shop.notices().map(({ id }) => id);
+      shop.call("claims.notice.markDone", { notices });
+      return {
+        shop,
+        run: () => shop.call("claims.notice.markPending", { notices }),
+        read: () => shop.notices().map(({ status }) => status),
+      };
+    },
+  ],
+  "claims.claim.reopen": [
+    () => {
+      const shop = openPharmacy();
+      const claim = shop.claim();
+      const version = () => shop.detail(claim).claim.version;
+      shop.call("claims.claim.reject", {
+        claim: claim.id,
+        version: version(),
+        reason: "Rapor yok",
+      });
+      return {
+        shop,
+        run: () =>
+          shop.call("claims.claim.reopen", {
+            claim: claim.id,
+            version: version(),
+          }),
+        read: () => shop.detail(claim).claim.status,
+      };
+    },
+  ],
   "claims.claim.removeLine": [
     () => {
       const shop = openPharmacy();

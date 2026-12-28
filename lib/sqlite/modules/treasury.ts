@@ -21,8 +21,9 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import { said } from "../goods";
 import type { GoodsMoves } from "../goods";
-import { IN, page, refuse } from "../kit";
+import { askFirst, IN, page, refuse } from "../kit";
 import type { Till } from "../till";
 import { TILL_KINDS } from "../world";
 import type { RetailWorld, StoredRow } from "../world";
@@ -249,6 +250,17 @@ const treasuryModule = (
     };
   };
 
+  /** A count a tenth off what is held, and by more than a gram or a piece, is asked about. */
+  const goldDoubt = ({ counted, expected, name, unit }: ItemCount) => {
+    const off = Math.abs(counted - expected);
+    return off > 10_000 && off * 10 > expected
+      ? {
+          word: "gold_difference",
+          text: `${name} kayıtta ${said(expected, unit)}, sayılan ${said(counted, unit)}. Doğru mu?`,
+        }
+      : null;
+  };
+
   const rateFor = (currency: string) =>
     currency === "TRY" ? undefined : world.rateOf(currency);
 
@@ -303,9 +315,10 @@ const treasuryModule = (
               })
             )
             .default([]),
+          accept: IN.accept,
         }),
         write: true,
-        run: ({ counts, items }) => {
+        run: ({ accept, counts, items }) => {
           const [blocker] = blockers();
           if (blocker !== undefined) refuse("WRONG_STATUS", blocker.text);
           const day = clock.today();
@@ -321,6 +334,7 @@ const treasuryModule = (
               });
             return { ...row, counted, note };
           });
+          askFirst(accept, itemCounts.map(goldDoubt));
           const closed = treasury.closeSessions(
             counts.map(({ breakdown, sessionId, ...count }) => {
               const { account } = treasury.sessionSummary(sessionId as never);
@@ -395,26 +409,37 @@ const treasuryModule = (
           ...page,
         }),
         run: ({ limit, offset, search }) => {
-          const found = readPage<{ id: string; tills: string }>(data.db, {
-            select: `e.id, e.day, e.z_total AS zTotal, e.closed_at AS closedAt,
+          const found = readPage<{ id: string; tills: string; items: string }>(
+            data.db,
+            {
+              select: `e.id, e.day, e.z_total AS zTotal, e.closed_at AS closedAt,
+                e.item_counts_json AS items,
                 (SELECT SUM(s.counted) FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id
                   WHERE a.currency = 'TRY' AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS counted,
                 (SELECT json_group_array(json_object('currency', a.currency, 'amount', s.difference))
                   FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id
                   WHERE s.difference <> 0 AND s.id IN (SELECT value FROM json_each(e.session_ids_json))) AS tills`,
-            from: "retail_day_end e",
-            where: {
-              sql: "e.deleted_at IS NULL AND instr(strftime('%d.%m.%Y', e.day), ?) > 0",
-              params: [search],
-            },
-            orderBy: "e.closed_at DESC, e.id",
-            offset,
-            limit,
-          });
+              from: "retail_day_end e",
+              where: {
+                sql: "e.deleted_at IS NULL AND instr(strftime('%d.%m.%Y', e.day), ?) > 0",
+                params: [search],
+              },
+              orderBy: "e.closed_at DESC, e.id",
+              offset,
+              limit,
+            }
+          );
           return {
             ...found,
-            rows: found.rows.map(({ tills, ...row }) => ({
+            rows: found.rows.map(({ items, tills, ...row }) => ({
               ...row,
+              goods: (JSON.parse(items) as ItemCount[])
+                .filter(({ counted, expected }) => counted !== expected)
+                .map(({ counted, expected, name, unit }) => ({
+                  name,
+                  unit,
+                  amount: counted - expected,
+                })),
               differences: differencesOf(JSON.parse(tills) as Difference[]),
             })),
           };
@@ -500,7 +525,7 @@ const treasuryModule = (
             .map(({ id }) => id),
       }),
       "treasury.movement.reverse": operation({
-        input: z.object({ movement: IN.id, reason }),
+        input: z.object({ movement: IN.id, reason: IN.why }),
         write: true,
         run: ({ movement, reason: why }) => {
           const row = treasury.getMovement(movement as never);

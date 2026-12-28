@@ -69,7 +69,9 @@ const openPharmacy = () => {
       patient: patient.id,
       institution: institution.id,
       claim_on: "2026-12-22",
-      kind: "normal",
+      kind: "green",
+      prescriber: "Dr. Can Er",
+      external_ref: "E1",
       ...values,
     });
   const addBox = (row: Row, code: string, serial: string): ClaimView =>
@@ -115,6 +117,7 @@ const openPharmacy = () => {
             authNo: `T${serial}`,
             patientShare: tl(20),
             institutionShare: tl(80),
+            accept: ["shares"],
             ...more,
           },
           payments: [{ method: "cash", amount: tl(20) + (more.examFee ?? 0) }],

@@ -55,7 +55,8 @@ const articles = (menu: (item: MenuItemId) => string): readonly Article[] => [
     id: "invoice",
     item: "till",
     title: "Fatura kesmek",
-    summary: "Satışın sayfasında Fatura kes; e-belgeyi dosya olarak kaydedin.",
+    summary:
+      "Satışın sayfasında Fatura hazırla, sonra Faturayı kes; e-belgeyi dosya olarak kaydedin.",
     body: (
       <p>
         Fatura, satıştaki müşteriye kesilir; başkasına da kesebilirsiniz. Yanlış

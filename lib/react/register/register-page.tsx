@@ -1,3 +1,4 @@
+import { uniqueKey } from "@handijitcom/data";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   ContentCard,
@@ -11,6 +12,7 @@ import {
   Alert,
   Button,
   Field,
+  FormGridItem,
   formatMoney,
   Input,
   Text,
@@ -18,10 +20,11 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { ComponentProps, ReactElement } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { ActionDialog } from "../action-dialog";
 import { useDrawer } from "../devices";
-import { ONE, quantity } from "../kit";
+import { ONE, quantity, QuantityField } from "../kit";
 import type { Frame } from "../kit";
 import { PayDialog } from "../pay";
 import { PersonField, StaffField, useKinds } from "../people";
@@ -49,6 +52,9 @@ type Done = {
   readonly id: string;
   readonly number: string;
   readonly change: number;
+  /** What was paid with, in all, and what was left on whose account. */
+  readonly paid: number;
+  readonly debt: { readonly amount: number; readonly name: string } | null;
   /** The sale's medicines, whose usage may be printed. */
   readonly medicines: readonly { readonly id: string; readonly name: string }[];
 };
@@ -58,6 +64,9 @@ type QuickKey = {
   readonly label: string | null;
   readonly product: string;
   readonly product_name: string;
+  readonly unit: string;
+  /** 0 for goods sold by the piece; the others are weighed or measured. */
+  readonly decimals: number;
 };
 
 const detailOf = (line: RegisterLine): string | undefined => {
@@ -68,6 +77,15 @@ const detailOf = (line: RegisterLine): string | undefined => {
   ].filter((part) => part !== null);
   return parts.length === 0 ? undefined : parts.join(" · ");
 };
+
+/** The sale just finished, in the place of the totals until the next one begins. */
+const doneTotals = ({ change, debt, paid }: Done): SaleTotal[] => [
+  { label: "Alınan", amount: paid as Kurus },
+  ...(debt === null
+    ? []
+    : [{ label: `Borç yazıldı: ${debt.name}`, amount: debt.amount as Kurus }]),
+  { label: "Para üstü", amount: change as Kurus, isGrand: true },
+];
 
 const totalsOf = ({ offers, totals }: RegisterCart): SaleTotal[] => {
   const offered = offers.reduce((sum, { amount }) => sum + amount, 0);
@@ -133,9 +151,18 @@ const DoneAlert = ({
         </div>
       }
     >
-      {done.change > 0
-        ? `Para üstü ${formatMoney(done.change)}`
-        : "Para üstü yok."}
+      {[
+        done.debt === null
+          ? null
+          : `${formatMoney(done.debt.amount)} borç yazıldı: ${done.debt.name}.`,
+        done.change > 0
+          ? `Para üstü ${formatMoney(done.change)}`
+          : done.debt === null
+            ? "Para üstü yok."
+            : null,
+      ]
+        .filter((part) => part !== null)
+        .join(" ")}
     </Alert>
   );
 };
@@ -144,7 +171,7 @@ const DoneAlert = ({
 const QuickKeys = ({
   onPick,
 }: {
-  readonly onPick: (product: string) => void;
+  readonly onPick: (key: QuickKey) => void;
 }): ReactElement | null => {
   const { call } = useEngine();
   const [page, setPage] = useState<number | null>(null);
@@ -182,18 +209,64 @@ const QuickKeys = ({
       <div className="retail-keys">
         {keys
           .filter((key) => key.page === current)
-          .map(({ id, label, product, product_name }) => (
+          .map((key) => (
             <WriteButton
-              key={id}
+              key={key.id}
               type="button"
               variant={UIVariant.SECONDARY}
-              onClick={() => onPick(product)}
+              onClick={() => onPick(key)}
             >
-              {label ?? product_name}
+              {key.label ?? key.product_name}
             </WriteButton>
           ))}
       </div>
     </ContentCard>
+  );
+};
+
+/** What a quick key of weighed goods asks: how much. */
+const WeighedDialog = ({
+  goods,
+  onClose,
+  register,
+}: {
+  readonly goods: QuickKey;
+  readonly register: Register;
+  readonly onClose: () => void;
+}): ReactElement => {
+  const [amount, setAmount] = useState<number | null>(null);
+  return (
+    <ActionDialog
+      title={goods.label ?? goods.product_name}
+      submitLabel="Satışa ekle"
+      testId="weighed-dialog"
+      isDirty={amount !== null}
+      fields={["quantity"]}
+      onClose={onClose}
+      check={(): Readonly<Record<string, string>> =>
+        (amount ?? 0) > 0 ? {} : { quantity: "Miktarı yazın." }
+      }
+      onSubmit={async () => {
+        await register.change("pos.cart.add", ({ id }) => ({
+          cart: id,
+          product: goods.product,
+          quantity: amount,
+        }));
+        onClose();
+      }}
+    >
+      {(problem) => (
+        <FormGridItem span={12}>
+          <QuantityField
+            isRequired
+            unit={goods.unit}
+            value={amount}
+            onChange={setAmount}
+            error={problem("quantity")}
+          />
+        </FormGridItem>
+      )}
+    </ActionDialog>
   );
 };
 
@@ -267,6 +340,7 @@ const OpenRegister = ({
   const [method, setMethod] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [found, setFound] = useState<Found | null>(null);
+  const [weighed, setWeighed] = useState<QuickKey | null>(null);
   const [notedCart, setNotedCart] = useState<string | null>(null);
   const held = useLoad(
     () =>
@@ -288,7 +362,7 @@ const OpenRegister = ({
     exchange !== undefined && (back.isLoading || back.data === null);
   const toPay = towards - (back.data?.exchange ?? 0);
   const endExchange = (): void => navigation.replace({ view: "till" });
-  const { miss, onScan } = useRegisterScan(async (text, isTyped) => {
+  const { forget, miss, onScan } = useRegisterScan(async (text, isTyped) => {
     setDone(null);
     const next = await change("pos.cart.scan", ({ id }) => ({
       cart: id,
@@ -296,9 +370,13 @@ const OpenRegister = ({
     }));
     if (next !== null || !isTyped) return next !== null;
     const found = await call<Found>("pos.goods.find", { text });
-    const [only] = found.rows;
+    // The whole name of one product is that product, whatever else it finds.
+    const named = found.rows.filter(
+      ({ name, piece }) => piece === null && uniqueKey(name) === uniqueKey(text)
+    );
+    const [only] = named.length === 1 ? named : found.rows;
     if (only === undefined) return false;
-    if (found.rows.length === 1)
+    if (found.rows.length === 1 || named.length === 1)
       await change("pos.cart.add", ({ id }) => ({
         cart: id,
         ...offered(found, only),
@@ -338,8 +416,21 @@ const OpenRegister = ({
   const lowGold = (cart?.lines ?? []).filter(({ id }) =>
     cart?.vatBaseLines.includes(id)
   );
+  const whom = useRef<HTMLDivElement>(null);
+  const [isWhomAsked, setWhomAsked] = useState(false);
+  const isWhomMissing =
+    cart !== null &&
+    cart.requiredFields.includes("customer") &&
+    cart.customer === null;
   const pay = (wanted: string): void => {
+    // Who buys is asked where it is picked, not in the payment that would be refused.
+    setWhomAsked(isWhomMissing);
+    if (isWhomMissing) {
+      whom.current?.querySelector<HTMLElement>("input, button")?.focus();
+      return;
+    }
     setVatBases({});
+    forget();
     setMethod(wanted);
   };
   const account = cart?.account;
@@ -431,7 +522,13 @@ const OpenRegister = ({
             total: each.total,
           };
         })}
-        totals={cart === null ? [] : totalsOf(cart)}
+        totals={
+          cart === null
+            ? []
+            : done !== null && cart.lines.length === 0
+              ? doneTotals(done)
+              : totalsOf(cart)
+        }
         onScan={onScan}
         onQuantityChange={(id, next) => {
           const drawn = cart?.lines.find((each) => each.id === id);
@@ -458,14 +555,21 @@ const OpenRegister = ({
         }))}
         customer={
           <>
-            <PersonField
-              label={term("customer")}
-              kinds={customers}
-              placeholder="Seçilmedi"
-              isRequired={cart?.requiredFields.includes("customer") ?? false}
-              value={cart?.customer?.id ?? null}
-              onChange={(customer) => head({ customer })}
-            />
+            <div ref={whom}>
+              <PersonField
+                label={term("customer")}
+                kinds={customers}
+                placeholder="Seçilmedi"
+                isRequired={cart?.requiredFields.includes("customer") ?? false}
+                error={
+                  isWhomAsked && isWhomMissing
+                    ? "Bu ürün için kime satıldığını seçin."
+                    : undefined
+                }
+                value={cart?.customer?.id ?? null}
+                onChange={(customer) => head({ customer })}
+              />
+            </div>
             {account === null ||
             account === undefined ||
             account.balance <= 0 ? null : (
@@ -525,13 +629,16 @@ const OpenRegister = ({
       />
       {program.isLoose ? (
         <QuickKeys
-          onPick={(product) => {
+          onPick={(key) => {
             setDone(null);
-            void act("pos.cart.add", ({ id }) => ({
-              cart: id,
-              product,
-              quantity: ONE,
-            }));
+            forget();
+            if (key.decimals > 0) setWeighed(key);
+            else
+              void act("pos.cart.add", ({ id }) => ({
+                cart: id,
+                product: key.product,
+                quantity: ONE,
+              }));
           }}
         />
       ) : null}
@@ -541,6 +648,13 @@ const OpenRegister = ({
           line={line}
           register={register}
           onClose={() => setLineId(null)}
+        />
+      )}
+      {weighed === null ? null : (
+        <WeighedDialog
+          goods={weighed}
+          register={register}
+          onClose={() => setWeighed(null)}
         />
       )}
       {found === null ? null : (
@@ -579,6 +693,16 @@ const OpenRegister = ({
           method={method}
           contact={cart.customer?.id ?? null}
           person={term("customer").toLocaleLowerCase("tr-TR")}
+          whose={
+            <PersonField
+              label="Kime borç yazılsın?"
+              kinds={customers}
+              placeholder="Seçin"
+              isRequired
+              value={cart.customer?.id ?? null}
+              onChange={(customer) => head({ customer })}
+            />
+          }
           isDirty={Object.values(vatBases).some((base) => base !== null)}
           check={() =>
             Object.fromEntries(
@@ -590,7 +714,7 @@ const OpenRegister = ({
           onClose={() => setMethod(null)}
           onPay={async ({ identity, payments, requestId }) => {
             const { id, version } = cart;
-            const sold = await call<Omit<Done, "medicines">>(
+            const sold = await call<Omit<Done, "debt" | "medicines" | "paid">>(
               "pos.cart.complete",
               {
                 cart: id,
@@ -606,8 +730,14 @@ const OpenRegister = ({
               }
             );
             setMethod(null);
+            const debt = payments
+              .filter((paid) => paid.method === "account")
+              .reduce((sum, { amount }) => sum + amount, 0);
             setDone({
               ...sold,
+              paid: toPay - debt + sold.change,
+              debt:
+                debt === 0 ? null : { amount: debt, name: cart.customerName },
               medicines: cart.lines
                 .filter(({ isMedicine }) => isMedicine)
                 .map((each) => ({

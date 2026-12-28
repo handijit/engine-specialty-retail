@@ -1,8 +1,4 @@
-import {
-  ReasonDialog,
-  useEngine,
-  useLoad,
-} from "@handijitcom/app-kit/program-react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   AccountState,
   ContentCard,
@@ -18,6 +14,7 @@ import {
   ChipGroup,
   DataTable,
   formatDate,
+  Modal,
   toast,
   UISize,
   UIVariant,
@@ -26,6 +23,7 @@ import { dateCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { ActionDialog, CancelDialog } from "./action-dialog";
 import { readColumns, useCellSave } from "./cells";
 import { moneyOf } from "./kit";
 import type { Route } from "./routes";
@@ -107,7 +105,12 @@ const BalanceCard = ({
   <ContentCard title="Hesap">
     <div className="retail-chosen__actions">
       {accounts
-        .filter(({ balance, currency }) => balance !== 0 || currency === "TRY")
+        // "Hesabı kapalı" is of all of them: a lira account at nothing is not said beside a debt of gold.
+        .filter(
+          ({ balance, currency }) =>
+            balance !== 0 ||
+            (currency === "TRY" && accounts.every((each) => each.balance === 0))
+        )
         .map(({ balance, currency, dueDate }) => (
           <AccountState
             key={currency}
@@ -122,6 +125,68 @@ const startOfYear = (): StatementRange => ({
   from: `${today().slice(0, 4)}-01-01`,
   to: today(),
 });
+
+/** A payment on the statement: its receipt, or the payment taken back when it was wrong. */
+const MoneyLineDialog = ({
+  currency,
+  line,
+  onClose,
+  onPrint,
+  onTakenBack,
+}: {
+  readonly line: StatementLine;
+  readonly currency: string;
+  readonly onClose: () => void;
+  readonly onPrint: () => Promise<void>;
+  readonly onTakenBack: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [isUndoing, setUndoing] = useState(false);
+  const word = line.document === "collection" ? "Tahsilat" : "Ödeme";
+  const said = `${formatDate(line.date)}, ${moneyOf(line.debit + line.credit, currency)}`;
+  if (isUndoing)
+    return (
+      <ActionDialog
+        testId="money-undo-dialog"
+        title={`${word} iptal edilsin mi?`}
+        description={`${said}. Para kasadan geri çıkar, hesap ödemeden önceki hâline döner.`}
+        submitLabel={`${word === "Ödeme" ? "Ödemeyi" : "Tahsilatı"} iptal et`}
+        isDirty={false}
+        onClose={() => setUndoing(false)}
+        onSubmit={async () => {
+          await call("billing.collect.reverse", { movement: line.documentId });
+          toast.success(`${word} iptal edildi.`);
+          onTakenBack();
+        }}
+      >
+        {() => null}
+      </ActionDialog>
+    );
+  return (
+    <Modal
+      isOpen
+      size="compact"
+      testId="money-line-dialog"
+      title={line.label}
+      description={said}
+      onClose={onClose}
+      footer={
+        <>
+          <WriteButton
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={() => setUndoing(true)}
+          >
+            {`${word === "Ödeme" ? "Ödemeyi" : "Tahsilatı"} iptal et`}
+          </WriteButton>
+          <WriteButton isWrite={false} type="button" onClick={onPrint}>
+            Makbuzu yazdır
+          </WriteButton>
+        </>
+      }
+    />
+  );
+};
 
 /** Hesap dökümü: the open debts, and every movement with its document, a currency at a time. */
 const AccountTab = ({
@@ -141,6 +206,7 @@ const AccountTab = ({
   const [range, setRange] = useState(startOfYear);
   const saveCell = useCellSave(onChanged);
   const [undone, setUndone] = useState<StatementLine | null>(null);
+  const [money, setMoney] = useState<StatementLine | null>(null);
   // The account that has something on it is shown first.
   const currency =
     chosen ?? accounts.find(({ balance }) => balance !== 0)?.currency ?? "TRY";
@@ -173,7 +239,7 @@ const AccountTab = ({
         return () => setUndone(line);
       case "collection":
       case "payment":
-        return () => void print({ output: "receipt", record: documentId });
+        return () => setMoney(line);
       default:
         return undefined;
     }
@@ -287,8 +353,20 @@ const AccountTab = ({
           </WriteButton>
         }
       />
+      {money === null ? null : (
+        <MoneyLineDialog
+          line={money}
+          currency={currency}
+          onClose={() => setMoney(null)}
+          onPrint={() => print({ output: "receipt", record: money.documentId })}
+          onTakenBack={() => {
+            setMoney(null);
+            onChanged();
+          }}
+        />
+      )}
       {undone === null ? null : (
-        <ReasonDialog
+        <CancelDialog
           title={`Hareketi geri al · ${undone.label}`}
           description={`${formatDate(undone.date)}, ${moneyOf(undone.debit + undone.credit, currency)}. Karşı kaydı bugüne yazılır.`}
           submitLabel="Geri al"

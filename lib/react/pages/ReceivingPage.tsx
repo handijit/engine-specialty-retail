@@ -1,5 +1,4 @@
 import {
-  ReasonDialog,
   sayError,
   useCompanyVatRate,
   useEngine,
@@ -26,6 +25,7 @@ import { VatSection } from "@handijitcom/domain-commercial-document/react";
 import {
   Alert,
   Checkbox,
+  ConfirmDialog,
   DataTable,
   DateField,
   Field,
@@ -46,7 +46,8 @@ import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
 import { readColumns, priceCell, quantityCell, useCellSave } from "../cells";
-import { ActionDialog } from "../action-dialog";
+import { ActionDialog, CancelDialog } from "../action-dialog";
+import { questionIn } from "../question";
 import { usePrintLabels } from "../devices";
 import { GroupField } from "../groups-field";
 import {
@@ -121,6 +122,8 @@ type Compared = {
   readonly unpriced: number;
   readonly unmapped: number;
   readonly differences: number;
+  /** What did not come, kept when the receipt was made final. */
+  readonly shortNote: string | null;
 };
 type Reading = {
   readonly scan: string;
@@ -286,9 +289,11 @@ const HandDialog = ({
           ? { expiresOn: `${dayName}ni seçin.` }
           : {}),
       })}
-      onSubmit={async () => {
+      asked={[product, count, lot, expiresOn]}
+      onSubmit={async (accept) => {
         await call("purchase.receiving.scan", {
           id: receiving,
+          accept,
           ...(code === undefined ? { product } : { code }),
           quantity: count,
           ...(hasLot ? { lot, expiresOn } : {}),
@@ -610,30 +615,43 @@ const PostDialog = ({
   const { call } = useEngine();
   const [shelfLabels, setShelfLabels] = useState(true);
   const [acceptExtras, setAcceptExtras] = useState(false);
+  const isOfOrder = receiving.source === "order";
   const hasExtras = receiving.source === "file" && compared.extras.length > 0;
   /** What came over what the order waits for, by name for the first few. */
   const surplus = compared.lines
     .filter(({ state }) => state === "surplus")
     .map(
       ({ expected, name, received, unit }) =>
-        `${name}: siparişte ${quantity(expected, unit)} kaldı, ${quantity(received, unit)} geldi`
+        `${name}: ${isOfOrder ? "siparişte" : "belgede"} ${quantity(expected, unit)}, gelen ${quantity(received, unit)}`
     );
-  const missingText = compared.lines.some(({ state }) => state === "missing")
-    ? " Gelmeyen ürün siparişte beklemeye devam eder."
-    : "";
+  /** What was written and did not come in full, by name for the first few. */
+  const missing = compared.lines
+    .filter(({ state }) => state === "missing")
+    .map(
+      ({ expected, name, received, unit }) =>
+        `${name}: ${quantity(expected, unit)} yazıldı, ${quantity(received, unit)} geldi`
+    );
+  const missingText =
+    missing.length === 0
+      ? ""
+      : `${formatNumber(missing.length)} ürün eksik geldi (${missing.slice(0, 3).join("; ")}${missing.length > 3 ? "; …" : ""}). ${
+          isOfOrder
+            ? "Gelmeyen, siparişte beklemeye devam eder."
+            : receiving.source === "file"
+              ? "Belge tedarikçinin yazdığı gibi kalır."
+              : "Eksik, mal kabulün sayfasında yazılı kalır."
+        }`;
   const surplusText =
     surplus.length === 0
       ? ""
-      : ` Fazla gelen ayrı satır yazılır (${surplus.slice(0, 3).join("; ")}${surplus.length > 3 ? "; …" : ""}).`;
+      : ` Fazla gelen${isOfOrder ? " ayrı satır yazılır" : ""} (${surplus.slice(0, 3).join("; ")}${surplus.length > 3 ? "; …" : ""}).`;
   return (
     <ActionDialog
       title="Mal kabulü kesinleştir"
       description={
-        compared.differences > 0 && receiving.source === "file"
-          ? `${formatNumber(compared.differences)} üründe belgeyle fark var. Stoğa okutulan miktar girer, belge tedarikçinin yazdığı gibi kalır.`
-          : compared.differences > 0 && receiving.source === "order"
-            ? `${formatNumber(compared.differences)} üründe siparişle fark var. Stoğa ve borca gelen miktar yazılır.${missingText}${surplusText}`
-            : "Okutulan ürünler stoğa girer. Kesinleşen mal kabul değiştirilmez, gerekirse iptal edilir."
+        missingText + surplusText === ""
+          ? "Okutulan ürünler stoğa girer. Kesinleşen mal kabul değiştirilmez, gerekirse iptal edilir."
+          : `Stoğa gelen miktar girer. ${missingText}${surplusText}`.trim()
       }
       submitLabel="Kesinleştir"
       isDirty={false}
@@ -686,6 +704,12 @@ const PostDialog = ({
 };
 
 type Dialog =
+  | {
+      readonly kind: "past";
+      readonly code: string;
+      readonly text: string;
+      readonly accept: readonly string[];
+    }
   | { readonly kind: "quick"; readonly code: string }
   | { readonly kind: "lot"; readonly code: string; readonly product: string }
   | { readonly kind: "hand" | "post" | "cancel" }
@@ -772,6 +796,14 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
       return `${value.name}: ${quantity(value.total, value.unit)}`;
     } catch (error) {
       const { product, reason } = refusalDetails(error);
+      const question = questionIn(error);
+      if (question !== null)
+        ask({
+          kind: "past",
+          code,
+          text: question.text,
+          accept: question.words,
+        });
       if (reason === "unknownCode") ask({ kind: "quick", code });
       if (
         (reason === "lotMissing" || reason === "expiryMissing") &&
@@ -780,6 +812,17 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
         ask({ kind: "lot", code, product });
       throw error;
     }
+  };
+  /** Goods past their day are taken only when the user says so. */
+  const takePast = async (
+    asked: Extract<Dialog, { kind: "past" }>
+  ): Promise<void> => {
+    await run(
+      "purchase.receiving.scan",
+      { id, code: asked.code, accept: asked.accept },
+      { done: "Ürün yazıldı." }
+    );
+    changed();
   };
   const takeBack = async (scan: string): Promise<void> => {
     await run(
@@ -972,6 +1015,11 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
             frame: "cards",
             content: (
               <>
+                {compared.shortNote === null ? null : (
+                  <Alert tone="warning" title="Eksik gelen">
+                    {compared.shortNote}
+                  </Alert>
+                )}
                 {isOpen && compared.unmapped > 0 ? (
                   <Alert tone="warning">
                     {`${formatNumber(compared.unmapped)} satırın ürünü belli değil. Satırın ürününü bir kez seçin, sonraki faturalarda hatırlanır.`}
@@ -1286,8 +1334,18 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
           }}
         />
       ) : null}
+      <ConfirmDialog
+        isOpen={dialog?.kind === "past"}
+        title="Son tarihi geçmiş"
+        description={dialog?.kind === "past" ? dialog.text : ""}
+        confirmLabel="Yine de al"
+        onClose={close}
+        onConfirm={() =>
+          dialog?.kind === "past" ? takePast(dialog) : undefined
+        }
+      />
       {dialog?.kind === "cancel" ? (
-        <ReasonDialog
+        <CancelDialog
           title="Mal kabulü iptal et"
           description={
             isOpen

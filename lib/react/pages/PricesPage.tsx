@@ -13,6 +13,7 @@ import { today } from "@handijitcom/date";
 import { DAILY_PRICES } from "@handijitcom/engine-specialty-retail";
 import {
   Checkbox,
+  ConfirmDialog,
   DateField,
   Field,
   FormGridItem,
@@ -32,6 +33,7 @@ import { cellText, parseCell } from "../grid-cells";
 import { price, PriceField, useRun } from "../kit";
 import { LabourList } from "../lists";
 import { useSector } from "../program-context";
+import { questionIn } from "../question";
 import { PriceRules } from "../rules";
 
 type Daily = {
@@ -45,6 +47,7 @@ type Daily = {
 type Row = {
   readonly key: string;
   readonly label: string;
+  readonly hint: string | null;
   readonly buy: number | null;
   readonly sell: number | null;
   readonly isPinned: boolean;
@@ -71,6 +74,7 @@ const PinDialog = ({
       title={`${row.label} fiyatını sabitle`}
       submitLabel="Kaydet"
       fields={["sell", "reason"]}
+      asked={[isPinned, sell]}
       onClose={onClose}
       check={() => ({
         ...(isPinned && sell === null ? { sell: "Satış fiyatını yazın." } : {}),
@@ -78,8 +82,9 @@ const PinDialog = ({
           ? { reason: "Neden sabitlediğinizi yazın." }
           : {}),
       })}
-      onSubmit={async () => {
+      onSubmit={async (accept) => {
         await call("pricing.rate.pin", {
+          accept,
           key: row.key,
           pinned: isPinned,
           reason,
@@ -139,6 +144,10 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
   const [current, setCurrent] = useState(tab);
   const { hasGold } = useSector();
   const [pinning, setPinning] = useState<Row | null>(null);
+  const [doubt, setDoubt] = useState<{
+    readonly text: string;
+    readonly onYes: () => Promise<void>;
+  } | null>(null);
   const load = useLoad(
     async () => ({
       day,
@@ -149,11 +158,12 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
   // The prices of the day before are not this one's: a cell typed over them would write them here.
   const read = load.data?.day === day ? load.data.rows : null;
   const known = new Map((read ?? []).map((row) => [row.key, row]));
-  const rows = DAILY_PRICES.map(({ key, label }): Row => {
+  const rows = DAILY_PRICES.map(({ key, label, ...more }): Row => {
     const row = known.get(key);
     return {
       key,
       label,
+      hint: "hint" in more ? more.hint : null,
       buy: row?.buy ?? null,
       sell: row?.sell ?? null,
       isPinned: row?.pinned === 1,
@@ -166,14 +176,24 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
     (latest, { at }) => (at !== null && at > (latest ?? "") ? at : latest),
     null
   );
-  const save = async (changed: readonly Row[]): Promise<void> => {
+  const save = async (
+    changed: readonly Row[],
+    accept: readonly string[] = []
+  ): Promise<void> => {
     try {
       await call("pricing.daily.save", {
         day,
         rows: changed.map(({ buy, key, sell }) => ({ key, buy, sell })),
+        accept,
       });
     } catch (error) {
-      toast.error(sayError(error));
+      const question = questionIn(error);
+      if (question === null) toast.error(sayError(error));
+      else
+        setDoubt({
+          text: question.text,
+          onYes: () => save(changed, [...accept, ...question.words]),
+        });
     }
     load.reload();
   };
@@ -201,7 +221,10 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
             run(
               "pricing.daily.copyPrevious",
               { day },
-              { done: "Önceki günün fiyatları yazıldı.", onUndone: load.reload }
+              {
+                done: "Yazılmamış fiyatlar önceki günden alındı.",
+                onUndone: load.reload,
+              }
             ).then(load.reload),
         }}
         activeTabId={current}
@@ -263,7 +286,14 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
                       label: "Altın türü",
                       width: "minmax(180px, 2fr)",
                       isRowHeader: true,
-                      render: ({ label }) => label,
+                      render: ({ hint, label }) =>
+                        hint === null ? (
+                          label
+                        ) : (
+                          <span>
+                            {label} <span className="retail-note">{hint}</span>
+                          </span>
+                        ),
                     },
                     ...(["buy", "sell"] as const).map((key) => ({
                       key,
@@ -327,6 +357,19 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
               ]
             : []),
         ]}
+      />
+      <ConfirmDialog
+        isOpen={doubt !== null}
+        title="Fiyat doğru mu?"
+        description={doubt?.text ?? ""}
+        confirmLabel="Evet, doğru"
+        cancelLabel="Hayır, düzelteceğim"
+        onClose={() => setDoubt(null)}
+        onConfirm={async () => {
+          const { onYes } = doubt as NonNullable<typeof doubt>;
+          setDoubt(null);
+          await onYes();
+        }}
       />
       {pinning === null ? null : (
         <PinDialog

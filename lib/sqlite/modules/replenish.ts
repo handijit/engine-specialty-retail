@@ -682,7 +682,7 @@ const replenishModule = (
       "replenish.order.cancel": operation({
         input: z.object({
           id: IN.id,
-          reason: z.string().trim().min(1, "Nedenini yazın.").max(300),
+          reason: IN.why,
         }),
         write: true,
         run: ({ id, reason }) => {

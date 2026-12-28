@@ -6,6 +6,7 @@ import {
   TableCard,
   useNavigation,
   useOpen,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import { today } from "@handijitcom/date";
 import {
@@ -26,6 +27,8 @@ import {
   MoneyInput,
   Select,
   toast,
+  UISize,
+  UIVariant,
 } from "@handijitcom/ui";
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
@@ -76,6 +79,7 @@ type Detail = {
     readonly reason: string;
     readonly at: string;
     readonly claim: string | null;
+    readonly isUndone: number;
   }[];
   readonly invoice: {
     readonly id: string;
@@ -258,12 +262,14 @@ const FinalizeDialog = ({
           ? { reference: "MEDULA'nın verdiği sonlandırma numarasını yazın." }
           : {}
       }
+      asked={reference}
       onClose={onClose}
-      onSubmit={async () => {
+      onSubmit={async (accept) => {
         await call("claims.period.finalize", {
           period: period.id,
           version: period.version,
           reference,
+          accept,
         });
         toast.success("Dönem sonlandı, faturası kesildi.");
         onDone();
@@ -523,6 +529,18 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                 onClick: () => setDialog("paid"),
               }
             : undefined;
+  const reopen = (): Promise<void> =>
+    run(
+      "claims.period.reopen",
+      { period: id, version },
+      { done: "Dönem yeniden açıldı." }
+    ).then(load.reload);
+  const takeBack = (deduction: string): Promise<void> =>
+    run(
+      "claims.period.deduction.reverse",
+      { deduction },
+      { done: "Kesinti geri alındı." }
+    ).then(load.reload);
   const isBilled = status === "finalized" || status === "paid";
   return (
     <>
@@ -534,6 +552,26 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
         back={back}
         {...(nextStep === undefined ? {} : { nextStep })}
         actions={[
+          ...(status === "checked"
+            ? [
+                {
+                  id: "uncheck",
+                  label: "Kontrolü geri al",
+                  isWrite: true,
+                  onSelect: reopen,
+                },
+              ]
+            : []),
+          ...(isBilled && (invoice === null || isInvoiceCancelled)
+            ? [
+                {
+                  id: "reopen",
+                  label: "Dönemi yeniden aç",
+                  isWrite: true,
+                  onSelect: reopen,
+                },
+              ]
+            : []),
           ...(isBilled
             ? [
                 {
@@ -572,6 +610,12 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
             frame: "cards",
             content: (
               <>
+                {isInvoiceCancelled ? (
+                  <Alert tone="info">
+                    Fatura iptal edildi. Faturayı yeniden kesin ya da reçete
+                    eklemek için Diğer işlemler&apos;den dönemi yeniden açın.
+                  </Alert>
+                ) : null}
                 {status === "checked" && issues.length === 0 ? (
                   <Alert tone="success">Kontrolde eksik çıkmadı.</Alert>
                 ) : null}
@@ -660,6 +704,25 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                             isMoney: true,
                             isAlwaysVisible: true,
                             render: ({ amount }) => formatMoney(amount),
+                          },
+                          {
+                            key: "undo",
+                            srLabel: "Kesintiyi geri al",
+                            align: "end",
+                            render: ({ id: key, isUndone, reason }) =>
+                              isUndone === 1 ? (
+                                "Geri alındı"
+                              ) : (
+                                <WriteButton
+                                  type="button"
+                                  size={UISize.SMALL}
+                                  variant={UIVariant.GHOST}
+                                  aria-label={`Kesintiyi geri al: ${reason}`}
+                                  onClick={() => takeBack(key)}
+                                >
+                                  Geri al
+                                </WriteButton>
+                              ),
                           },
                         ]
                       )}

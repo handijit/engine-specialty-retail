@@ -18,7 +18,12 @@ type Route =
       readonly exchange?: Exchange;
     }
   | { readonly view: "sale"; readonly id: string }
-  | { readonly view: "return"; readonly sale?: string }
+  | {
+      readonly view: "return";
+      readonly sale?: string;
+      /** Everything that may still come back is written already. */
+      readonly isWhole?: boolean;
+    }
   | { readonly view: "invoice"; readonly id: string }
   | { readonly view: "day-end" }
   | { readonly view: "account"; readonly id: string }
@@ -31,7 +36,12 @@ type Route =
   | { readonly view: "jobs"; readonly tab?: string }
   | { readonly view: "new-job" }
   | { readonly view: "job"; readonly id: string }
-  | { readonly view: "claims"; readonly tab?: string }
+  | {
+      readonly view: "claims";
+      readonly tab?: string;
+      /** Opens on the form of a new prescription. */
+      readonly isNew?: boolean;
+    }
   | { readonly view: "claim"; readonly id: string }
   | { readonly view: "periods"; readonly tab?: string }
   | { readonly view: "period"; readonly id: string }

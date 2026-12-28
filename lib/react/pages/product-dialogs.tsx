@@ -24,9 +24,9 @@ import {
   PriceField,
   quantity as said,
   QuantityField,
-  SupplierPicker,
 } from "../kit";
 import type { Page } from "../kit";
+import { SupplierPicker } from "../people";
 
 type StockProduct = {
   readonly id: string;
@@ -52,6 +52,116 @@ type ExpiringLot = {
 };
 type Done = { readonly onClose: () => void; readonly onDone: () => void };
 
+/** Says a movement written by hand is done, with "Geri al" beside it. */
+const useSaidWithUndo = (
+  onDone: () => void
+): ((text: string, source: string | null) => void) => {
+  const { call } = useEngine();
+  return (text, source) =>
+    void toast.success(
+      text,
+      source === null
+        ? {}
+        : {
+            action: {
+              label: "Geri al",
+              onClick: () =>
+                void call("stock.movement.reverse", { source }).then(
+                  onDone,
+                  (error: unknown) => toast.error(sayError(error))
+                ),
+            },
+          }
+    );
+};
+
+/** Stoğu düzelt: what is really on the shelf is written over what the program says. */
+const CorrectStockDialog = ({
+  lots,
+  onClose,
+  onDone,
+  onHand,
+  product,
+}: Done & {
+  readonly product: StockProduct;
+  readonly lots: readonly StockLot[];
+  /** What the shop holds; null when a part of it stands in another warehouse. */
+  readonly onHand: number | null;
+}): ReactElement => {
+  const { call } = useEngine();
+  const saidWithUndo = useSaidWithUndo(onDone);
+  const [lot, setLot] = useState<string | null>(
+    lots.length === 1 ? (lots[0] as StockLot).id : null
+  );
+  const [total, setTotal] = useState<number | null>(null);
+  const now =
+    onHand === null || lots.length === 0
+      ? onHand
+      : (lots.find(({ id }) => id === lot)?.onHand ?? null);
+  return (
+    <ActionDialog
+      title={`Stoğu düzelt · ${product.name}`}
+      description="Yanlış girilen stok için. Bozulan ya da çöpe giden ürüne Fire yazın."
+      submitLabel="Stoğu düzelt"
+      testId="correct-stock"
+      isDirty={total !== null}
+      fields={["total", "lot"]}
+      onClose={onClose}
+      check={() => ({
+        ...(total === null
+          ? { total: "Gerçekte kaç tane olduğunu yazın." }
+          : {}),
+        ...(lots.length > 0 && lot === null ? { lot: "Lotu seçin." } : {}),
+      })}
+      onSubmit={async () => {
+        const { source } = await call<{ source: string | null }>(
+          "stock.correct",
+          { product: product.id, lot, total }
+        );
+        saidWithUndo("Stok düzeltildi.", source);
+        onDone();
+      }}
+    >
+      {(problem) => (
+        <>
+          {lots.length === 0 ? null : (
+            <FormGridItem span={12}>
+              <Field label="Lot" isRequired error={problem("lot")}>
+                {(props) => (
+                  <Select
+                    {...props}
+                    label="Lot"
+                    placeholder="Lot seçin"
+                    value={lot}
+                    onChange={setLot}
+                    options={lots.map((each) => ({
+                      value: each.id,
+                      label: `${each.lotNo} · ${said(each.onHand, product.unit)}`,
+                    }))}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          )}
+          <FormGridItem span={12}>
+            <QuantityField
+              isRequired
+              label={onHand === null ? "Mağazadaki gerçek stok" : "Gerçek stok"}
+              unit={product.unit}
+              {...(now === null
+                ? {}
+                : { hint: `Programda ${said(now, product.unit)} görünüyor` })}
+              value={total}
+              onChange={setTotal}
+              error={problem("total")}
+            />
+          </FormGridItem>
+        </>
+      )}
+    </ActionDialog>
+  );
+};
+
 /** Stok gir: goods found on the shelf, without a supplier's document. */
 const EnterStockDialog = ({
   onClose,
@@ -59,6 +169,7 @@ const EnterStockDialog = ({
   product,
 }: Done & { readonly product: StockProduct }): ReactElement => {
   const { call } = useEngine();
+  const saidWithUndo = useSaidWithUndo(onDone);
   const [quantity, setQuantity] = useState<number | null>(null);
   const [lot, setLot] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
@@ -87,13 +198,13 @@ const EnterStockDialog = ({
           : {}),
       })}
       onSubmit={async () => {
-        await call("stock.enter", {
+        const { source } = await call<{ source: string }>("stock.enter", {
           product: product.id,
           quantity,
           note,
           ...(hasLot ? { lot, expires_on: expiresOn } : {}),
         });
-        toast.success("Stok girildi.");
+        saidWithUndo("Stok girildi.", source);
         onDone();
       }}
     >
@@ -161,6 +272,7 @@ type Reason = { readonly id: string; readonly name: string };
 
 /** Fire yaz: goods that left without being sold, with their reason. */
 const ScrapDialog = ({
+  isBox = false,
   lots,
   onClose,
   onDone,
@@ -168,15 +280,19 @@ const ScrapDialog = ({
 }: Done & {
   readonly product: StockProduct;
   readonly lots: readonly StockLot[];
+  /** Followed box by box: the one that goes is read. */
+  readonly isBox?: boolean;
 }): ReactElement => {
   const { call } = useEngine();
+  const saidWithUndo = useSaidWithUndo(onDone);
+  const [code, setCode] = useState("");
   const reasons = useLoad(
     () => call<readonly Reason[]>("stock.reasons", { scope: "scrap" }),
     []
   );
   const [quantity, setQuantity] = useState<number | null>(null);
   const [lot, setLot] = useState<string | null>(
-    lots.length === 1 ? (lots[0] as StockLot).id : null
+    lots.length === 1 && !isBox ? (lots[0] as StockLot).id : null
   );
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -184,41 +300,59 @@ const ScrapDialog = ({
     <ActionDialog
       title={`Fire yaz · ${product.name}`}
       submitLabel="Fire yaz"
-      isDirty={quantity !== null || reason !== null || note !== ""}
+      isDirty={
+        quantity !== null || code !== "" || reason !== null || note !== ""
+      }
       reads={[reasons]}
-      fields={["quantity", "lot", "reason"]}
+      fields={["quantity", "lot", "code", "reason"]}
       onClose={onClose}
       check={() => ({
-        ...(quantity === null || quantity === 0
+        ...(!isBox && (quantity === null || quantity === 0)
           ? { quantity: "Fire miktarını yazın." }
           : {}),
-        ...(lots.length > 0 && lot === null ? { lot: "Lotu seçin." } : {}),
+        ...(isBox && code.trim() === ""
+          ? { code: "Kutunun karekodunu okutun." }
+          : {}),
+        ...(!isBox && lots.length > 0 && lot === null
+          ? { lot: "Lotu seçin." }
+          : {}),
         ...(reason === null ? { reason: "Nedenini seçin." } : {}),
       })}
       onSubmit={async () => {
         const { source } = await call<{ source: string }>("stock.scrap", {
           product: product.id,
-          quantity,
+          quantity: isBox ? ONE : quantity,
+          code: isBox ? code : "",
           reason,
           note,
           ...(lot === null ? {} : { lot }),
         });
-        toast.success("Fire yazıldı.", {
-          action: {
-            label: "Geri al",
-            onClick: () =>
-              void call("stock.movement.reverse", { source }).then(
-                onDone,
-                (error: unknown) => toast.error(sayError(error))
-              ),
-          },
-        });
+        saidWithUndo("Fire yazıldı.", source);
         onDone();
       }}
     >
       {(problem) => (
         <>
-          {lots.length === 0 ? null : (
+          {isBox ? (
+            <FormGridItem span={12}>
+              <Field
+                label="Kutunun karekodu"
+                hint="Okutun ya da seri numarasını yazın"
+                isRequired
+                error={problem("code")}
+              >
+                {(props) => (
+                  <Input
+                    {...props}
+                    maxLength={500}
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          ) : null}
+          {isBox || lots.length === 0 ? null : (
             <FormGridItem span={12}>
               <Field label="Lot" isRequired error={problem("lot")}>
                 {(props) => (
@@ -237,15 +371,17 @@ const ScrapDialog = ({
               </Field>
             </FormGridItem>
           )}
-          <FormGridItem span={12}>
-            <QuantityField
-              isRequired
-              unit={product.unit}
-              value={quantity}
-              onChange={setQuantity}
-              error={problem("quantity")}
-            />
-          </FormGridItem>
+          {isBox ? null : (
+            <FormGridItem span={12}>
+              <QuantityField
+                isRequired
+                unit={product.unit}
+                value={quantity}
+                onChange={setQuantity}
+                error={problem("quantity")}
+              />
+            </FormGridItem>
+          )}
           <FormGridItem span={12}>
             <Field label="Neden" isRequired error={problem("reason")}>
               {(props) => (
@@ -688,6 +824,7 @@ const TransferDialog = ({
 export type { ExpiringLot, StockLot, StockProduct };
 export {
   BarcodeDialog,
+  CorrectStockDialog,
   DiscountDialog,
   EnterStockDialog,
   ReturnListDialog,

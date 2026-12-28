@@ -759,7 +759,7 @@ describe("a prescription answered again", () => {
     const month = () => shop.rows("claims.period")[0] as Row;
     for (const [step, more] of [
       ["check", {}],
-      ["finalize", { reference: "S1" }],
+      ["finalize", { reference: "S1", accept: ["month_not_over"] }],
     ] as const)
       shop.call(`claims.period.${step}`, {
         period: month().id,

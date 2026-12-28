@@ -1,6 +1,5 @@
 import { ProgramRefusalError } from "@handijitcom/app-kit";
 import {
-  ReasonDialog,
   sayError,
   useEngine,
   useLoad,
@@ -25,6 +24,7 @@ import { SALE_STATUSES } from "@handijitcom/engine-specialty-retail";
 import {
   Alert,
   ChipGroup,
+  ConfirmDialog,
   DataTable,
   Field,
   FormGrid,
@@ -45,11 +45,12 @@ import {
   Fact,
   listFooter,
   price,
+  ONE,
   quantity,
   QuantityField,
 } from "../kit";
 import type { Frame } from "../kit";
-import { ActionDialog } from "../action-dialog";
+import { ActionDialog, CancelDialog } from "../action-dialog";
 import { PersonField, StaffField, useKinds } from "../people";
 import { ID_PAPERS, PapersCard } from "../papers";
 import type { RegisterLine } from "../register/cart";
@@ -97,7 +98,8 @@ type SaleDetail = {
     readonly day: string;
   }[];
   readonly returnOf: { readonly id: string; readonly number: string } | null;
-  readonly canVoid: boolean;
+  /** Why the sale is not cancelled any more; null while it can be. */
+  readonly voidProblem: string | null;
   readonly canReturn: boolean;
   readonly identity: {
     readonly fullName: string;
@@ -337,8 +339,8 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
                   ? {
                       label:
                         sale.kind === "return"
-                          ? "İade faturası kes"
-                          : "Fatura kes",
+                          ? "İade faturası hazırla"
+                          : "Fatura hazırla",
                       isWrite: true,
                       onClick: () => openInvoice(),
                     }
@@ -391,7 +393,7 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
                 },
               ]
             : []),
-          ...(detail.canVoid
+          ...(sale.status !== "voided"
             ? [
                 {
                   id: "void",
@@ -552,22 +554,44 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
         ]}
       />
       {dialog === "void" ? (
-        <ReasonDialog
-          title={`${TITLES[sale.kind]} iptal edilsin mi?`}
-          description="Ürünler stoğa, ödeme kasaya geri işlenir. Kayıt iptal olarak kalır."
-          submitLabel="İptal et"
-          onClose={() => setDialog(null)}
-          onSubmit={async (reason) => {
-            await call("pos.cart.void", {
-              cart: id,
-              version: cart.version,
-              reason,
-            });
-            toast.success("İptal edildi.");
-            setDialog(null);
-            load.reload();
-          }}
-        />
+        detail.voidProblem === null ? (
+          <CancelDialog
+            submitLabel="İptal et"
+            title={`${TITLES[sale.kind]} iptal edilsin mi?`}
+            description={VOID_TEXTS[sale.kind]}
+            onClose={() => setDialog(null)}
+            onSubmit={async (reason) => {
+              await call("pos.cart.void", {
+                cart: id,
+                version: cart.version,
+                reason,
+              });
+              toast.success("İptal edildi.");
+              setDialog(null);
+              load.reload();
+            }}
+          />
+        ) : (
+          <ConfirmDialog
+            isOpen
+            variant="warning"
+            title={`${TITLES[sale.kind]} iptal edilemez`}
+            description={detail.voidProblem}
+            {...(detail.canReturn
+              ? { confirmLabel: "İade al" }
+              : { confirmLabel: "Tamam" })}
+            onClose={() => setDialog(null)}
+            onConfirm={() => {
+              setDialog(null);
+              if (detail.canReturn)
+                navigation.navigate({
+                  view: "return",
+                  sale: id,
+                  isWhole: true,
+                });
+            }}
+          />
+        )
       ) : null}
       {dialog === "recipient" ? (
         <RecipientDialog
@@ -593,6 +617,15 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
   );
 };
 
+/** What is undone with each: the goods and the money go back the way they came. */
+const VOID_TEXTS = {
+  sale: "Ürünler stoğa döner, alınan ödeme kasadan geri verilir. Kayıt iptal olarak kalır.",
+  return:
+    "Geri alınan ürünler stoktan düşer, geri verilen para kasaya döner. Kayıt iptal olarak kalır.",
+  purchase:
+    "Alınan ürünler stoktan düşer, ödenen para kasaya döner. Kayıt iptal olarak kalır.",
+} as const;
+
 type Returnable = {
   readonly line: RegisterLine;
   readonly returnable: number;
@@ -601,14 +634,19 @@ type Returnable = {
 type Way = "plan" | "cash" | "exchange";
 
 /** İade al: the sale, what comes back and how its worth is given, on one screen. */
-const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
+const ReturnPage: FC<{
+  readonly sale?: string;
+  readonly isWhole?: boolean;
+}> = ({ isWhole = false, sale: given }) => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
   const isOnScreen = useOnScreen();
   const requestId = useRef(crypto.randomUUID());
   const [sale, setSale] = useState<string | null>(given ?? null);
   const [found, setFound] = useState<readonly CartSummary[]>([]);
-  const [back, setBack] = useState<Readonly<Record<string, number | null>>>({});
+  const [typed, setBack] = useState<Readonly<
+    Record<string, number | null>
+  > | null>(null);
   const [way, setWay] = useState<Way>("plan");
   const [reason, setReason] = useState("");
   const [staff, setStaff] = useState<string | null>(null);
@@ -624,6 +662,14 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
   );
   // The lines of the sale chosen before are not this one's.
   const [sold, rows] = (chosen.isLoading ? null : chosen.data) ?? [null, []];
+  const back: Readonly<Record<string, number | null>> =
+    typed ??
+    // One piece is all there is to give back: nothing to write.
+    (isWhole || (rows.length === 1 && rows[0]?.returnable === ONE)
+      ? Object.fromEntries(
+          rows.map(({ line, returnable }) => [line.id, returnable])
+        )
+      : {});
   const asked = rows.flatMap(({ line }) => {
     const wanted = back[line.id] ?? 0;
     return wanted > 0 ? [{ line: line.id, quantity: wanted }] : [];
@@ -640,7 +686,7 @@ const ReturnPage: FC<{ readonly sale?: string }> = ({ sale: given }) => {
   const worth = asked.length === 0 || isCounting ? null : preview.data;
   const choose = (id: string | null): void => {
     setSale(id);
-    setBack({});
+    setBack(null);
   };
   const save = async (): Promise<void> => {
     if (way === "exchange") {
@@ -907,7 +953,7 @@ const RecipientDialog = ({
         : {
             description: `Satışın borcu ve ödemesi ${buyer} adına kalır.`,
           })}
-      submitLabel="Fatura kes"
+      submitLabel="Fatura hazırla"
       isDirty={contact !== null}
       fields={["contact"]}
       check={(): Readonly<Record<string, string>> =>

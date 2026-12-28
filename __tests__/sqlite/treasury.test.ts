@@ -118,7 +118,8 @@ describe("the day's end", () => {
       .rows("pos.sale")
       .find(({ total }) => total === tl(100)) as Row;
     expect(shop.call("pos.sale.detail", { sale: row.id })).toMatchObject({
-      canVoid: false,
+      voidProblem:
+        "Bu kaydın kasası kapandı, iptal edilemez. Bunun yerine iade alın.",
       canReturn: true,
     });
     // Goods that come back are not on the cash register's Z: a day of returns alone has none.

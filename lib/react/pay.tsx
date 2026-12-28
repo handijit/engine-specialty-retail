@@ -36,6 +36,7 @@ import { quantity, QuantityField, refusalDetails } from "./kit";
 import type { Page } from "./kit";
 import { ID_PAPERS, PapersPanel, useDiscardPapers } from "./papers";
 import { WeighButton } from "./scale";
+import { useQuestion } from "./question";
 import { useSettled } from "./use-settled";
 
 /** A way to pay as `pos.types` answers it. */
@@ -93,6 +94,8 @@ type Paid = {
   readonly requestId: string;
   readonly payments: readonly Asked[];
   readonly identity: Identity | null;
+  /** What the engine asked and the user said yes to. */
+  readonly accept: readonly string[];
 };
 
 const NO_GOODS: Goods = {
@@ -347,9 +350,13 @@ type PayDialogProps = {
   readonly contact: string | null;
   /** The person's word in the sentences ("müşteri"). */
   readonly person?: string;
+  /** Picks that person in the dialog: drawn while a part of the payment is left as a debt. */
+  readonly whose?: ReactNode;
   /** Money given to the person instead of taken. */
   readonly operation?: "sale" | "purchase";
   readonly submitLabel?: string;
+  /** Ways the program has that do not pay for this (a meal card, for a prescription). */
+  readonly without?: readonly string[];
   /** What the page asks besides (the weight at a delivery), each with the sentence under it. */
   readonly children?: (
     problem: (field: string) => string | undefined
@@ -359,6 +366,8 @@ type PayDialogProps = {
   /** What is missing among them. */
   readonly check?: () => Readonly<Record<string, string>>;
   readonly isDirty?: boolean;
+  /** The page's own values: what the engine asked of others is asked anew. */
+  readonly values?: unknown;
   /** Writes; its refusal is said in the dialog. */
   readonly onPay: (paid: Paid) => Promise<void>;
   readonly onClose: () => void;
@@ -382,6 +391,9 @@ const PayDialog = ({
   submitLabel = "Ödemeyi al",
   title,
   total,
+  values,
+  whose = null,
+  without = [],
 }: PayDialogProps): ReactElement => {
   const { call, has } = useEngine();
   const hasIdCheck = has("idcheck");
@@ -403,6 +415,7 @@ const PayDialog = ({
   const types = (load.data?.[0] ?? []).filter(
     ({ id, kind }) =>
       id !== "institution" &&
+      !without.includes(id) &&
       (operation === "sale" || (kind !== "goods" && kind !== "claim"))
   );
   const idAsked = load.data?.[1] ?? null;
@@ -420,13 +433,35 @@ const PayDialog = ({
       typed[0].amount !== total);
   const [more, setMore] = useState<Readonly<Record<string, More>>>({});
   const [identity, setIdentity] = useState(NO_IDENTITY);
-  const [warning, setWarning] = useState<string | null>(null);
+  const [passed, setPassed] = useState<{ of: string; text: string } | null>(
+    null
+  );
+  // The limit was passed with these payments of this person: others are asked about anew.
+  const asked = JSON.stringify([lines, contact]);
+  const warning = passed?.of === asked ? passed.text : null;
+  const question = useQuestion([lines, contact, values]);
   const [reason, setReason] = useState("");
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>(
     {}
   );
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setSaving] = useState(false);
+
+  // The ways to pay come after the dialog opened on "Vazgeç": Enter then pays, it does not close.
+  const ways = useRef<HTMLDivElement>(null);
+  const hasWays = total > 0 && types.length > 0;
+  useEffect(() => {
+    const active = document.activeElement;
+    if (
+      !hasWays ||
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement
+    )
+      return;
+    const amount = ways.current?.querySelector<HTMLInputElement>("input");
+    amount?.focus();
+    amount?.select();
+  }, [hasWays]);
 
   const typeOf = (id: string): PayType | undefined =>
     types.find((type) => type.id === id);
@@ -515,6 +550,7 @@ const PayDialog = ({
     try {
       await onPay({
         requestId,
+        accept: question.accept,
         identity: idAsked?.required === true ? identity : null,
         payments: lines
           .filter((line) => (line.amount ?? 0) > 0)
@@ -539,9 +575,10 @@ const PayDialog = ({
           }),
       });
     } catch (failure) {
+      if (question.take(failure)) return;
       const limit = refusalDetails(failure);
       if (limit.warning !== undefined && limit.subject === "payment")
-        setWarning(limit.warning);
+        setPassed({ of: asked, text: limit.warning });
       else {
         const refused =
           failure instanceof ProgramRefusalError
@@ -572,7 +609,7 @@ const PayDialog = ({
       isOpen
       size="standard"
       title={title}
-      submitLabel={submitLabel}
+      submitLabel={question.label(submitLabel)}
       isSubmitting={isSaving}
       isDirty={
         isDirty ||
@@ -603,90 +640,98 @@ const PayDialog = ({
             </PatternState>
           </FormGridItem>
         )}
-        {total > 0 && types.length > 0 && (
+        {hasWays && (
           <FormGridItem span={12}>
-            <PaymentLines<string>
-              total={total}
-              lines={lines}
-              onChange={(next) =>
-                setTyped(
-                  next.map((line) => {
-                    const was = lines.find(({ id }) => id === line.id);
-                    // Gold not valued yet left the line empty: another way pays what is left.
-                    return line.amount === null &&
-                      was !== undefined &&
-                      was.method !== line.method &&
-                      typeOf(was.method)?.kind === "goods"
-                      ? { ...line, amount: settlement.remaining }
-                      : line;
-                  })
-                )
-              }
-              methods={types.map(({ givesChange, id, label }) => ({
-                value: id,
-                label,
-                givesChange: givesChange && operation === "sale",
-              }))}
-              detail={(line, change) => {
-                const type = typeOf(line.method);
-                if (type === undefined) return null;
-                if (type.kind === "goods")
-                  return (
-                    <GoodsFields
-                      kind={type.id as "scrap" | "coin"}
-                      goods={more[line.id]?.goods ?? NO_GOODS}
-                      onChange={(goods) =>
-                        tell(line.id, { goods, worth: null })
-                      }
-                      onValue={(value) => {
-                        tell(line.id, { worth: value });
-                        // The amount of other grams is no amount of these.
-                        change({
-                          amount:
-                            value === null ? null : Math.min(value, total),
-                        });
-                      }}
-                      onRead={(read) => tell(line.id, { read })}
-                    />
-                  );
-                if (type.kind === "debt")
-                  return (
-                    <Field label="Ödeme tarihi">
+            <div ref={ways}>
+              <PaymentLines<string>
+                total={total}
+                lines={lines}
+                onChange={(next) =>
+                  setTyped(
+                    next.map((line) => {
+                      const was = lines.find(({ id }) => id === line.id);
+                      // Gold not valued yet left the line empty: another way pays what is left.
+                      return line.amount === null &&
+                        was !== undefined &&
+                        was.method !== line.method &&
+                        typeOf(was.method)?.kind === "goods"
+                        ? { ...line, amount: settlement.remaining }
+                        : line;
+                    })
+                  )
+                }
+                methods={types.map(({ givesChange, id, label }) => ({
+                  value: id,
+                  label,
+                  givesChange: givesChange && operation === "sale",
+                }))}
+                detail={(line, change) => {
+                  const type = typeOf(line.method);
+                  if (type === undefined) return null;
+                  if (type.kind === "goods")
+                    return (
+                      <GoodsFields
+                        kind={type.id as "scrap" | "coin"}
+                        goods={more[line.id]?.goods ?? NO_GOODS}
+                        onChange={(goods) =>
+                          tell(line.id, { goods, worth: null })
+                        }
+                        onValue={(value) => {
+                          tell(line.id, { worth: value });
+                          // The amount of other grams is no amount of these.
+                          change({
+                            amount:
+                              value === null ? null : Math.min(value, total),
+                          });
+                        }}
+                        onRead={(read) => tell(line.id, { read })}
+                      />
+                    );
+                  if (type.kind === "debt")
+                    return (
+                      <Field label="Ödeme tarihi">
+                        {(props) => (
+                          <DateField
+                            {...props}
+                            min={today()}
+                            value={more[line.id]?.dueOn ?? ""}
+                            onChange={(event) =>
+                              tell(line.id, { dueOn: event.target.value })
+                            }
+                          />
+                        )}
+                      </Field>
+                    );
+                  return isForeign(type) && type.rate !== null ? (
+                    <Field
+                      label={operation === "sale" ? "Alınan" : "Verilen"}
+                      hint={`1 ${currencyLabelOf(type.currency)} = ${formatMoney(Math.round(type.rate / 10_000))}`}
+                    >
                       {(props) => (
-                        <DateField
+                        <ScaledInput
                           {...props}
-                          min={today()}
-                          value={more[line.id]?.dueOn ?? ""}
-                          onChange={(event) =>
-                            tell(line.id, { dueOn: event.target.value })
-                          }
+                          scaleDigits={minorUnitOf(type.currency)}
+                          min={0}
+                          suffix={currencyLabelOf(type.currency)}
+                          value={givenOf(line)}
+                          onChange={(foreign) => {
+                            tell(line.id, { foreign });
+                            change({ amount: inLira(foreign ?? 0, type) });
+                          }}
                         />
                       )}
                     </Field>
-                  );
-                return isForeign(type) && type.rate !== null ? (
-                  <Field
-                    label={operation === "sale" ? "Alınan" : "Verilen"}
-                    hint={`1 ${currencyLabelOf(type.currency)} = ${formatMoney(Math.round(type.rate / 10_000))}`}
-                  >
-                    {(props) => (
-                      <ScaledInput
-                        {...props}
-                        scaleDigits={minorUnitOf(type.currency)}
-                        min={0}
-                        suffix={currencyLabelOf(type.currency)}
-                        value={givenOf(line)}
-                        onChange={(foreign) => {
-                          tell(line.id, { foreign });
-                          change({ amount: inLira(foreign ?? 0, type) });
-                        }}
-                      />
-                    )}
-                  </Field>
-                ) : null;
-              }}
-            />
+                  ) : null;
+                }}
+              />
+            </div>
           </FormGridItem>
+        )}
+        {hasDebt && whose !== null && (
+          <FormGridItem span={12}>{whose}</FormGridItem>
+        )}
+        {question.alert === null ? null : (
+          <FormGridItem span={12}>{question.alert}</FormGridItem>
         )}
         {warning !== null && (
           <>

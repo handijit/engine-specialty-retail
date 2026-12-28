@@ -23,7 +23,7 @@ import type { CountLine, SessionRow } from "../count";
 import { sheetOutput } from "../documents";
 import { said as quantityText } from "../goods";
 import type { GoodsMoves } from "../goods";
-import { IN, marks, refuse } from "../kit";
+import { IN, marks, needWhole, refuse } from "../kit";
 import type { Prices } from "../prices";
 import type { Scan } from "../scan";
 import { hit } from "../world";
@@ -174,6 +174,8 @@ const countModule = (
     const { head, lotId, quantity, serialId, unitId } = reading;
     if (!counts.isInScope(session, head.variantId))
       return `${head.name} bu sayımın kapsamında değil.`;
+    if (head.decimals === 0 && quantity % ONE !== 0)
+      return `${head.name} adetle sayılır, tam sayı yazın.`;
     if (serialId !== null && countedSerial(session.id, serialId))
       return `${head.name}: bu parça sayıldı.`;
     const row = entries.insert({
@@ -208,6 +210,13 @@ const countModule = (
   });
 
   // --- Onay -------------------------------------------------------------------------------
+  /** Whether an approval of the count was once taken back. */
+  const isTakenBack = (id: string): boolean =>
+    read.one(
+      `SELECT 1 FROM stock_movement
+        WHERE source_type = '${COUNT_SOURCE}' AND source_id = ? AND reverses_id IS NOT NULL LIMIT 1`,
+      id
+    ) !== undefined;
   const post = (session: SessionRow, line: CountLine): void => {
     if (line.difference === 0) return;
     const head = world.headOf(line.variantId);
@@ -277,7 +286,12 @@ const countModule = (
         signatures: ["SAYAN", "ONAYLAYAN"],
       },
       {
-        frozen: (id) => sessions.require(id).status === "approved",
+        // A count approved again has a paper of its own; the first one stays as it was.
+        frozen: (id) => {
+          const { approved_at, status } = sessions.require(id);
+          if (status !== "approved") return false;
+          return isTakenBack(id) ? (approved_at as string) : true;
+        },
         read: (id) => {
           const session = sessions.require(id);
           const { lines, totals } = counts.resultOf(session);
@@ -411,6 +425,7 @@ const countModule = (
         run: ({ lot, product, session: id, total }) => {
           const session = counts.openSession(id);
           const head = world.variantOf(product);
+          needWhole(head, total, "total");
           if (head.tracking === "serial")
             refuse(
               "INVALID",
@@ -530,6 +545,10 @@ const countModule = (
             sessions.require(id)
           );
           const limit = settings.read(SETTING.countLimit) as number;
+          const largestMissing = Math.max(
+            0,
+            ...missing.map(({ value }) => Math.abs(value))
+          );
           return {
             lines: lines.slice(0, 2_000),
             lineCount: lines.length,
@@ -540,6 +559,8 @@ const countModule = (
             totals,
             limit,
             needsReason: totals.largest > limit,
+            /** The same when what nobody counted is taken as gone. */
+            needsReasonForMissing: largestMissing > limit,
           };
         },
       }),
@@ -579,6 +600,33 @@ const countModule = (
             approved_at: data.now(),
           });
           world.outputs.render({ output: OUTPUT.countDifference, record: id });
+          return service.get(id);
+        },
+      }),
+      // A wrong approval: the stock goes back to what it was, the count is there to correct.
+      "count.session.reopen": operation({
+        input: z.object({ id: IN.id, version: IN.version }),
+        write: true,
+        run: ({ id, version }) => {
+          const { approved_at, status, warehouse_id } = sessions.require(id);
+          if (status !== "approved")
+            refuse("WRONG_STATUS", "Bu sayım onaylı değil.");
+          const [later] = sessions.list({
+            where:
+              "status = 'approved' AND warehouse_id = ? AND approved_at > ?",
+            params: [warehouse_id, approved_at],
+            orderBy: "approved_at DESC",
+          });
+          if (later !== undefined)
+            refuse(
+              "WRONG_STATUS",
+              `Bundan sonra ${later.no} sayımı onaylandı. Önce onun onayını geri alın.`
+            );
+          stock.reverse({ type: COUNT_SOURCE, id });
+          sessions.update(id, version, {
+            status: "reviewing",
+            approved_at: null,
+          });
           return service.get(id);
         },
       }),

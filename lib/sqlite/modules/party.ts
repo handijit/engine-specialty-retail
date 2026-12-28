@@ -218,7 +218,7 @@ const partyModule = (
       "party.movement.reverse": operation({
         input: z.object({
           movement: IN.id,
-          reason: z.string().trim().min(1, "Nedenini yazın.").max(300),
+          reason: IN.why,
         }),
         write: true,
         run: ({ movement, reason }) => {

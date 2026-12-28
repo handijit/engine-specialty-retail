@@ -3,15 +3,16 @@ import {
   TableCard,
   useNavigation,
   useOpen,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import { invoiceColumns } from "@handijitcom/domain-commercial-document/react";
 import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
 import { ITEM_DEBT_KINDS } from "@handijitcom/engine-specialty-retail";
-import { DataTable, formatDate } from "@handijitcom/ui";
+import { DataTable, formatDate, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
 import { readColumns } from "../cells";
-import { labelOf, quantity, tableFooter } from "../kit";
+import { labelOf, quantity, tableFooter, useRun } from "../kit";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
 
@@ -40,6 +41,7 @@ const InvoicesTab = ({ person }: { readonly person: string }): ReactElement => {
 
 type HeldItem = {
   readonly id: string;
+  readonly version: number;
   readonly product: string;
   readonly product_name: string;
   readonly quantity: number;
@@ -52,6 +54,7 @@ type HeldItem = {
 /** Emanet: what is kept for a patient or was given short, the closed ones too. */
 const HeldTab = ({ person }: { readonly person: string }): ReactElement => {
   const open = useOpen<Route>();
+  const { run } = useRun();
   const list = useRows<HeldItem>("stock.item-debt", {
     filters: { contact: [person] },
   });
@@ -99,6 +102,29 @@ const HeldTab = ({ person }: { readonly person: string }): ReactElement => {
               closed_on === null ? "Açık" : `Kapandı, ${formatDate(closed_on)}`,
           },
           { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
+          {
+            key: "reopen",
+            srLabel: "Yeniden aç",
+            align: "end",
+            render: ({ closed_on, id, product_name, version }) =>
+              closed_on === null ? null : (
+                <WriteButton
+                  type="button"
+                  size={UISize.SMALL}
+                  variant={UIVariant.GHOST}
+                  aria-label={`Yeniden aç: ${product_name}`}
+                  onClick={() =>
+                    run(
+                      "stock.item-debt.reopen",
+                      { id, version },
+                      { done: "Kayıt yeniden açıldı." }
+                    ).then(list.reload)
+                  }
+                >
+                  Yeniden aç
+                </WriteButton>
+              ),
+          },
         ])}
       />
     </TableCard>

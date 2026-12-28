@@ -9,7 +9,7 @@ import {
 import type { GroupId, ProductId } from "@handijitcom/domain-product";
 import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
 import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
-import type { AccountId } from "@handijitcom/domain-party";
+import type { AccountId, MovementId } from "@handijitcom/domain-party";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   allOf,
@@ -27,10 +27,10 @@ import {
 import type { Clause, OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { approvalInput, completeInput, serialsOf } from "../claims";
+import { approvalInput, AS_PAID, completeInput, serialsOf } from "../claims";
 import type { ClaimRow, Claims, PeriodRow } from "../claims";
 import { reasonOf } from "../exemption";
-import { IN, refuse } from "../kit";
+import { askFirst, IN, NO_REASON, refuse } from "../kit";
 import { boxesOf } from "../notices";
 import type { NoticeRow } from "../notices";
 import {
@@ -87,7 +87,7 @@ const CLAIM_SELECT = `t.id, t.version, t.created_at, t.updated_at, t.deleted_at,
   NULLIF(t.prescriber, '') AS prescriber, NULLIF(t.facility, '') AS facility,
   NULLIF(t.diagnosis_codes, '') AS diagnosis, NULLIF(t.auth_no, '') AS auth_no,
   NULLIF(t.group_code, '') AS "group", t.seq_no, t.period, t.patient_share, t.price_difference, t.exam_fee,
-  t.institution_share, t.status, t.cart_id IS NOT NULL AS is_completed, NULLIF(t.note, '') AS note`;
+  t.institution_share, t.status, t.cart_id IS NOT NULL AS is_completed, NULLIF(NULLIF(t.note, ''), '${NO_REASON}') AS note`;
 
 /** A period's claims, over `d`. */
 const OF_PERIOD = `c.institution_contact_id = d.institution_contact_id AND c.period = d.period
@@ -104,6 +104,16 @@ const PERIOD_SELECT = `d.id, d.version, d.created_at, d.updated_at, d.deleted_at
   COALESCE(d.institution_total,
     (SELECT SUM(c.institution_share - c.exam_fee) FROM retail_claim c WHERE ${OF_PERIOD}), 0) AS institution_total,
   ${PERIOD_OPEN} AS open_debt, NULLIF(d.finalize_ref, '') AS finalize_ref, ${PERIOD_STATUS} AS status`;
+
+const periodName = ({ group_code: group, period }: PeriodRow): string =>
+  `${period}${group === "" ? "" : ` ${group}`} dönemi`;
+/** The month in a sentence: Aralık 2026. */
+const monthOf = ({ period }: PeriodRow): string =>
+  new Intl.DateTimeFormat("tr-TR", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(Date.parse(`${period}-01T00:00:00.000Z`));
 
 /** `claims`: prescriptions, the institutions' months, the patients' reports and the İTS notices. */
 const claimsModule = (
@@ -228,11 +238,28 @@ const claimsModule = (
         WHERE patient_contact_id = ? AND deleted_at IS NULL ORDER BY ends_on DESC`,
       patient
     );
+  /** The month's own invoice holds the prescription: it is opened first. */
+  const billedProblem = (row: ClaimRow): string | null => {
+    if (row.status !== "approved" || row.period === null) return null;
+    const [period] = periodStore.list({
+      where: "institution_contact_id = ? AND period = ? AND group_code = ?",
+      params: [row.institution_contact_id, row.period, row.group_code],
+    });
+    return period?.status === "finalized"
+      ? `Bu reçete ${monthOf(period)} döneminin faturasında. İptal için önce dönemin faturasını iptal edip dönemi yeniden açın.`
+      : null;
+  };
   const detail = (id: string) => {
     const row = claims.need(id);
     const reports = reportsOf(row.patient_contact_id);
     return {
       claim: claimOf(id),
+      /** Whether a medicine on it asks for the doctor and the e-prescription number. */
+      needsPrescriber: claims.needsPrescriber(id),
+      /** The patient's money a cancellation gives back by hand, and the ways it can. */
+      refund: claims.refundOf(id),
+      /** Why it is not cancelled any more; null when it can be. */
+      cancelProblem: billedProblem(row),
       sale:
         row.cart_id === null
           ? null
@@ -427,8 +454,6 @@ const claimsModule = (
   const accountOf = (row: PeriodRow): AccountId =>
     world.accountOf(row.institution_contact_id) as AccountId;
 
-  const periodName = ({ group_code: group, period }: PeriodRow): string =>
-    `${period}${group === "" ? "" : ` ${group}`} dönemi`;
   /** The institution's invoice of a month, its prescriptions' shares a line a VAT rate. */
   const issueInvoice = (
     row: PeriodRow,
@@ -472,6 +497,14 @@ const claimsModule = (
       return refuse("WRONG_STATUS", "Bu dönem henüz faturalanmadı.");
     return { row, debit: debt.movement.id, open: debt.movement.openAmount };
   };
+  /** Whether money or a deduction closed some of a month's debt. */
+  const isPaidIn = (debt: MovementId): boolean =>
+    read.one(
+      `SELECT 1 FROM party_allocation a JOIN party_movement c ON c.id = a.credit_id
+        WHERE a.debit_id = ? AND a.reversal_of IS NULL AND a.reversed_by IS NULL
+          AND COALESCE(c.source_type, '') <> '${EXAM_SOURCE}' LIMIT 1`,
+      debt
+    ) !== undefined;
   const payOff = (
     id: string,
     amount: number,
@@ -534,6 +567,19 @@ const claimsModule = (
   );
 
   // --- İTS bildirimi ----------------------------------------------------------------------
+  /** The medicines of a notice by name, and who took them or whom they came from. */
+  const saidOf = (row: NoticeRow) => ({
+    medicines:
+      [...new Set(boxesOf(row).map(({ name }) => name))].join(", ") || null,
+    person:
+      read.one<{ name: string | null }>(
+        `SELECT COALESCE(
+            (SELECT NULLIF(c.customer_name, '') FROM pos_cart c WHERE c.id = ?1),
+            (SELECT h.name FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
+              JOIN party_contact h ON h.id = a.contact_id WHERE d.id = ?1)) AS name`,
+        row.source_id
+      )?.name ?? null,
+  });
   const named = (rows: readonly NoticeRow[]): StoredRow[] => {
     const names = sourceNames(
       rows.map((row) => ({
@@ -554,6 +600,7 @@ const claimsModule = (
         source: from?.label ?? "Stok hareketi",
         source_view: from?.view ?? null,
         source_id: from?.id ?? null,
+        ...saidOf(row),
         box_count: boxesOf(row).length,
         status: row.status,
         done_at: row.done_at,
@@ -699,10 +746,24 @@ const claimsModule = (
         run: claims.complete,
       }),
       "claims.claim.cancel": operation({
-        input: z.object({ claim: IN.id, version: IN.version, reason }),
+        input: z.object({
+          claim: IN.id,
+          version: IN.version,
+          reason: IN.why,
+          /** How the patient's money went back, one of the `refund.ways` of the detail. */
+          refund: z.enum([AS_PAID, "cash", "transfer"]).default(AS_PAID),
+        }),
         write: true,
-        run: ({ claim, reason: why, version }) => {
-          claims.cancel(claim, version, why);
+        run: ({ claim, reason: why, refund, version }) => {
+          claims.cancel(claim, version, { reason: why, refund });
+          return detail(claim);
+        },
+      }),
+      "claims.claim.reopen": operation({
+        input: z.object({ claim: IN.id, version: IN.version }),
+        undo: "Reçete taslağa döndü",
+        run: ({ claim, version }) => {
+          claims.reopen(claim, version);
           return detail(claim);
         },
       }),
@@ -716,7 +777,10 @@ const claimsModule = (
             issues: row.status === "finalized" ? [] : issuesOf(row),
             claims: claimsIn(row).map(({ id }) => claimOf(id)),
             deductions: read.all(
-              `SELECT d.id, d.amount, d.reason, d.created_at AS at, c.no AS claim FROM retail_claim_deduction d
+              `SELECT d.id, d.amount, d.reason, d.created_at AS at, c.no AS claim,
+                  NOT EXISTS (SELECT 1 FROM party_movement m WHERE m.source_type = '${DEDUCTION_SOURCE}'
+                    AND m.source_id = d.id AND m.reversal_of IS NULL AND m.reversed_by IS NULL) AS isUndone
+                FROM retail_claim_deduction d
                 LEFT JOIN retail_claim c ON c.id = d.claim_id WHERE d.period_id = ? ORDER BY d.created_at`,
               period
             ),
@@ -751,9 +815,10 @@ const claimsModule = (
             .trim()
             .min(1, "MEDULA'nın verdiği sonlandırma numarasını yazın.")
             .max(40),
+          accept: IN.accept,
         }),
         write: true,
-        run: ({ period, reference, version }) => {
+        run: ({ accept, period, reference, version }) => {
           const row = needPeriod(period);
           if (row.status !== "checked")
             refuse(
@@ -765,6 +830,14 @@ const claimsModule = (
           const inside = claimsIn(row);
           if (inside.length === 0)
             refuse("WRONG_STATUS", "Bu dönemde tamamlanan reçete yok.");
+          askFirst(accept, [
+            row.period >= clock.today().slice(0, 7)
+              ? {
+                  word: "month_not_over",
+                  text: `${monthOf(row)} bitmedi. Bu aya sonradan yazılan reçete faturaya girmez. Yine de sonlandırılsın mı?`,
+                }
+              : null,
+          ]);
           const sum = (of: (claim: ClaimRow) => number): number =>
             inside.reduce((all, claim) => all + of(claim), 0);
           const billed = sum(({ institution_share }) => institution_share);
@@ -772,6 +845,7 @@ const claimsModule = (
           const account = accountOf(row);
           const name = periodName(row);
           let document: string | null = null;
+          let debt: MovementId | null = null;
           if (billed > 0) {
             const issued = issueInvoice(row, inside);
             document = issued.id;
@@ -787,7 +861,7 @@ const claimsModule = (
               sourceType: PERIOD_SOURCE,
               sourceId: period,
             });
-            ledger.post({
+            debt = ledger.post({
               accountId: account,
               date: clock.today(),
               kind: "invoice",
@@ -797,11 +871,11 @@ const claimsModule = (
               sourceId: period,
               reference: issued.number as string,
               description: name,
-            });
+            }).id;
           }
           if (fees > 0) {
             // What the patients paid for the visit is the institution's: it comes off its debt.
-            ledger.post({
+            const { id: fee } = ledger.post({
               accountId: account,
               date: clock.today(),
               kind: "exam_fee",
@@ -811,6 +885,9 @@ const claimsModule = (
               sourceId: period,
               description: `${name} muayene payı`,
             });
+            // Its own month first; only what is left of it goes to an older one.
+            if (debt !== null)
+              ledger.allocate(debt, fee, Math.min(fees, billed) as Kurus);
             ledger.settle(account);
           }
           // Printed after the fees are taken off: the invoice closes with what the summary asks for.
@@ -829,6 +906,51 @@ const claimsModule = (
           });
           outputs.render({ output: OUTPUT.periodSummary, record: period });
           return { invoice: document };
+        },
+      }),
+      // Checked or billed too early: the month takes prescriptions again, what was owed for it goes.
+      "claims.period.reopen": operation({
+        input: z.object({ period: IN.id, version: IN.version }),
+        write: true,
+        run: ({ period, version }) => {
+          const row = needPeriod(period);
+          if (row.status === "open")
+            refuse("WRONG_STATUS", "Bu dönem zaten açık.");
+          if (row.status === "finalized") {
+            if (
+              row.document_id !== null &&
+              documents.get(row.document_id)?.cancelledAt === null
+            )
+              refuse("WRONG_STATUS", "Önce dönemin faturasını iptal edin.");
+            const debt = ledger.findBySource(PERIOD_SOURCE, period);
+            if (debt !== null && isPaidIn(debt.id))
+              refuse(
+                "WRONG_STATUS",
+                "Bu dönemin ödemesi ya da kesintisi yazılmış. Önce onu geri alın."
+              );
+            const why = `${periodName(row)} yeniden açıldı`;
+            const today = clock.today();
+            for (const type of [EXAM_SOURCE, PERIOD_SOURCE]) {
+              const posted = ledger.findBySource(type, period);
+              if (posted !== null)
+                ledger.reverse(posted.id, { date: today, reason: why });
+            }
+            for (const { id } of treasury.movements({
+              sourceType: PERIOD_SOURCE,
+              sourceId: period,
+              onlyStanding: true,
+            }).rows)
+              treasury.takeBack(id, { reason: why });
+          }
+          periodStore.update(period, version, {
+            status: "open",
+            finalize_ref: "",
+            document_id: null,
+            claim_count: null,
+            total: null,
+            institution_total: null,
+          });
+          return periodOf(period);
         },
       }),
       // Its invoice was cancelled: another is issued for the same month, what is owed stays as it is.
@@ -883,6 +1005,23 @@ const claimsModule = (
           return periodOf(period);
         },
       }),
+      "claims.period.deduction.reverse": operation({
+        input: z.object({ deduction: IN.id }),
+        write: true,
+        run: ({ deduction }) => {
+          const { period_id: period } = deductions.require(
+            deduction
+          ) as unknown as { period_id: string };
+          const posted = ledger.findBySource(DEDUCTION_SOURCE, deduction);
+          if (posted === null)
+            return refuse("WRONG_STATUS", "Bu kesinti geri alınmış.");
+          ledger.reverse(posted.id, {
+            date: clock.today(),
+            reason: "Kesinti geri alındı",
+          });
+          return periodOf(period);
+        },
+      }),
       "claims.period.markPaid": operation({
         input: z.object({
           period: IN.id,
@@ -922,6 +1061,27 @@ const claimsModule = (
             noticeStore.get(notice) ??
               refuse("NOT_FOUND", "Bildirim bulunamadı.")
           ),
+      }),
+      // Said to be done by mistake: it waits again.
+      "claims.notice.markPending": operation({
+        input: z.object({
+          notices: z.array(IN.id).min(1, "Bildirimleri seçin.").max(500),
+        }),
+        undo: "İTS bildirimleri bekliyor yazıldı",
+        run: ({ notices }) => {
+          let done = 0;
+          for (const id of notices) {
+            const row = noticeStore.get(id);
+            if (row?.status !== "done_manual") continue;
+            noticeStore.update(id, row.version, {
+              status: "pending",
+              done_at: null,
+              note: "",
+            });
+            done += 1;
+          }
+          return { done };
+        },
       }),
       "claims.notice.markDone": operation({
         input: z.object({

@@ -1,6 +1,5 @@
 import { today } from "@handijitcom/date";
 import {
-  ReasonDialog,
   ProgramRecordDialog,
   useEngine,
   useLoad,
@@ -30,6 +29,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
+import { CancelDialog } from "../action-dialog";
 import { readColumns, useRecordColumns } from "../cells";
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
 import {
@@ -746,7 +746,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         }}
       />
       {cancelled === null ? null : (
-        <ReasonDialog
+        <CancelDialog
           title={`İadeyi iptal et · ${cancelled.number ?? ""}`}
           description="Geri giden ürünler stoğa döner."
           submitLabel="İadeyi iptal et"

@@ -6,6 +6,44 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+What somebody who knows no computers gets wrong, on every screen: it is asked about, said, or put right in its place.
+
+### Added
+
+- The engine asks before it writes something unusual and takes "Evet" as the answer (`details.accept`, sent back as `accept`):
+  a price of the day a tenth off the last one or a sale price under the purchase price, scrap over 1.000 g, a loss over
+  25 %, more money than the gold is worth, a gold count far from what is held, a prescription's shares far from its
+  medicines, an approval number used before or without a digit, a controlled medicine written as Normal, medicines the
+  shelf does not have, boxes past their day, more kept for a patient than there is, a month billed before it is over.
+- Taken back in their place: a finished count, an approval or a refusal of a prescription, an institution's month before
+  and after its invoice (once that is cancelled), a deduction, an İTS notice said to be done, medicines lent and closed,
+  a payment on the person's own page. The stock of a product is corrected on its card.
+- A prescription cancelled after its till closed asks how the money goes back: as it was paid, in cash or by transfer.
+- Medicines with a data matrix are lent, thrown away and sent back by their box.
+- Suppliers and patients are added where they are picked.
+
+### Changed
+
+- A reason is asked for a cancellation, never demanded.
+- Goods sold by the piece take no half: 3,5 is refused, not rounded.
+- "Fatura kes" on a sale is "Fatura hazırla": the invoice is issued on its own page.
+- An invoice of a sale on account says what is still owed of it, and an invoice of gold its grams and its labour, as the
+  slip does.
+- A doctor and an e-prescription number are asked for a controlled medicine.
+- The day's end asks nothing of coins and scrap the shop has none of, and "Gün sonları" names what gold was off.
+- "Önceki günü kopyala" fills only the prices that are empty, and says when there are none.
+
+### Fixed
+
+- A count of medicines with a data matrix could not be closed: a box counted by its number was looked for without its batch.
+- A cancelled prescription was still shown as "Tamamlandı".
+- "Vazgeç" beside a held sale deleted it without a word.
+- A visit fee held back by one month was taken off another month's debt.
+- The slip of a gold purchase rounded half grams.
+- A piece that comes back goes to the shelf it was sold from.
+- "Hesabı kapalı" stood beside a debt of gold.
+- The warning over a discount or a payment stayed after what it was about was put right.
+
 ## [1.0.13] - 2026-12-28
 
 ### Fixed

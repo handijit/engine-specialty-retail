@@ -33,9 +33,11 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { Gold } from "../gold";
+import { goldText } from "../gold";
 import type { GoodsMoves } from "../goods";
 import { reasonOf } from "../exemption";
 import { IN, refuse } from "../kit";
+import { goldOf } from "../sales";
 import type { Sales } from "../sales";
 import { SALE_SOURCE, SCRAP_SOURCE } from "../sources";
 import type { Till } from "../till";
@@ -45,7 +47,6 @@ const [SALES_INVOICE, SALES_RETURN] = SALES_INVOICE_TYPES;
 const ONE = 10_000;
 const GOLD = "HAS-G";
 const SCRAP_GIVEN = "Hurda teslimi";
-const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
 
 /** A line as it was sold: it always says its goods, its name and its rate. */
 type SoldLine = DraftInput["lines"][number] &
@@ -106,12 +107,47 @@ const billingModule = (
   };
 
   // --- Faturalar --------------------------------------------------------------------------
+  /**
+   * What is still owed of a sale's invoice: the debt is the sale's own, so the document has none.
+   * Nothing is said of an invoice made out to somebody else than who owes it.
+   */
+  const leftOfSale = ({
+    accountId,
+    cancelledAt,
+    finalizedAt,
+    origin,
+    type,
+  }: Pick<
+    CommercialDocument,
+    "accountId" | "cancelledAt" | "finalizedAt" | "origin" | "type"
+  >): { readonly open_amount?: number } => {
+    if (
+      type !== SALES_INVOICE ||
+      origin?.type !== SALE_SOURCE ||
+      finalizedAt === null ||
+      cancelledAt !== null
+    )
+      return {};
+    const debts = ledger.sourceDebts({
+      sourceType: SALE_SOURCE,
+      sourceId: origin.id,
+    });
+    return debts.every(({ movement }) => movement.accountId === accountId)
+      ? {
+          open_amount: debts.reduce(
+            (sum, { movement }) => sum + movement.openAmount,
+            0
+          ),
+        }
+      : {};
+  };
   const allInvoices = omit(
     documentRecordService(documents, {
       types: [...SALES_INVOICE_TYPES],
       row: (document) => ({
         contact: holderOf(document.accountId as string).id,
         sale: document.origin?.type === SALE_SOURCE ? document.origin.id : null,
+        ...leftOfSale(document),
         lacks_e_document:
           document.finalizedAt !== null &&
           document.cancelledAt === null &&
@@ -220,10 +256,18 @@ const billingModule = (
         // An amount a scale fixed is written as one of itself when no unit price gives it.
         return {
           ...line,
+          description: nameOf(cart.lines[n] as Cart["lines"][number]),
           unitCode: line.quantity === quantity ? unitCodeOf(unit) : "C62",
         };
       }),
     };
+  };
+  /** A line as its slip names it: gold says its grams and its labour on the invoice too. */
+  const nameOf = (line: Cart["lines"][number]): string => {
+    const basis = goldOf(line);
+    return basis === null
+      ? line.name
+      : `${line.name} · ${goldText(basis, line.name)}`;
   };
   /** What is left of a sale some of which came back before it was invoiced. */
   const remainingOf = (cart: Cart) => ({
@@ -236,7 +280,7 @@ const billingModule = (
         return [
           {
             item: line.item,
-            description: line.name,
+            description: nameOf(line),
             vatRate: line.vatRate,
             exemptionCode: line.exemptionCode,
             specialVatBase:
@@ -390,7 +434,10 @@ const billingModule = (
         },
       }),
       "billing.collect.reverse": operation({
-        input: z.object({ movement: IN.id, reason }),
+        input: z.object({
+          movement: IN.id,
+          reason: IN.why,
+        }),
         write: true,
         run: ({ movement, reason: why }) => {
           const row = treasury.getMovement(movement as never);

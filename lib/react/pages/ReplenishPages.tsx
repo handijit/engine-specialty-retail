@@ -1,5 +1,4 @@
 import {
-  ReasonDialog,
   ProgramRecordDialog,
   sayError,
   useEngine,
@@ -43,7 +42,7 @@ import { useState } from "react";
 
 import { readColumns, useRecordColumns } from "../cells";
 import { Link } from "../links";
-import { ActionDialog } from "../action-dialog";
+import { ActionDialog, CancelDialog } from "../action-dialog";
 import { cellText, parseCell } from "../grid-cells";
 import { GroupField, Outcome } from "../groups-field";
 import {
@@ -58,11 +57,11 @@ import {
   quantity,
   QuantityField,
   statusOf,
-  SupplierPicker,
   totalOf,
   useRun,
   countText,
 } from "../kit";
+import { SupplierPicker } from "../people";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
 import { TermDialog, TermsTable } from "./SupplierPages";
@@ -1199,7 +1198,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
         />
       ) : null}
       {dialog === "cancel" ? (
-        <ReasonDialog
+        <CancelDialog
           title="Siparişi iptal et"
           description="Gelmeyen ürünler artık beklenmez."
           submitLabel="Siparişi iptal et"

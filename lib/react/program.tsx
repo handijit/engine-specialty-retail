@@ -182,6 +182,7 @@ const RetailProgram: FC<RetailProgramProps> = ({
         return (
           <ReturnPage
             {...(route.sale === undefined ? {} : { sale: route.sale })}
+            isWhole={route.isWhole === true}
           />
         );
       case "invoice":
@@ -209,7 +210,7 @@ const RetailProgram: FC<RetailProgramProps> = ({
       case "job":
         return <JobPage key={route.id} id={route.id} />;
       case "claims":
-        return <ClaimsPage {...tabOf(route)} />;
+        return <ClaimsPage {...tabOf(route)} isNew={route.isNew === true} />;
       case "claim":
         return <ClaimPage key={route.id} id={route.id} />;
       case "periods":

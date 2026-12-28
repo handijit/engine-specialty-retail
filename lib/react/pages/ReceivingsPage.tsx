@@ -33,15 +33,9 @@ import { useState } from "react";
 
 import { readColumns } from "../cells";
 import { Link } from "../links";
-import {
-  Badge,
-  Fact,
-  listFooter,
-  SupplierPicker,
-  refusalDetails,
-  knownTotal,
-} from "../kit";
+import { Badge, Fact, listFooter, refusalDetails, knownTotal } from "../kit";
 import type { Frame, Page } from "../kit";
+import { SupplierPicker } from "../people";
 import { useProgram } from "../program-context";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";

@@ -56,6 +56,7 @@ import type { Route } from "../routes";
 import { usePages, useRows } from "../use-rows";
 import {
   BarcodeDialog,
+  CorrectStockDialog,
   EnterStockDialog,
   ScrapDialog,
   TransferDialog,
@@ -174,6 +175,7 @@ const PRICE_SOURCES = {
 type Dialog =
   | Section
   | "enter"
+  | "correct"
   | "scrap"
   | "transfer"
   | "barcode"
@@ -454,6 +456,12 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   isWrite: true,
                   onSelect: () => setDialog("enter"),
                 },
+                {
+                  id: "correct",
+                  label: "Stoğu düzelt",
+                  isWrite: true,
+                  onSelect: () => setDialog("correct"),
+                },
               ]
             : product.tracking === "serial"
               ? [
@@ -490,6 +498,16 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       },
                     ]
                   : []),
+              ]
+            : []),
+          ...(product.tracking === "box" && onHand > 0
+            ? [
+                {
+                  id: "scrap",
+                  label: "Fire yaz",
+                  isWrite: true,
+                  onSelect: () => setDialog("scrap"),
+                },
               ]
             : []),
           product.active
@@ -918,10 +936,20 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
       {dialog === "enter" ? (
         <EnterStockDialog product={product} onClose={close} onDone={changed} />
       ) : null}
+      {dialog === "correct" ? (
+        <CorrectStockDialog
+          product={product}
+          lots={stock.lots}
+          onHand={data.warehouses.length === 1 ? onHand : null}
+          onClose={close}
+          onDone={changed}
+        />
+      ) : null}
       {dialog === "scrap" ? (
         <ScrapDialog
           product={product}
           lots={stock.lots}
+          isBox={product.tracking === "box"}
           onClose={close}
           onDone={changed}
         />

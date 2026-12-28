@@ -1,5 +1,4 @@
 import {
-  ReasonDialog,
   MessageDialog,
   ProgramRecordDialog,
   useEngine,
@@ -44,7 +43,7 @@ import { useState } from "react";
 
 import { readColumns, useRecordColumns } from "../cells";
 import { Link } from "../links";
-import { ActionDialog } from "../action-dialog";
+import { ActionDialog, CancelDialog } from "../action-dialog";
 import {
   Badge,
   Fact,
@@ -976,7 +975,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
         />
       ) : null}
       {dialog === "cancel" ? (
-        <ReasonDialog
+        <CancelDialog
           title={`${job.number} iptal edilsin mi?`}
           description="Takı müşteriye geri verilir; kayıt iptal olarak kalır."
           submitLabel="İptal et"
@@ -993,7 +992,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
         />
       ) : null}
       {dialog === "take-back" ? (
-        <ReasonDialog
+        <CancelDialog
           title={`${job.number} teslimi geri alınsın mı?`}
           description="Kayıt hazır durumuna döner, alınan ücretin satışı iptal edilir."
           submitLabel="Teslimi geri al"

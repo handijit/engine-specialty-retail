@@ -10,7 +10,7 @@ type Detail = {
   payments: { method: string; amount: number; label: string; change: number }[];
   returns: { id: string; total: number }[];
   returnOf: { number: string } | null;
-  canVoid: boolean;
+  voidProblem: string | null;
   canReturn: boolean;
 };
 const MILK = "8690000000012";
@@ -36,7 +36,7 @@ describe("a sale", () => {
     expect(shop.held("Kasa")).toBe(tl(300));
     const detail = shop.call<Detail>("pos.sale.detail", { sale: done.id });
     expect(detail).toMatchObject({
-      canVoid: true,
+      voidProblem: null,
       canReturn: true,
       payments: [{ label: "Nakit", change: tl(200) }],
     });
@@ -143,7 +143,7 @@ describe("a sale", () => {
     ).toMatchObject({
       returnOf: { number: sale.number },
       canReturn: false,
-      canVoid: true,
+      voidProblem: null,
     });
     expect(shop.onHand(tea.id)).toBe(9 * ONE);
     expect(shop.rows("pos.sale", { filters: { status: ["return"] } })).toEqual([
@@ -151,7 +151,10 @@ describe("a sale", () => {
     ]);
     expect(
       shop.call<Detail>("pos.sale.detail", { sale: sale.id })
-    ).toMatchObject({ canVoid: false, returns: [{ id: back.id }] });
+    ).toMatchObject({
+      voidProblem: expect.stringContaining("iade"),
+      returns: [{ id: back.id }],
+    });
     expect(
       shop.refused("pos.return.create", {
         requestId: request(),

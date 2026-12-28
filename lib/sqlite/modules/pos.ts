@@ -19,9 +19,10 @@ import type { PeopleAccounts } from "../account";
 import { goodsInput, paymentInput } from "../checkout";
 import type { Checkout } from "../checkout";
 import { goldText } from "../gold";
+import { said } from "../goods";
 import { identityInput } from "../idcheck";
 import type { Identities } from "../idcheck";
-import { IN, refuse } from "../kit";
+import { askFirst, IN, lira, needWhole, NO_REASON, refuse } from "../kit";
 import { bullionIn, goldOf } from "../sales";
 import type { Sales } from "../sales";
 import type { Scan } from "../scan";
@@ -33,8 +34,15 @@ import type { RetailWorld, StoredRow } from "../world";
 
 const ONE = 10_000;
 
+/** `Qty4` grams: more than a person brings to a counter. */
+const HEAVY = 1_000 * ONE;
+/** `Pct2`: more than melting ever takes. */
+const MOST_LOSS = 2_500;
+/** How many decimals a `Qty4` needs to be written whole. */
+const decimalsOf = (quantity: number): number =>
+  [0, 1, 2, 3].find((digits) => quantity % 10 ** (4 - digits) === 0) ?? 4;
+
 const kurus = z.number().int().min(0).max(1e13);
-const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
 const returnInput = z.object({
   sale: IN.id,
   lines: z
@@ -210,11 +218,26 @@ const posModule = (
       : [
           {
             action: "held",
-            text: `${String(n)} satış beklemede; tamamlayın ya da vazgeçin.`,
+            text: `${String(n)} satış beklemede; tamamlayın ya da silin.`,
           },
         ];
   });
 
+  /** Why a finished sale is not cancelled any more, with what is done instead; null when it is. */
+  const voidProblem = (
+    cart: Cart,
+    { canReturn, hasReturns }: { canReturn: boolean; hasReturns: boolean }
+  ): string | null => {
+    const instead =
+      cart.kind === "sale" && canReturn ? " Bunun yerine iade alın." : "";
+    if (cart.exchangeSaleId !== null)
+      return "Bu iade bir değişimle yapıldı. Önce yeni satışı iptal edin.";
+    if (hasReturns)
+      return `Bu satıştan iade alındı, bütünü iptal edilemez.${instead}`;
+    if (!checkout.isOfToday(cart))
+      return `Bu kaydın kasası kapandı, iptal edilemez.${instead}`;
+    return world.saleRule(cart.id, "void");
+  };
   const detail = (id: string) => {
     const cart = needDone(id);
     const returns =
@@ -228,9 +251,17 @@ const posModule = (
     const labels = new Map(
       pos.methods.map(({ id: method, label }) => [method, label])
     );
+    const canReturn =
+      cart.kind === "sale" &&
+      cart.status === "completed" &&
+      pos.returns.returnable(id).some(({ returnable }) => returnable > 0);
     return {
       sale: saleRecord.get(id),
-      cart: { ...cart, lines: cart.lines.map(lineView) },
+      cart: {
+        ...cart,
+        voidReason: cart.voidReason === NO_REASON ? "" : cart.voidReason,
+        lines: cart.lines.map(lineView),
+      },
       payments: pos.payments
         .list({ cartId: id })
         .filter(({ reversesId }) => reversesId === null)
@@ -246,15 +277,11 @@ const posModule = (
               id: cart.returnOfId,
               number: needCart(cart.returnOfId).receiptNo,
             },
-      canVoid:
-        cart.status === "completed" &&
-        cart.exchangeSaleId === null &&
-        returns.length === 0 &&
-        checkout.isOfToday(cart),
-      canReturn:
-        cart.kind === "sale" &&
-        cart.status === "completed" &&
-        pos.returns.returnable(id).some(({ returnable }) => returnable > 0),
+      voidProblem:
+        cart.status === "completed"
+          ? voidProblem(cart, { canReturn, hasReturns: returns.length > 0 })
+          : null,
+      canReturn,
       identity: identities.of(id),
     };
   };
@@ -263,14 +290,24 @@ const posModule = (
   const returnTerms = (
     { lines, sale }: z.output<typeof returnInput>,
     why: string
-  ) => ({
-    saleId: sale,
-    reason: why,
-    lines: lines.map(({ line, quantity }) => ({
-      lineId: line,
-      quantity: quantity as Qty4,
-    })),
-  });
+  ) => {
+    const sold = pos.returns.returnable(sale);
+    return {
+      saleId: sale,
+      reason: why,
+      lines: lines.map(({ line: id, quantity }) => {
+        const found = sold.find(({ line }) => line.id === id);
+        // What was once sold in part comes back whole.
+        if (found !== undefined && found.returnable !== quantity)
+          needWhole(
+            { name: found.line.name, decimals: found.line.unitDecimals },
+            quantity,
+            `quantity.${id}`
+          );
+        return { lineId: id, quantity: quantity as Qty4 };
+      }),
+    };
+  };
   /**
    * A whole sale's discount spread over its lines, or taken off them all: the VAT base of gold is
    * each line's own.
@@ -343,6 +380,34 @@ const posModule = (
       total: result.cart.total,
       change: result.payments.reduce((sum, { change }) => sum + change, 0),
     };
+  };
+
+  /** What is unusual in gold brought to the counter: too much of it, or more money than it is worth. */
+  const buybackDoubts = ({
+    amount,
+    ...goods
+  }: z.output<typeof goodsInput> & { readonly amount: number | null }) => {
+    const { fine, head, value } = sales.goodsValue(goods);
+    return [
+      fine !== null && goods.gross > HEAVY
+        ? {
+            word: "heavy",
+            text: `${head.name} ${said(goods.gross, head.unit)} yazıldı. Gram doğru mu?`,
+          }
+        : null,
+      goods.loss > MOST_LOSS
+        ? {
+            word: "loss",
+            text: `${head.name} için fire %${String(goods.loss / 100).replace(".", ",")} yazıldı. Doğru mu?`,
+          }
+        : null,
+      amount !== null && amount * 10 > value * 11
+        ? {
+            word: "overpaid",
+            text: `${head.name} değeri ${lira(value)}, ödenecek ${lira(amount)}. Doğru mu?`,
+          }
+        : null,
+    ];
   };
 
   return {
@@ -430,28 +495,40 @@ const posModule = (
           reason: z.string().trim().max(300).nullable().optional(),
         }),
         write: true,
-        run: ({ discount, line, quantity, reason: why, unitPrice, version }) =>
-          cartView(
-            pos.carts.updateLine(line, version, {
-              ...(quantity === undefined ? {} : { quantity: quantity as Qty4 }),
-              ...(unitPrice === undefined
-                ? {}
-                : { unitPrice: unitPrice as Price4 }),
-              ...(why === undefined ? {} : { reason: why }),
-              ...(discount === undefined
-                ? {}
-                : {
-                    discount:
-                      discount === null
-                        ? null
-                        : {
-                            rate: discount.rate as Pct2,
-                            amount: discount.amount as Kurus,
-                            reason: discount.reason,
-                          },
-                  }),
-            }).cart
-          ),
+        run: ({
+          discount,
+          line,
+          quantity,
+          reason: why,
+          unitPrice,
+          version,
+        }) => {
+          const changed = pos.carts.updateLine(line, version, {
+            ...(quantity === undefined ? {} : { quantity: quantity as Qty4 }),
+            ...(unitPrice === undefined
+              ? {}
+              : { unitPrice: unitPrice as Price4 }),
+            ...(why === undefined ? {} : { reason: why }),
+            ...(discount === undefined
+              ? {}
+              : {
+                  discount:
+                    discount === null
+                      ? null
+                      : {
+                          rate: discount.rate as Pct2,
+                          amount: discount.amount as Kurus,
+                          reason: discount.reason,
+                        },
+                }),
+          });
+          if (quantity !== undefined)
+            needWhole(
+              { name: changed.line.name, decimals: changed.line.unitDecimals },
+              quantity
+            );
+          return cartView(changed.cart);
+        },
       }),
       "pos.cart.cancelLine": operation({
         input: z.object({ line: IN.id, version: IN.version }),
@@ -561,7 +638,10 @@ const posModule = (
           ),
       }),
       "pos.cart.void": operation({
-        input: z.object({ ...cartVersion, reason }),
+        input: z.object({
+          ...cartVersion,
+          reason: IN.why,
+        }),
         write: true,
         run: ({ cart, reason: why, version }) => {
           world.checkSale(cart, "void");
@@ -691,9 +771,11 @@ const posModule = (
           payments: z.array(paymentInput).min(1).max(20),
           identity: identityInput.nullable().default(null),
           note: IN.note,
+          accept: IN.accept,
         }),
         write: true,
         run: ({
+          accept,
           contact,
           identity,
           items,
@@ -712,6 +794,7 @@ const posModule = (
               ? null
               : (world.contacts.get(contact) ??
                 refuse("NOT_FOUND", "Kişi bulunamadı.", { field: "contact" }));
+          askFirst(accept, items.flatMap(buybackDoubts));
           const cart = pos.carts.open({
             kind: "purchase",
             staff: staffOf(staff),
@@ -732,7 +815,8 @@ const posModule = (
               name: head.name,
               quantity: goods.gross as Qty4,
               unit: head.unit,
-              unitDecimals: head.decimals,
+              // The person signs for what the scale said, also when the unit is counted whole.
+              unitDecimals: Math.max(head.decimals, decimalsOf(goods.gross)),
               unitPrice: mulDiv(
                 amount ?? value,
                 100 * ONE,

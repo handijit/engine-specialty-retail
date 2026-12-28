@@ -4,6 +4,7 @@ import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
 import type { CashClosePort } from "@handijitcom/domain-treasury/react";
 import { CashCloseWizard } from "@handijitcom/domain-treasury/react";
 import {
+  Checkbox,
   DataTable,
   Field,
   FormGrid,
@@ -20,6 +21,7 @@ import {
   countText,
   listFooter,
   moneyOf,
+  ONE,
   quantity,
   QuantityField,
 } from "../kit";
@@ -43,9 +45,26 @@ type ReadDay = Omit<Awaited<ReturnType<CashClosePort["read"]>>, "blockers"> & {
   }[];
 };
 type Counted = Readonly<
-  Record<string, { readonly counted: number | null; readonly note: string }>
+  Record<
+    string,
+    {
+      readonly counted: number | null;
+      readonly note: string;
+      /** The count the user said is right though it is far from what is held. */
+      readonly sure?: number | null;
+    }
+  >
 >;
-const UNCOUNTED = { counted: null, note: "" };
+const UNCOUNTED: Counted[string] = { counted: null, note: "" };
+
+/** What was counted; goods the shop has none of are none unless something is written. */
+const countOf = (entry: Counted[string], expected: number): number | null =>
+  entry.counted ?? (expected === 0 ? 0 : null);
+/** The engine asks about the same: a tenth off, and by more than a gram or a piece. */
+const isFar = (count: number | null, expected: number): boolean =>
+  count !== null &&
+  Math.abs(count - expected) > ONE &&
+  Math.abs(count - expected) * 10 > expected;
 
 /** Altın kasası: the coins and the scrap, counted by hand beside the money. */
 const GoldCount = ({
@@ -63,17 +82,22 @@ const GoldCount = ({
   <FormGrid>
     {items.map(({ expected, name, product, unit }) => {
       const entry = counted[product] ?? UNCOUNTED;
-      const isOff = entry.counted !== null && entry.counted !== expected;
+      const count = countOf(entry, expected);
+      const isOff = count !== null && count !== expected;
       return (
         <FormGridItem key={product} span={6}>
           <QuantityField
             label={name}
             unit={unit}
-            isRequired
-            hint={`Kayıtta ${quantity(expected, unit)}`}
+            isRequired={expected !== 0}
+            hint={
+              expected === 0
+                ? "Kayıtta yok; varsa yazın"
+                : `Kayıtta ${quantity(expected, unit)}`
+            }
             value={entry.counted}
             error={
-              isChecked && entry.counted === null
+              isChecked && count === null
                 ? "Sayıp yazın; yoksa 0 yazın."
                 : undefined
             }
@@ -81,6 +105,21 @@ const GoldCount = ({
               onChange({ ...counted, [product]: { ...entry, counted: value } })
             }
           />
+          {isFar(count, expected) ? (
+            <Checkbox
+              label={`Kayıtta ${quantity(expected, unit)}, sayılan ${quantity(count as number, unit)}. Sayım doğru.`}
+              checked={entry.sure === count}
+              onChange={(event) =>
+                onChange({
+                  ...counted,
+                  [product]: {
+                    ...entry,
+                    sure: event.target.checked ? count : null,
+                  },
+                })
+              }
+            />
+          ) : null}
           {isOff ? (
             <Field
               label={`${name}: farkın nedeni`}
@@ -156,14 +195,21 @@ const DayEndWizard = (): ReactElement => {
         // Reading the day opens its tills.
         open: () => Promise.resolve(),
         close: async (counts) => {
+          const goldCounts = items.map(({ expected, product }) => {
+            const entry = counted[product] ?? UNCOUNTED;
+            return {
+              product,
+              note: entry.note,
+              counted: countOf(entry, expected),
+            };
+          });
           const { id } = await call<{ id: string }>("treasury.session.close", {
             counts: counts.map((count) =>
               omit(count, "handoverAccountId", "expected")
             ),
-            items: items.map(({ product }) => ({
-              product,
-              ...(counted[product] ?? UNCOUNTED),
-            })),
+            items: goldCounts,
+            // Every far count was said to be right on the screen before the day is closed.
+            accept: ["gold_difference"],
           });
           closed.current = id;
         },
@@ -179,19 +225,29 @@ const DayEndWizard = (): ReactElement => {
                 label: "Sarrafiye ve hurda",
                 validate: () => {
                   setGoldChecked(true);
-                  return items.some(
-                    ({ product }) => counted[product]?.counted == null
+                  const entries = items.map(({ expected, name, product }) => {
+                    const entry = counted[product] ?? UNCOUNTED;
+                    return {
+                      ...entry,
+                      name,
+                      expected,
+                      count: countOf(entry, expected),
+                    };
+                  });
+                  if (entries.some(({ count }) => count === null))
+                    return "Her altını sayıp yazın; yoksa 0 yazın.";
+                  const doubted = entries.find(
+                    ({ count, expected, sure }) =>
+                      isFar(count, expected) && sure !== count
+                  );
+                  if (doubted !== undefined)
+                    return `${doubted.name} sayımı kayıttan çok farklı: düzeltin ya da "Sayım doğru" deyin.`;
+                  return entries.some(
+                    ({ count, expected, note }) =>
+                      count !== expected && note.trim() === ""
                   )
-                    ? "Her altını sayıp yazın; yoksa 0 yazın."
-                    : items.some(({ expected, product }) => {
-                          const entry = counted[product] ?? UNCOUNTED;
-                          return (
-                            entry.counted !== expected &&
-                            entry.note.trim() === ""
-                          );
-                        })
-                      ? "Farkın nedenini yazın."
-                      : null;
+                    ? "Farkın nedenini yazın."
+                    : null;
                 },
                 render: () => (
                   <GoldCount
@@ -216,6 +272,12 @@ type DayEnd = {
   /** What each currency's tills lacked or had over; empty when every till was right. */
   readonly differences: readonly {
     readonly currency: string;
+    readonly amount: number;
+  }[];
+  /** The coins and the scrap that were not what was held. */
+  readonly goods: readonly {
+    readonly name: string;
+    readonly unit: string;
     readonly amount: number;
   }[];
 };
@@ -287,15 +349,22 @@ const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
             label: "Fark",
             isNumeric: true,
             isAlwaysVisible: true,
-            render: ({ differences }) =>
-              differences.length === 0
-                ? "Fark yok"
-                : differences
-                    .map(
-                      ({ amount, currency }) =>
-                        `${amount > 0 ? "Fazla" : "Eksik"} ${moneyOf(Math.abs(amount), currency)}`
-                    )
-                    .join(", "),
+            render: ({ differences, goods }) => {
+              const wayOf = (amount: number): string =>
+                amount > 0 ? "Fazla" : "Eksik";
+              return (
+                [
+                  ...differences.map(
+                    ({ amount, currency }) =>
+                      `${wayOf(amount)} ${moneyOf(Math.abs(amount), currency)}`
+                  ),
+                  ...goods.map(
+                    ({ amount, name, unit }) =>
+                      `${wayOf(amount)} ${name} ${quantity(Math.abs(amount), unit)}`
+                  ),
+                ].join(", ") || "Fark yok"
+              );
+            },
           },
         ])}
       />

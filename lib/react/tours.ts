@@ -273,7 +273,7 @@ const taskTours = (
         target: nextStep,
         title: "Satışın faturasını kesin",
         content:
-          "Satışı açıp Fatura kes'e basın. Fatura satıştaki müşteriye kesilir; müşteri yoksa önce onu seçersiniz.",
+          "Satışı açıp Fatura hazırla'ya basın. Fatura satıştaki müşteriye kesilir; müşteri yoksa önce onu seçersiniz.",
         route: { view: "till", tab: "sales" },
         open: listRow,
       },

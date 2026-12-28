@@ -4,6 +4,7 @@ import type { CartSummary } from "@handijitcom/domain-pos";
 import {
   Alert,
   Button,
+  ConfirmDialog,
   Field,
   FormGridItem,
   formatDateTime,
@@ -92,13 +93,13 @@ const LineDialog = ({
   readonly register: Register;
   readonly onClose: () => void;
 }): ReactElement => {
-  const limit = useLimit();
   const [quantity, setQuantity] = useState<number | null>(line.quantity);
   const [unitPrice, setUnitPrice] = useState<number | null>(line.unitPrice);
   const [discount, setDiscount] = useState<Discount>({
     rate: line.discountRate === 0 ? null : line.discountRate,
     amount: line.discountAmount === 0 ? null : line.discountAmount,
   });
+  const limit = useLimit([quantity, unitPrice, discount]);
   return (
     <ActionDialog
       title={line.name}
@@ -172,7 +173,7 @@ const VatBaseFields = ({
       <Fragment key={line.id}>
         <FormGridItem span={12}>
           <Alert tone="warning" variant="inline">
-            {`${line.name}: satış bedeli ${formatMoney(line.total)}, içindeki altının değeri ${formatMoney(line.gold?.bullionTotal ?? 0)}. KDV matrahını siz yazın; mali müşavirinize danışın.`}
+            {`${line.name} ${formatMoney(line.total)} karşılığında satılıyor, içindeki altın ise ${formatMoney(line.gold?.bullionTotal ?? 0)}. Fiyat yanlışsa Vazgeç deyip Fiyatlar'daki has altın fiyatına bakın. Fiyat doğruysa KDV'nin hangi tutardan hesaplanacağını yazın; mali müşavirinize danışın.`}
           </Alert>
         </FormGridItem>
         <FormGridItem span={12}>
@@ -208,12 +209,12 @@ const DiscountDialog = ({
   readonly register: Register;
   readonly onClose: () => void;
 }): ReactElement => {
-  const limit = useLimit();
   const { discountAmount = 0, discountRate = 0 } = register.cart ?? {};
   const [discount, setDiscount] = useState<Discount>({
     rate: discountRate === 0 ? null : discountRate,
     amount: discountAmount === 0 ? null : discountAmount,
   });
+  const limit = useLimit(discount);
   return (
     <ActionDialog
       title="Satışa indirim"
@@ -243,7 +244,7 @@ const DiscountDialog = ({
   );
 };
 
-/** Bekleyen satışlar: gone back to, or given up. */
+/** Bekleyen satışlar: gone back to, or deleted once it is asked. */
 const HeldDialog = ({
   onClose,
   onChanged,
@@ -254,9 +255,31 @@ const HeldDialog = ({
   readonly onClose: () => void;
 }): ReactElement => {
   const { call } = useEngine();
-  const { isBusy, run } = useRun();
+  const { run } = useRun();
   const held = useLoad(() => call<readonly CartSummary[]>("pos.cart.held"), []);
+  const [dropped, setDropped] = useState<CartSummary | null>(null);
   const rows = held.data ?? [];
+  if (dropped !== null)
+    return (
+      <ConfirmDialog
+        isOpen
+        variant="destructive"
+        title="Bekleyen satış silinsin mi?"
+        description={`${dropped.customerName === "" ? "Müşterisiz satış" : dropped.customerName}, ${String(dropped.lineCount)} satır, ${formatMoney(dropped.total)}. Silinen satış geri gelmez.`}
+        confirmLabel="Satışı sil"
+        onClose={() => setDropped(null)}
+        onConfirm={async () => {
+          await run(
+            "pos.cart.cancel",
+            { cart: dropped.id, version: dropped.version },
+            { done: "Bekleyen satış silindi." }
+          );
+          setDropped(null);
+          held.reload();
+          onChanged();
+        }}
+      />
+    );
   return (
     <Modal
       size="standard"
@@ -305,19 +328,9 @@ const HeldDialog = ({
                   type="button"
                   size={UISize.SMALL}
                   variant={UIVariant.GHOST}
-                  isLoading={isBusy}
-                  onClick={() =>
-                    void run(
-                      "pos.cart.cancel",
-                      { cart: cart.id, version: cart.version },
-                      { done: "Bekleyen satıştan vazgeçildi." }
-                    ).then(() => {
-                      held.reload();
-                      onChanged();
-                    })
-                  }
+                  onClick={() => setDropped(cart)}
                 >
-                  Vazgeç
+                  Sil
                 </WriteButton>
               </div>
             </li>

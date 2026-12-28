@@ -427,7 +427,7 @@ const TodayPage: FC = () => {
                 label: "Reçete karşıla",
                 icon: <FileMedical />,
                 isWrite: true,
-                onClick: go({ view: "claims" }),
+                onClick: go({ view: "claims", isNew: true }),
               }
             : {
                 label: hasGold ? "Satış yap" : "Kasayı aç",

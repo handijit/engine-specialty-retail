@@ -13,6 +13,7 @@ import { RETAIL_MIGRATION_CHAIN } from "./chain";
 import { dayLock } from "./day-lock";
 import { createGold } from "./gold";
 import { createCheckout } from "./checkout";
+import { createBoxes } from "./boxes";
 import { createClaims } from "./claims";
 import { createExpired } from "./expired";
 import { createGoods } from "./goods";
@@ -104,6 +105,7 @@ const createRetailDataHost = ({
       const gold = createGold(world);
       const prices = createPrices(world, { gold });
       const scan = createScan(world);
+      const boxes = createBoxes(world, { scan });
       const expired = createExpired(world);
       const goods = createGoods(world, { expired });
       const usages = createUsages(world);
@@ -137,10 +139,10 @@ const createRetailDataHost = ({
         ...treasuryModule(world, { goods, till }),
         ...catalogModule(world, { prices, scan }),
         ...pricingModule(world, { prices }),
-        ...stockModule(world, { gold, goods, labels }),
+        ...stockModule(world, { boxes, gold, goods, labels }),
         ...countModule(world, { goods, prices, scan }),
         ...labelsModule(world, { labels }),
-        ...purchaseModule(world, { labels, purchases, scan }),
+        ...purchaseModule(world, { boxes, labels, purchases, scan }),
         ...expiryModule(world, { expired, goods, labels, prices, purchases }),
         ...replenishModule(world, { purchases }),
         ...billingModule(world, { gold, goods, sales, till }),

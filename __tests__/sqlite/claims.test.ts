@@ -393,7 +393,12 @@ describe("an institution's month", () => {
       shop.call<PeriodView>("claims.period.detail", { period: month().id });
     const step = (operation: string, more: object = {}) => ({
       channel: `claims.period.${operation}`,
-      input: { period: month().id, version: month().version, ...more },
+      input: {
+        period: month().id,
+        version: month().version,
+        ...(operation === "finalize" ? { accept: ["month_not_over"] } : {}),
+        ...more,
+      },
     });
     return {
       ...shop,

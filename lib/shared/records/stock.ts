@@ -34,6 +34,8 @@ const MOVEMENT_KINDS = Object.freeze([
   { value: "transfer_out", label: "Depodan çıkış" },
   { value: "transfer_in", label: "Depoya giriş" },
   { value: "shelf_move", label: "Raf değişikliği" },
+  { value: "adjustment_in", label: "Stok düzeltmesi" },
+  { value: "adjustment_out", label: "Stok düzeltmesi" },
   { value: "count_surplus", label: "Sayım fazlası" },
   { value: "count_shortage", label: "Sayım eksiği" },
   { value: "scrap", label: "Fire" },

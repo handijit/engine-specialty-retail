@@ -683,7 +683,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             ? [
                 {
                   id: "privacy",
-                  label: "Bilgilendirme metni yazdır",
+                  label: "Bilgilendirme metni",
                   onSelect: () =>
                     print({
                       output: OUTPUT.privacyNotice,

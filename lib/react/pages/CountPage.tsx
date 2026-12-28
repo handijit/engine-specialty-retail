@@ -81,9 +81,16 @@ type Difference = {
   /** How many products were counted, and how many of them came out different. */
   readonly lineCount: number;
   readonly differing: number;
-  readonly totals: { readonly surplus: number; readonly shortage: number };
+  readonly totals: {
+    readonly surplus: number;
+    readonly shortage: number;
+    /** What taking the uncounted as gone would add to each side. */
+    readonly missing: number;
+    readonly missingSurplus: number;
+  };
   readonly limit: number;
   readonly needsReason: boolean;
+  readonly needsReasonForMissing: boolean;
 };
 type Reading = {
   readonly entry: string;
@@ -251,11 +258,17 @@ const ApproveDialog = ({
   const { call } = useEngine();
   const [zeroMissing, setZeroMissing] = useState(false);
   const [reason, setReason] = useState("");
-  const { limit, missingCount, needsReason, totals } = difference;
+  const { limit, missingCount, totals } = difference;
+  const needsReason =
+    difference.needsReason || (zeroMissing && difference.needsReasonForMissing);
+  const surplus = totals.surplus + (zeroMissing ? totals.missingSurplus : 0);
+  const shortage = Math.abs(
+    totals.shortage + (zeroMissing ? totals.missing : 0)
+  );
   return (
     <ActionDialog
       title="Sayımı onayla"
-      description={`Fazla ${formatMoney(totals.surplus)}, eksik ${formatMoney(Math.abs(totals.shortage))}. Onaylanınca farklar stoğa yazılır ve sayım kapanır.`}
+      description={`${zeroMissing ? `Sayılmayan ${formatNumber(missingCount)} ürünün stoğu sıfırlanacak. ` : ""}Fazla ${formatMoney(surplus)}, eksik ${formatMoney(shortage)}. Onaylanınca farklar stoğa yazılır ve sayım kapanır.`}
       submitLabel="Onayla ve stoğa yaz"
       isDirty={reason !== "" || zeroMissing}
       fields={["reason"]}
@@ -328,7 +341,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
     asked: dialog,
     close,
     closed,
-  } = useAsked<"set" | "approve" | "cancel">();
+  } = useAsked<"set" | "approve" | "cancel" | "reopen">();
   const load = useLoad(
     () =>
       Promise.all([
@@ -575,6 +588,16 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                 },
               ]
             : []),
+          ...(session.status === "approved"
+            ? [
+                {
+                  id: "take-back",
+                  label: "Onayı geri al",
+                  isWrite: true,
+                  onSelect: () => ask("reopen"),
+                },
+              ]
+            : []),
           ...(isDone
             ? []
             : [
@@ -685,6 +708,22 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
         confirmLabel="Sayımı iptal et"
         onClose={close}
         onConfirm={() => setStatus("cancelled", "Sayım iptal edildi.")}
+      />
+      <ConfirmDialog
+        isOpen={dialog === "reopen"}
+        variant="warning"
+        title={`${session.no} onayı geri alınsın mı?`}
+        description="Sayımın stokta yaptığı değişiklik geri alınır, sayım yeniden onay bekler. Okutulanlar durur."
+        confirmLabel="Onayı geri al"
+        onClose={close}
+        onConfirm={async () => {
+          await run(
+            "count.session.reopen",
+            { id, version: session.version },
+            { done: "Onay geri alındı, stok eski hâline döndü." }
+          );
+          changed();
+        }}
       />
     </>
   );

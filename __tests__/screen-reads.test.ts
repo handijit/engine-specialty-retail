@@ -47,7 +47,12 @@ const CLOSES = [
   ],
   ["count.session", "count.session.approve", "id", { reason: "Sayıldı" }],
   ["claims.period", "claims.period.check", "period", {}],
-  ["claims.period", "claims.period.finalize", "period", { reference: "S1" }],
+  [
+    "claims.period",
+    "claims.period.finalize",
+    "period",
+    { reference: "S1", accept: ["month_not_over"] },
+  ],
   [
     "repairs.job",
     "repairs.deliver",

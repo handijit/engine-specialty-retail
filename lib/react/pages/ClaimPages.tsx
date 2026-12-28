@@ -12,6 +12,7 @@ import {
   TableCard,
   useNavigation,
   useOpen,
+  useReadOnly,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -35,18 +36,19 @@ import {
   formatMoney,
   Input,
   MoneyInput,
+  Select,
   toast,
   TotalsList,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
 import { textCell } from "@handijitcom/ui/table-cells";
-import type { FC, ReactElement } from "react";
-import { useState } from "react";
+import type { ComponentProps, FC, ReactElement } from "react";
+import { useMemo, useState } from "react";
 
 import { readColumns, quantityCell, useCellSave } from "../cells";
 import { Link } from "../links";
-import { ActionDialog } from "../action-dialog";
+import { ActionDialog, CancelDialog } from "../action-dialog";
 import { useDrawer } from "../devices";
 import {
   Badge,
@@ -62,7 +64,7 @@ import {
 } from "../kit";
 import type { Frame, Page } from "../kit";
 import { PayDialog } from "../pay";
-import { StaffField } from "../people";
+import { PersonBox, StaffField, useKinds } from "../people";
 import type { Route } from "../routes";
 import { ClaimRules } from "../rules";
 import { ScanBox, useAsked } from "../scan";
@@ -114,6 +116,14 @@ type Line = {
 };
 type Detail = {
   readonly claim: Claim;
+  /** A controlled medicine is on it: the doctor and the e-prescription number are asked. */
+  readonly needsPrescriber: boolean;
+  /** The patient's money a cancellation gives back by hand, and the ways it can. */
+  readonly refund: {
+    readonly amount: number;
+    readonly ways: readonly { readonly id: string; readonly label: string }[];
+  } | null;
+  readonly cancelProblem: string | null;
   readonly sale: { readonly id: string; readonly number: string } | null;
   readonly reports: readonly {
     readonly id: string;
@@ -129,6 +139,8 @@ type Notice = {
   readonly source: string;
   readonly source_view: string | null;
   readonly source_id: string | null;
+  readonly medicines: string | null;
+  readonly person: string | null;
   readonly box_count: number;
   readonly status: string;
   readonly done_at: string | null;
@@ -154,15 +166,19 @@ const FIELDS = [
 
 const ClaimList = ({
   frame,
+  isNew,
   tab,
 }: {
   readonly frame: Frame;
+  readonly isNew: boolean;
   readonly tab: (typeof TABS)[number];
 }): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
-  const [isAdding, setAdding] = useState(false);
+  const readOnly = useReadOnly();
+  const [isAdding, setAdding] = useState(isNew && !readOnly);
+  const patientField = usePatientField();
   const list = useRows<Claim>("claims.claim", { search, filters: tab.filters });
   // The shop with one institution does not pick it every time.
   const institutions = useLoad(
@@ -280,6 +296,8 @@ const ClaimList = ({
           title="Yeni reçete"
           size="standard"
           fields={FIELDS}
+          renderField={patientField}
+          refFilters={INSTITUTIONS}
           initial={{
             claim_on: today(),
             ...(only === undefined ? {} : { institution: only }),
@@ -310,6 +328,15 @@ const NoticeList = ({ frame }: { readonly frame: Frame }): ReactElement => {
       "claims.notice.markDone",
       { notices: chosen.map(({ id }) => id), note: "" },
       { done: "Bildirimler yapıldı yazıldı.", onUndone: list.reload }
+    ).then(() => {
+      clear();
+      list.reload();
+    });
+  const waiting = () =>
+    run<{ done: number }>(
+      "claims.notice.markPending",
+      { notices: chosen.map(({ id }) => id) },
+      { done: "Bildirimler bekliyor yazıldı.", onUndone: list.reload }
     ).then(() => {
       clear();
       list.reload();
@@ -347,14 +374,26 @@ const NoticeList = ({ frame }: { readonly frame: Frame }): ReactElement => {
             bulkBar={
               chosen.length === 0 ? undefined : (
                 <ChosenBar count={chosen.length}>
-                  <WriteButton
-                    type="button"
-                    size={UISize.SMALL}
-                    variant={UIVariant.SECONDARY}
-                    onClick={done}
-                  >
-                    Yapıldı yaz
-                  </WriteButton>
+                  {chosen.some(({ status }) => status === "pending") ? (
+                    <WriteButton
+                      type="button"
+                      size={UISize.SMALL}
+                      variant={UIVariant.SECONDARY}
+                      onClick={done}
+                    >
+                      Yapıldı yaz
+                    </WriteButton>
+                  ) : null}
+                  {chosen.some(({ status }) => status === "done_manual") ? (
+                    <WriteButton
+                      type="button"
+                      size={UISize.SMALL}
+                      variant={UIVariant.SECONDARY}
+                      onClick={waiting}
+                    >
+                      Yapılmadı yaz
+                    </WriteButton>
+                  ) : null}
                 </ChosenBar>
               )
             }
@@ -377,6 +416,17 @@ const NoticeList = ({ frame }: { readonly frame: Frame }): ReactElement => {
                 label: "Belge",
                 isAlwaysVisible: true,
                 render: ({ source }) => source,
+              },
+              {
+                key: "medicines",
+                label: "İlaç",
+                isAlwaysVisible: true,
+                render: ({ medicines }) => medicines ?? "–",
+              },
+              {
+                key: "person",
+                label: "Kişi",
+                render: ({ person }) => person ?? "–",
               },
               {
                 key: "boxes",
@@ -410,7 +460,10 @@ const NoticeList = ({ frame }: { readonly frame: Frame }): ReactElement => {
 };
 
 /** Reçeteler: the prescriptions by where they stand, the İTS notices and the sales' rules. */
-const ClaimsPage: FC<{ readonly tab?: string }> = ({ tab = "draft" }) => {
+const ClaimsPage: FC<{ readonly tab?: string; readonly isNew?: boolean }> = ({
+  isNew = false,
+  tab = "draft",
+}) => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
   const counts = useLoad(
@@ -461,7 +514,7 @@ const ClaimsPage: FC<{ readonly tab?: string }> = ({ tab = "draft" }) => {
   ) : current === undefined ? (
     <NoticeList frame={frame} />
   ) : (
-    <ClaimList key={tab} frame={frame} tab={current} />
+    <ClaimList key={tab} frame={frame} isNew={isNew} tab={current} />
   );
 };
 
@@ -472,8 +525,12 @@ type Shares = {
   readonly patientShare: number | null;
   readonly priceDifference: number | null;
   readonly examFee: number | null;
+  readonly prescriber: string;
+  readonly externalRef: string;
 };
 const SHARE_FIELDS = [
+  "prescriber",
+  "externalRef",
   "authNo",
   "group",
   "institutionShare",
@@ -497,9 +554,20 @@ const sharesOf = (claim: Claim): Shares => {
     patientShare: amount(claim.patient_share),
     priceDifference: amount(claim.price_difference),
     examFee: amount(claim.exam_fee),
+    prescriber: claim.prescriber ?? "",
+    externalRef: claim.external_ref ?? "",
   };
 };
-const unsaidShares = (shares: Shares): Readonly<Record<string, string>> => ({
+const unsaidShares = (
+  shares: Shares,
+  needsPrescriber: boolean
+): Readonly<Record<string, string>> => ({
+  ...(needsPrescriber && shares.prescriber.trim() === ""
+    ? { prescriber: "Hekimi yazın." }
+    : {}),
+  ...(needsPrescriber && shares.externalRef.trim() === ""
+    ? { externalRef: "E-reçete numarasını yazın." }
+    : {}),
   ...(shares.authNo.trim() === "" ? { authNo: "Takip numarasını yazın." } : {}),
   ...((shares.institutionShare ?? 0) + (shares.patientShare ?? 0) > 0
     ? {}
@@ -512,19 +580,51 @@ const approvalOf = (shares: Shares) => ({
   patientShare: shares.patientShare ?? 0,
   priceDifference: shares.priceDifference ?? 0,
   examFee: shares.examFee ?? 0,
+  prescriber: shares.prescriber.trim(),
+  externalRef: shares.externalRef.trim(),
 });
 
 /** What MEDULA answered, written down as it stands there. */
 const ShareFields = ({
+  needsPrescriber,
   onChange,
   problem,
   shares,
 }: {
+  readonly needsPrescriber: boolean;
   readonly shares: Shares;
   readonly onChange: (shares: Shares) => void;
   readonly problem: (field: string) => string | undefined;
 }): ReactElement => (
   <>
+    {needsPrescriber
+      ? (
+          [
+            ["prescriber", "Hekim", 120],
+            ["externalRef", "E-reçete no", 40],
+          ] as const
+        ).map(([key, label, maxLength]) => (
+          <FormGridItem key={key} span={6}>
+            <Field
+              label={label}
+              hint="Kontrole tabi ilaç var"
+              isRequired
+              error={problem(key)}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  maxLength={maxLength}
+                  value={shares[key]}
+                  onChange={(event) =>
+                    onChange({ ...shares, [key]: event.target.value })
+                  }
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        ))
+      : null}
     <FormGridItem span={6}>
       <Field label="Takip no" isRequired error={problem("authNo")}>
         {(props) => (
@@ -571,13 +671,40 @@ const ShareFields = ({
   </>
 );
 
+const INSTITUTIONS = { institution: { kind: ["institution"] } } as const;
+type RecordFields = NonNullable<
+  ComponentProps<typeof ProgramRecordDialog>["renderField"]
+>;
+/** The patient is picked among the people who are sold to, or written on the spot. */
+const usePatientField = (): RecordFields => {
+  const { customers } = useKinds();
+  return useMemo(() => {
+    const kinds = [...customers].sort(
+      (one, other) => Number(other === "patient") - Number(one === "patient")
+    );
+    return {
+      patient: ({ control, onChange, value }) => (
+        <PersonBox
+          control={control}
+          label="Hasta"
+          kinds={kinds}
+          value={(value ?? null) as string | null}
+          onChange={onChange}
+        />
+      ),
+    };
+  }, [customers]);
+};
+
 /** Reçeteyi tamamla: the answer, then what the patient pays, in one dialog. */
 const CompleteDialog = ({
   claim,
+  needsPrescriber,
   onClose,
   onDone,
 }: {
   readonly claim: Claim;
+  readonly needsPrescriber: boolean;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): ReactElement => {
@@ -594,9 +721,11 @@ const CompleteDialog = ({
       person="hasta"
       isDirty={shares.authNo !== (claim.auth_no ?? "")}
       fields={SHARE_FIELDS}
-      check={() => unsaidShares(shares)}
+      without={["meal_card"]}
+      check={() => unsaidShares(shares, needsPrescriber)}
+      values={shares}
       onClose={onClose}
-      onPay={async ({ payments, requestId }) => {
+      onPay={async ({ accept, payments, requestId }) => {
         const { change } = await call<{ change: number }>(
           "claims.claim.complete",
           {
@@ -606,6 +735,7 @@ const CompleteDialog = ({
             approval: approvalOf(shares),
             staff,
             payments,
+            accept,
           }
         );
         // eslint-disable-next-line handijit/no-dropped-press -- the payment is written: the drawer opens beside it
@@ -627,7 +757,12 @@ const CompleteDialog = ({
     >
       {(problem) => (
         <>
-          <ShareFields shares={shares} onChange={setShares} problem={problem} />
+          <ShareFields
+            needsPrescriber={needsPrescriber}
+            shares={shares}
+            onChange={setShares}
+            problem={problem}
+          />
           <FormGridItem span={12}>
             <StaffField value={staff} onChange={setStaff} />
           </FormGridItem>
@@ -640,10 +775,12 @@ const CompleteDialog = ({
 /** Onayı yaz: the answer alone, for medicines given later. */
 const ApproveDialog = ({
   claim,
+  needsPrescriber,
   onClose,
   onDone,
 }: {
   readonly claim: Claim;
+  readonly needsPrescriber: boolean;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): ReactElement => {
@@ -656,25 +793,34 @@ const ApproveDialog = ({
       description="MEDULA'nın verdiği takip numarasını ve payları yazın."
       submitLabel="Kaydet"
       fields={SHARE_FIELDS}
-      check={() => unsaidShares(shares)}
+      check={() => unsaidShares(shares, needsPrescriber)}
+      asked={shares}
       onClose={onClose}
-      onSubmit={async () => {
+      onSubmit={async (accept) => {
         await call("claims.claim.recordManual", {
           claim: claim.id,
           version: claim.version,
           ...approvalOf(shares),
+          accept,
         });
         toast.success("Onay kaydedildi.");
         onDone();
       }}
     >
       {(problem) => (
-        <ShareFields shares={shares} onChange={setShares} problem={problem} />
+        <ShareFields
+          needsPrescriber={needsPrescriber}
+          shares={shares}
+          onChange={setShares}
+          problem={problem}
+        />
       )}
     </ActionDialog>
   );
 };
 
+/** What is added by its quantity: a box with a data matrix is read. */
+const COUNTED = { tracking: ["none", "lot"] } as const;
 /** İlaç ekle: one with no data matrix, picked with its quantity. */
 const AddDialog = ({
   claim,
@@ -711,6 +857,7 @@ const AddDialog = ({
           <FormGridItem span={6}>
             <ProductPicker
               label="İlaç"
+              filters={COUNTED}
               isRequired
               value={product}
               onChange={setProduct}
@@ -847,7 +994,61 @@ type ClaimDialog =
   | "usage"
   | "reject"
   | "cancel"
+  | "billed"
   | "remove";
+
+/** İptal et: the goods come back; how the patient's money went back is asked once the till closed. */
+const CancelClaimDialog = ({
+  claim,
+  onClose,
+  onDone,
+  refund,
+}: {
+  readonly claim: Claim;
+  readonly refund: Detail["refund"];
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [way, setWay] = useState(refund?.ways[0]?.id ?? "");
+  return (
+    <CancelDialog
+      title={`${claim.number} iptal edilsin mi?`}
+      description="Verilen ilaçlar stoğa, alınan para kasaya geri işlenir."
+      submitLabel="İptal et"
+      onClose={onClose}
+      onSubmit={async (reason) => {
+        await call("claims.claim.cancel", {
+          claim: claim.id,
+          version: claim.version,
+          reason,
+          ...(refund === null ? {} : { refund: way }),
+        });
+        toast.success("Reçete iptal edildi.");
+        onDone();
+      }}
+    >
+      {refund === null ? null : (
+        <FormGridItem span={12}>
+          <Field label={`${formatMoney(refund.amount)} nasıl geri verildi?`}>
+            {({ id }) => (
+              <Select<string>
+                id={id}
+                label="Para nasıl geri verildi?"
+                value={way}
+                onChange={setWay}
+                options={refund.ways.map(({ id: value, label }) => ({
+                  value,
+                  label,
+                }))}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      )}
+    </CancelDialog>
+  );
+};
 
 /** Bir reçete: its medicines read box by box, the institution's answer, and the patient's part. */
 const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
@@ -867,6 +1068,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
     [id]
   );
   const saveCell = useCellSave(load.reload);
+  const patientField = usePatientField();
   const back = {
     label: term("claimsMenu"),
     onClick: () => navigation.navigate({ view: "claims" }),
@@ -883,7 +1085,15 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
         tabs={[]}
       />
     );
-  const { claim, lines, reports, sale } = load.data;
+  const {
+    cancelProblem,
+    claim,
+    lines,
+    needsPrescriber,
+    refund,
+    reports,
+    sale,
+  } = load.data;
   const { status, version } = claim;
   const close = (): void => {
     closeDialog();
@@ -896,7 +1106,13 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
   const isDraft = status === "draft";
   const isOpen = sale === null && (isDraft || status === "approved");
   const line = lines.find((each) => each.id === lineId);
-  const isAnswered = claim.auth_no !== null;
+  const isAnswered = !isDraft && claim.auth_no !== null;
+  const reopen = (done: string): Promise<void> =>
+    run(
+      "claims.claim.reopen",
+      { claim: id, version },
+      { done, onUndone: load.reload }
+    ).then(load.reload);
   const owed = claim.patient_share + claim.exam_fee;
   const saveLine = (
     { id: key, version: held }: Line,
@@ -973,6 +1189,26 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
                 },
               ]
             : []),
+          ...(status === "approved" && sale === null
+            ? [
+                {
+                  id: "unapprove",
+                  label: "Onayı geri al",
+                  isWrite: true,
+                  onSelect: () => reopen("Reçete taslağa döndü."),
+                },
+              ]
+            : []),
+          ...(status === "rejected"
+            ? [
+                {
+                  id: "redraft",
+                  label: "Taslağa döndür",
+                  isWrite: true,
+                  onSelect: () => reopen("Reçete taslağa döndü."),
+                },
+              ]
+            : []),
           ...(status === "approved"
             ? [
                 {
@@ -980,7 +1216,8 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
                   label: "İptal et",
                   isWrite: true,
                   isDanger: true,
-                  onSelect: () => ask("cancel"),
+                  onSelect: () =>
+                    ask(cancelProblem === null ? "cancel" : "billed"),
                 },
               ]
             : []),
@@ -994,7 +1231,13 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
             content: (
               <>
                 {claim.note === null ? null : (
-                  <Alert tone="warning">{claim.note}</Alert>
+                  <Alert tone="warning">
+                    {status === "cancelled"
+                      ? `İptal nedeni: ${claim.note}`
+                      : status === "rejected"
+                        ? `Ret nedeni: ${claim.note}`
+                        : claim.note}
+                  </Alert>
                 )}
                 {lines
                   .filter(({ warnings }) => warnings.length > 0)
@@ -1255,10 +1498,20 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
         ]}
       />
       {dialog === "complete" ? (
-        <CompleteDialog claim={claim} onClose={close} onDone={changed} />
+        <CompleteDialog
+          claim={claim}
+          needsPrescriber={needsPrescriber}
+          onClose={close}
+          onDone={changed}
+        />
       ) : null}
       {dialog === "approve" ? (
-        <ApproveDialog claim={claim} onClose={close} onDone={changed} />
+        <ApproveDialog
+          claim={claim}
+          needsPrescriber={needsPrescriber}
+          onClose={close}
+          onDone={changed}
+        />
       ) : null}
       {dialog === "add" ? (
         <AddDialog claim={id} onClose={close} onDone={changed} />
@@ -1278,6 +1531,8 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
           title="Reçete bilgileri"
           size="standard"
           fields={FIELDS}
+          renderField={patientField}
+          refFilters={INSTITUTIONS}
           row={claim}
           onClose={close}
           onSaved={changed}
@@ -1300,33 +1555,38 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
           onClose={changed}
         />
       ) : null}
-      {dialog === "reject" || dialog === "cancel" ? (
+      {dialog === "reject" ? (
         <ReasonDialog
-          title={
-            dialog === "reject"
-              ? `${claim.number} reddedildi mi?`
-              : `${claim.number} iptal edilsin mi?`
-          }
-          description={
-            dialog === "reject"
-              ? "Kurumun ret nedenini yazın; reçete Reddedilen sekmesinde durur."
-              : "Verilen ilaçlar stoğa, alınan para kasaya geri işlenir."
-          }
-          submitLabel={dialog === "reject" ? "Reddedildi yaz" : "İptal et"}
+          title={`${claim.number} reddedildi mi?`}
+          description="Kurumun ret nedenini yazın; reçete Reddedilen sekmesinde durur."
+          submitLabel="Reddedildi yaz"
           onClose={close}
           onSubmit={async (reason) => {
-            await call(`claims.claim.${dialog}`, {
-              claim: id,
-              version,
-              reason,
-            });
-            toast.success(
-              dialog === "reject" ? "Ret kaydedildi." : "Reçete iptal edildi."
-            );
+            await call("claims.claim.reject", { claim: id, version, reason });
+            toast.success("Ret kaydedildi.");
             changed();
           }}
         />
       ) : null}
+      {dialog === "cancel" ? (
+        <CancelClaimDialog
+          claim={claim}
+          refund={refund}
+          onClose={close}
+          onDone={changed}
+        />
+      ) : null}
+      <ConfirmDialog
+        isOpen={dialog === "billed"}
+        title="Reçete iptal edilemez"
+        description={cancelProblem ?? ""}
+        confirmLabel="Dönem sonuna git"
+        onClose={close}
+        onConfirm={() => {
+          close();
+          navigation.navigate({ view: "periods", tab: "finalized" });
+        }}
+      />
       <ConfirmDialog
         isOpen={dialog === "remove"}
         variant="destructive"

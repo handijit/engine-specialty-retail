@@ -188,7 +188,11 @@ type Said = { readonly text: string; readonly isTaken: boolean };
 const OWN_ENTER_MS = 50;
 
 /** What to say of the code read last; a refusal the next code would wipe away stays as a message. */
-const useLastCode = (): readonly [Said | null, (said: Said | null) => void] => {
+const useLastCode = (): readonly [
+  Said | null,
+  (said: Said | null) => void,
+  () => void,
+] => {
   const [last, setLast] = useState<Said | null>(null);
   const shown = useRef<Said | null>(null);
   return [
@@ -197,6 +201,10 @@ const useLastCode = (): readonly [Said | null, (said: Said | null) => void] => {
       if (shown.current?.isTaken === false) toast.error(shown.current.text);
       shown.current = said;
       setLast(said);
+    },
+    () => {
+      shown.current = null;
+      setLast(null);
     },
   ];
 };
@@ -212,12 +220,14 @@ const useRegisterScan = (
   /** Why the last code was not taken. */
   readonly miss: string | null;
   readonly onScan: (text: string) => boolean;
+  /** The sale went on without that code: what was said of it goes. */
+  readonly forget: () => void;
 } => {
   const { settings } = useScanner();
   const known = useKnownCode();
   const scannedAt = useRef(-OWN_ENTER_MS);
   const queue = useRef(Promise.resolve());
-  const [last, setLast] = useLastCode();
+  const [last, setLast, forget] = useLastCode();
   const read = (text: string, isTyped: boolean): void => {
     queue.current = queue.current.then(async () => {
       setLast(null);
@@ -248,6 +258,7 @@ const useRegisterScan = (
     },
   });
   return {
+    forget,
     miss: last?.text ?? null,
     onScan: (text) => {
       if (performance.now() - scannedAt.current > OWN_ENTER_MS)
