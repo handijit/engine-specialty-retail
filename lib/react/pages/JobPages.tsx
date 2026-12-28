@@ -949,6 +949,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
                     {
                       key: "reason",
                       label: "Neden",
+                      isWrapped: true,
                       render: ({ reason }) => reason || "",
                     },
                   ])}

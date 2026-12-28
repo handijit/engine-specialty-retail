@@ -582,7 +582,12 @@ const Shortages = ({ frame, onChanged }: TabProps): ReactElement => {
                 isAlwaysVisible: true,
                 render: (row) => quantity(row.quantity),
               },
-              { key: "note", label: "Not", render: ({ note }) => note ?? "" },
+              {
+                key: "note",
+                label: "Not",
+                isWrapped: true,
+                render: ({ note }) => note ?? "",
+              },
               {
                 key: "status",
                 label: "Durum",

@@ -819,6 +819,7 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
                         {
                           key: "reason",
                           label: "Neden",
+                          isWrapped: true,
                           render: ({ reason }) =>
                             reason === "" ? "–" : reason,
                           edit: textCell<ListLine>({

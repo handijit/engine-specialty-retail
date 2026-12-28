@@ -107,6 +107,7 @@ const HeldTab = ({ person }: { readonly person: string }): ReactElement => {
                 {
                   key: "note",
                   label: "Not",
+                  isWrapped: true,
                   render: ({ note }: HeldItem) => note ?? "",
                 },
               ]

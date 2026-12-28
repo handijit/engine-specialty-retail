@@ -352,6 +352,7 @@ const LabelList = ({ frame, onChanged }: TabProps): ReactElement => {
             {
               key: "reason",
               label: "Neden",
+              isWrapped: true,
               render: ({ reason }) => labelOf(LABEL_REASONS, reason),
             },
             {
@@ -677,7 +678,12 @@ const DebtList = ({ frame, onChanged }: TabProps): ReactElement => {
                 label: "Tarih",
                 render: ({ opened_on }) => formatDate(opened_on),
               },
-              { key: "note", label: "Not", render: ({ note }) => note ?? "" },
+              {
+                key: "note",
+                label: "Not",
+                isWrapped: true,
+                render: ({ note }) => note ?? "",
+              },
               {
                 key: "slip",
                 srLabel: "Emanet fişi",

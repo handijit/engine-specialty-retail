@@ -315,7 +315,12 @@ const Movements = ({
               />
             ),
         },
-        { key: "note", label: "Not", render: ({ note }) => note ?? "" },
+        {
+          key: "note",
+          label: "Not",
+          isWrapped: true,
+          render: ({ note }) => note ?? "",
+        },
       ])}
     />
   );

@@ -542,7 +542,12 @@ const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
                 label: "Ölçen",
                 render: ({ staff_name }) => staff_name ?? "",
               },
-              { key: "note", label: "Not", render: ({ note }) => note ?? "" },
+              {
+                key: "note",
+                label: "Not",
+                isWrapped: true,
+                render: ({ note }) => note ?? "",
+              },
             ])}
           />
         </ListPage>

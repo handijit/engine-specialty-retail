@@ -694,6 +694,7 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                           {
                             key: "reason",
                             label: "Neden",
+                            isWrapped: true,
                             isAlwaysVisible: true,
                             render: ({ reason }) => reason,
                           },

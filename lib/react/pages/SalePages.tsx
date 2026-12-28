@@ -303,6 +303,7 @@ const lineColumns: ComponentProps<typeof DataTable<RegisterLine>>["columns"] = [
   {
     key: "reason",
     label: "Neden",
+    isWrapped: true,
     render: ({ reason }) => reason || "",
   },
   {
