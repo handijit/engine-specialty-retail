@@ -25,6 +25,8 @@ const INVOICE = defineRecord({
       readOnly: true,
     },
     sale: { kind: "text", label: { term: "sale" }, readOnly: true },
+    contents: { kind: "text", label: "Ürünler", readOnly: true },
+    phone: { kind: "phone", label: "Telefon", readOnly: true },
     lacks_e_document: {
       kind: "boolean",
       label: "e-Belgesi girilmemiş",
@@ -60,6 +62,8 @@ const INVOICE = defineRecord({
       "number",
       "date",
       "party_name",
+      "phone",
+      "contents",
       "status",
       "subtotal",
       "vat_total",

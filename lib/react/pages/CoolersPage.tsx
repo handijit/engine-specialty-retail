@@ -370,9 +370,7 @@ const CoolerList = ({
               key: "last",
               label: "Son ölçüm",
               render: ({ last }) =>
-                last === null
-                  ? "–"
-                  : `${last.text}, ${formatDateTime(last.at)}`,
+                last === null ? "" : `${last.text}, ${formatDateTime(last.at)}`,
             },
             {
               key: "today",
@@ -542,9 +540,9 @@ const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
               {
                 key: "staff",
                 label: "Ölçen",
-                render: ({ staff_name }) => staff_name ?? "–",
+                render: ({ staff_name }) => staff_name ?? "",
               },
-              { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
+              { key: "note", label: "Not", render: ({ note }) => note ?? "" },
             ])}
           />
         </ListPage>

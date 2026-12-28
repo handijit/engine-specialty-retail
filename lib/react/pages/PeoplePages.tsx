@@ -30,7 +30,7 @@ import {
 import type { ComponentProps, FC, ReactElement } from "react";
 import { useState } from "react";
 
-import { readColumns, useRecordColumns } from "../cells";
+import { readColumns, useRecordColumns, anyOf } from "../cells";
 import { Link } from "../links";
 import { AccountTab, BalanceCard, useAccounts } from "../account-tab";
 import { CollectFor } from "../collect";
@@ -46,7 +46,7 @@ import {
 import type { Frame } from "../kit";
 import { MergeDialog, useMergeBack } from "../merge-dialog";
 import { personPage, useKinds, useOpeningFields } from "../people";
-import { useSector } from "../program-context";
+import { useProgram, useSector } from "../program-context";
 import type { Route } from "../routes";
 import { GoldMovementDialog, SettleAccountDialog } from "../settle";
 import { usePages, useRows } from "../use-rows";
@@ -75,6 +75,10 @@ type Person = {
   readonly balance_usd?: number;
   readonly balance_eur?: number;
   readonly overdue: number;
+  /** What was bought last, what it came to and its day. */
+  readonly last_work: string;
+  readonly last_total: number | null;
+  readonly last_on: string | null;
 };
 
 const NEW_FIELDS = [
@@ -188,11 +192,6 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
           },
         ]
       : []),
-    {
-      key: "phone",
-      label: "Telefon",
-      render: ({ phone }) => (phone === null ? "–" : formatPhone(phone)),
-    },
     ...(hasGold
       ? []
       : [
@@ -201,7 +200,7 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
             label: "Vadesi geçen",
             isMoney: true,
             render: ({ overdue }: Person) =>
-              overdue > 0 ? formatMoney(overdue) : "–",
+              overdue > 0 ? <strong>{formatMoney(overdue)}</strong> : "",
           },
         ]),
     {
@@ -232,6 +231,48 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
                 currency
               ),
           }))
+      : []),
+    {
+      key: "last_work",
+      label: "Son alışveriş",
+      readOnly: "computed",
+      render: ({ last_work }) => last_work,
+    },
+    {
+      key: "last_total",
+      label: "Son tutar",
+      isMoney: true,
+      readOnly: "computed",
+      render: ({ last_total }) => (last_total ? formatMoney(last_total) : ""),
+    },
+    {
+      key: "last_on",
+      label: "Son geliş",
+      readOnly: "computed",
+      render: ({ last_on }) => (last_on === null ? "" : formatDate(last_on)),
+    },
+    {
+      key: "phone",
+      label: "Telefon",
+      render: ({ phone }) => (phone === null ? "" : formatPhone(phone)),
+    },
+    ...(anyOf(list.rows, ({ tax_number }) => tax_number)
+      ? [
+          {
+            key: "tax_number",
+            label: "Vergi no",
+            render: ({ tax_number }: Person) => tax_number ?? "",
+          },
+        ]
+      : []),
+    ...(anyOf(list.rows, ({ city }) => city)
+      ? [
+          {
+            key: "city",
+            label: "İl",
+            render: ({ city }: Person) => city ?? "",
+          },
+        ]
       : []),
   ];
   return (
@@ -408,6 +449,10 @@ type PersonSale = {
   readonly date: string;
   readonly total: number;
   readonly status: "completed" | "voided";
+  readonly paid: number | null;
+  readonly open_debt: number;
+  readonly contents: string;
+  readonly methods: string;
 };
 const SALE_KINDS = { sale: "Satış", return: "İade", purchase: "Alım" } as const;
 
@@ -437,6 +482,31 @@ const SalesTab = ({ person }: { readonly person: string }): ReactElement => {
             render: ({ kind, number }) => `${SALE_KINDS[kind]} ${number}`,
           },
           {
+            key: "contents",
+            label: "Ürünler",
+            render: ({ contents }) => contents,
+          },
+          {
+            key: "total",
+            label: "Tutar",
+            isMoney: true,
+            isAlwaysVisible: true,
+            render: ({ total }) => formatMoney(total),
+          },
+          {
+            key: "paid",
+            label: "Ödenen",
+            isMoney: true,
+            render: ({ paid }) => (paid ? formatMoney(paid) : ""),
+          },
+          {
+            key: "debt",
+            label: "Kalan borç",
+            isMoney: true,
+            render: ({ open_debt }) =>
+              open_debt ? <strong>{formatMoney(open_debt)}</strong> : "",
+          },
+          {
             key: "status",
             label: "Durum",
             render: ({ status }) =>
@@ -446,13 +516,7 @@ const SalesTab = ({ person }: { readonly person: string }): ReactElement => {
                 "Tamamlandı"
               ),
           },
-          {
-            key: "total",
-            label: "Tutar",
-            isMoney: true,
-            isAlwaysVisible: true,
-            render: ({ total }) => formatMoney(total),
-          },
+          { key: "methods", label: "Ödeme", render: ({ methods }) => methods },
         ])}
       />
     </TableCard>
@@ -600,8 +664,9 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const navigation = useNavigation<Route>();
   const { run } = useRun();
   const { hasClaims, hasGold } = useSector();
+  const { isModuleOn } = useProgram();
+  const { customers } = useKinds();
   const opening = useOpeningFields("opening_balance");
-  const [current, setCurrent] = useState(tab);
   const [dialog, setDialog] = useState<PersonDialog | null>(null);
   const [round, setRound] = useState(0);
   const load = useLoad(
@@ -669,6 +734,46 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
           onClick: () => setDialog("collect"),
         }}
         actions={[
+          ...(customers.includes(person.kind as never)
+            ? [
+                {
+                  id: "sell",
+                  label: "Satış yap",
+                  isWrite: true,
+                  onSelect: async () => {
+                    const cart = await run("pos.cart.open", { customer: id });
+                    if (cart !== undefined)
+                      navigation.navigate({ view: "till" });
+                  },
+                },
+              ]
+            : []),
+          ...(hasClaims
+            ? [
+                {
+                  id: "claim",
+                  label: "Yeni reçete",
+                  isWrite: true,
+                  onSelect: () =>
+                    navigation.navigate({
+                      view: "claims",
+                      isNew: true,
+                      patient: id,
+                    }),
+                },
+              ]
+            : []),
+          ...(isModuleOn("repairs")
+            ? [
+                {
+                  id: "job",
+                  label: "Tamir ya da emanet al",
+                  isWrite: true,
+                  onSelect: () =>
+                    navigation.navigate({ view: "new-job", contact: id }),
+                },
+              ]
+            : []),
           ...(hasGold
             ? [
                 {
@@ -707,8 +812,10 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             onSelect: () => setDialog("remove"),
           },
         ]}
-        activeTabId={current}
-        onTabChange={setCurrent}
+        activeTabId={tab}
+        onTabChange={(next) =>
+          navigation.replace({ view: "person", id, tab: next })
+        }
         tabs={[
           {
             id: "summary",

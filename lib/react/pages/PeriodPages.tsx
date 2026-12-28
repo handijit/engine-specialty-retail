@@ -262,7 +262,6 @@ const FinalizeDialog = ({
           ? { reference: "MEDULA'nın verdiği sonlandırma numarasını yazın." }
           : {}
       }
-      asked={reference}
       onClose={onClose}
       onSubmit={async (accept) => {
         await call("claims.period.finalize", {
@@ -752,7 +751,7 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                       key: "seq",
                       label: "Sıra no",
                       isNumeric: true,
-                      render: ({ seq_no }) => String(seq_no ?? "–"),
+                      render: ({ seq_no }) => String(seq_no ?? ""),
                     },
                     {
                       key: "number",

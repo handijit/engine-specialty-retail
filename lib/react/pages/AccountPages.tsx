@@ -160,9 +160,9 @@ const MoneyDialog = ({
           }}
           port={{
             save: async ({
+              accept,
               accountId,
               amount,
-              accept,
               date,
               description,
               documentRef,
@@ -170,9 +170,9 @@ const MoneyDialog = ({
             }) => {
               await call("treasury.expense", {
                 account: accountId,
+                accept,
                 amount,
                 date,
-                accept,
                 kind,
                 description: [description, documentRef]
                   .filter(Boolean)
@@ -194,7 +194,14 @@ const MoneyDialog = ({
 const NEW_ACCOUNT = "Yeni kasa ya da banka";
 
 /** Kasalar: the tills, the banks and what card companies are still to pay out. */
-const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
+const AccountList = ({
+  frame,
+  kind,
+}: {
+  readonly frame: Frame;
+  readonly kind?: "cash" | "bank" | undefined;
+}): ReactElement => {
+  const [only, setOnly] = useState(kind);
   const { call } = useEngine();
   const { currencies } = useProgram();
   const navigation = useNavigation<Route>();
@@ -206,8 +213,10 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
   );
   const wanted = search.trim().toLocaleLowerCase("tr-TR");
   const accounts = list.data?.rows ?? [];
-  const rows = accounts.filter(({ name }) =>
-    name.toLocaleLowerCase("tr-TR").includes(wanted)
+  const rows = accounts.filter(
+    (row) =>
+      (only === undefined || row.kind === only) &&
+      row.name.toLocaleLowerCase("tr-TR").includes(wanted)
   );
   const close = (): void => setDialog(null);
   return (
@@ -220,7 +229,21 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
           isWrite: true,
           onClick: () => setDialog("expense"),
         }}
+        {...(only === undefined
+          ? {}
+          : {
+              subtitle: only === "cash" ? "Yalnız kasalar" : "Yalnız bankalar",
+            })}
         moreActions={[
+          ...(only === undefined
+            ? []
+            : [
+                {
+                  id: "every",
+                  label: "Bütün kasa ve bankaları göster",
+                  onSelect: () => setOnly(undefined),
+                },
+              ]),
           {
             id: "transfer",
             label: "Para yatır ya da aktar",
@@ -249,8 +272,11 @@ const AccountList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         error={list.error}
         onRetry={list.reload}
         isEmpty={rows.length === 0}
-        isFiltered={search !== ""}
-        onClearFilter={() => setSearch("")}
+        isFiltered={search !== "" || only !== undefined}
+        onClearFilter={() => {
+          setSearch("");
+          setOnly(undefined);
+        }}
         empty={{
           title: "Henüz kasa yok.",
           description: "İlk satışla kasa kendiliğinden açılır.",
@@ -460,7 +486,7 @@ const PendingTable = ({
           {
             key: "text",
             label: "Açıklama",
-            render: ({ description }) => description || "–",
+            render: ({ description }) => description || "",
           },
           {
             key: "commission",

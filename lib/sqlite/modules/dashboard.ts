@@ -5,6 +5,7 @@ import {
   REPORTS,
   SETTING,
 } from "@handijitcom/engine-specialty-retail";
+import type { BarFigureId } from "@handijitcom/engine-specialty-retail";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { reportOutput } from "@handijitcom/report/print";
@@ -30,6 +31,7 @@ const dashboardModule = ({
   read,
   settings,
   shop,
+  treasury,
 }: RetailWorld): OperationTable => {
   registerReportFunctions(db.raw);
   // `TODAY_SQL`: the shop's day, as the reports of what is there now count to it.
@@ -56,19 +58,72 @@ const dashboardModule = ({
       until
     ) as { readonly expiring: number; readonly expired: number };
 
+  /** What the contacts chosen (`c`) owe in lira; with "credit", what they are owed. */
+  const owing = (whose: string, side: "credit" | "debit" | "both"): number =>
+    count(
+      `SELECT COALESCE(SUM(b.debit - b.credit), 0) * ${side === "credit" ? "-1" : "1"} AS n
+        FROM party_balance b JOIN party_account a ON a.id = b.account_id AND a.deleted_at IS NULL
+        JOIN party_contact c ON c.id = a.contact_id AND c.deleted_at IS NULL
+        WHERE a.currency = 'TRY' AND ${whose}
+          AND ${{ credit: "b.credit > b.debit", debit: "b.debit > b.credit", both: "1" }[side]}`
+    );
+  /** What the lira accounts of a kind hold. */
+  const held = (kind: string): number =>
+    treasury
+      .listAccounts()
+      .filter((account) => account.currency === "TRY" && account.kind === kind)
+      .reduce((sum, { balance }) => sum + balance, 0);
+  const soldOn = (day: string): number =>
+    count(
+      `SELECT COALESCE(SUM(c.turn * CASE c.kind WHEN 'return' THEN -c.total ELSE c.total END), 0) AS n
+        FROM ${CART_DAYS_SQL} c WHERE c.kind IN ('sale', 'return') AND c.day = ?`,
+      day
+    );
+  const critical = (): number =>
+    count(
+      `SELECT COUNT(*) AS n FROM stock_item_policy y JOIN product_variant v ON v.id = y.variant_id
+        JOIN product_product p ON p.id = v.product_id
+        LEFT JOIN stock_summary s ON s.variant_id = v.id AND s.warehouse_id = y.warehouse_id
+        WHERE y.warehouse_id = ? AND y.min_qty IS NOT NULL AND y.deleted_at IS NULL
+          AND p.deleted_at IS NULL AND COALESCE(s.quantity, 0) < y.min_qty`,
+      shop()
+    );
+  /** The batches in stock past their day or within the days of Kurallar. */
+  const expiry = () => {
+    const today = Date.parse(clock.today());
+    const days = settings.read(SETTING.expiryDays) as number;
+    const dayOf = (ahead: number): string =>
+      new Date(today + ahead * DAY).toISOString().slice(0, 10);
+    return { ...batches(dayOf(days), dayOf(-1)), expiryDays: days };
+  };
+  /** An institution is a customer's card with a role of its own. */
+  const isInstitution =
+    "EXISTS (SELECT 1 FROM json_each(c.roles) r WHERE r.value = 'institution')";
+  /** Each figure of the bottom bar, read as the list it opens is. */
+  const figures: Readonly<Record<BarFigureId, () => number>> = {
+    "sold-today": () => soldOn(clock.today()),
+    cash: () => held("cash"),
+    bank: () => held("bank"),
+    receivable: () =>
+      owing(`c.kind = 'customer' AND NOT ${isInstitution}`, "debit"),
+    institutions: () => owing(isInstitution, "both"),
+    payable: () => owing("c.kind = 'supplier'", "credit"),
+    critical,
+    expiring: () => expiry().expiring,
+  };
+
   /** The day's money and gold sold, the day still open and what the counter waits for. */
   const counter = (today: string) => {
-    const { fine, pieces, sold } = read.one(
-      `SELECT COALESCE(SUM(c.turn * CASE c.kind WHEN 'return' THEN -c.total ELSE c.total END), 0) AS sold,
-          COALESCE(SUM(c.kind = 'sale' AND c.turn = 1), 0) AS pieces,
+    const { fine, pieces } = read.one(
+      `SELECT COALESCE(SUM(c.kind = 'sale' AND c.turn = 1), 0) AS pieces,
           COALESCE(SUM(c.turn * (SELECT SUM(CASE c.kind WHEN 'return' THEN -1 ELSE 1 END
             * COALESCE(json_extract(l.price_basis, '$.fine') * l.quantity / 10000, 0))
             FROM pos_cart_line l WHERE l.cart_id = c.id AND l.deleted_at IS NULL)), 0) AS fine
         FROM ${CART_DAYS_SQL} c WHERE c.kind IN ('sale', 'return') AND c.day = ?`,
       today
-    ) as { sold: number; pieces: number; fine: number };
+    ) as { pieces: number; fine: number };
     return {
-      sold,
+      sold: soldOn(today),
       pieces,
       fine,
       /** A till opened on an earlier day and never counted. */
@@ -156,17 +211,16 @@ const dashboardModule = ({
 
   return operationTable(operations, "dashboard", {
     ...reports.operations,
+    // The bottom bar: the program's figures by their ids; money in lira.
+    "dashboard.bar": operation({
+      input: IN.noInput,
+      run: () =>
+        Object.fromEntries(program.bar.map(({ id }) => [id, figures[id]()])),
+    }),
     "dashboard.today": operation({
       input: IN.noInput,
       run: () => {
         const today = clock.today();
-        const days = settings.read(SETTING.expiryDays) as number;
-        const until = new Date(Date.parse(today) + days * DAY)
-          .toISOString()
-          .slice(0, 10);
-        const yesterday = new Date(Date.parse(today) - DAY)
-          .toISOString()
-          .slice(0, 10);
         const on = program.isModuleOn;
         return {
           ...(on("pos") ? counter(today) : NO_COUNTER),
@@ -175,19 +229,11 @@ const dashboardModule = ({
           products: count(
             "SELECT COUNT(*) AS n FROM product_product WHERE deleted_at IS NULL AND kind = 'stock'"
           ),
-          critical: count(
-            `SELECT COUNT(*) AS n FROM stock_item_policy y JOIN product_variant v ON v.id = y.variant_id
-              JOIN product_product p ON p.id = v.product_id
-              LEFT JOIN stock_summary s ON s.variant_id = v.id AND s.warehouse_id = y.warehouse_id
-              WHERE y.warehouse_id = ? AND y.min_qty IS NOT NULL AND y.deleted_at IS NULL
-                AND p.deleted_at IS NULL AND COALESCE(s.quantity, 0) < y.min_qty`,
-            shop()
-          ),
+          critical: critical(),
           labels: count(
             "SELECT COUNT(*) AS n FROM retail_label_queue WHERE printed_at IS NULL AND deleted_at IS NULL"
           ),
-          ...batches(until, yesterday),
-          expiryDays: days,
+          ...expiry(),
           shortages: count(
             "SELECT COUNT(*) AS n FROM retail_shortage_note WHERE status = 'open' AND deleted_at IS NULL"
           ),

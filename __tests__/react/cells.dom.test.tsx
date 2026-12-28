@@ -70,7 +70,7 @@ describe("the cells of the tables", () => {
 describe("a value typed in a list", () => {
   it("is written to the product's record", async () => {
     const shop = openShop();
-    const soap = shop.product({ name: "Sabun" });
+    const soap = shop.product({ name: "Sabun", shelf: "A 1" });
     show(shop);
     await press("link", "Ürünler");
     const [row] = await rowsIn("Ürünler");
@@ -145,7 +145,7 @@ describe("a value typed in a list", () => {
   it("is refused in its cell with what is wrong", async () => {
     const shop = openShop();
     const supplier = shop.supplier();
-    const soap = shop.product({ name: "Sabun" });
+    const soap = shop.product({ name: "Sabun", shelf: "A 1" });
     shop.save("replenish.supplier-term", {
       product: soap.id,
       supplier: supplier.id,

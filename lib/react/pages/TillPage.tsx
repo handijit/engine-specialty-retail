@@ -19,16 +19,18 @@ const LISTS: Readonly<
   Record<string, (props: { readonly frame: Frame }) => ReactElement>
 > = {
   sales: SaleList,
+  "sales-today": ({ frame }) => <SaleList frame={frame} isToday />,
   invoices: InvoiceList,
   "day-ends": DayEndList,
-  accounts: AccountList,
 };
 
 /** Kasa: the register, and what was sold, invoiced, counted and kept. */
-const TillPage: FC<{ readonly tab?: string; readonly exchange?: Exchange }> = ({
-  exchange,
-  tab = "register",
-}) => {
+const TillPage: FC<{
+  readonly tab?: string;
+  readonly exchange?: Exchange;
+  /** The one kind of account the bottom bar opened Kasalar for. */
+  readonly kind?: "cash" | "bank";
+}> = ({ exchange, kind, tab = "register" }) => {
   const { has, term } = useEngine();
   const navigation = useNavigation<Route>();
   const frame: Frame = {
@@ -39,6 +41,7 @@ const TillPage: FC<{ readonly tab?: string; readonly exchange?: Exchange }> = ({
       onChange: (id) => navigation.replace({ view: "till", tab: id }),
       items: [
         { id: "register", label: "Satış" },
+        { id: "sales-today", label: "Bugünkü satışlar" },
         { id: "sales", label: "Satışlar" },
         { id: "invoices", label: "Faturalar" },
         { id: "day-ends", label: "Gün sonları" },
@@ -47,6 +50,8 @@ const TillPage: FC<{ readonly tab?: string; readonly exchange?: Exchange }> = ({
       ],
     },
   };
+  if (tab === "accounts")
+    return <AccountList key={kind ?? "all"} frame={frame} kind={kind} />;
   const List = LISTS[tab];
   if (List !== undefined) return <List key={tab} frame={frame} />;
   if (tab === "rules") return <ListPage {...frame} panel={<IdentityRules />} />;

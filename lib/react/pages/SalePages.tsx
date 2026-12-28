@@ -15,6 +15,7 @@ import {
   NewRecordPage,
   useOnScreen,
 } from "@handijitcom/app-kit/react";
+import type { AcceptedAnswers } from "@handijitcom/app-kit/react";
 import type {
   CartSummary,
   Payment,
@@ -38,6 +39,8 @@ import {
   Input,
   toast,
   TotalsList,
+  formatPhone,
+  SegmentedControl,
 } from "@handijitcom/ui";
 import type { ComponentProps, FC, ReactElement } from "react";
 import { useRef, useState } from "react";
@@ -60,7 +63,8 @@ import type { RegisterLine } from "../register/cart";
 import { UsageDialog } from "../register/usage-dialog";
 import type { Route } from "../routes";
 import { ScanBox } from "../scan";
-import { useRows } from "../use-rows";
+import { usePages, useRows } from "../use-rows";
+import { useSettled } from "../use-settled";
 
 /** How many sales `pos.return.find` answers at most, the last ones first. */
 const MOST_FOUND = 50;
@@ -77,6 +81,11 @@ type SaleRow = {
   readonly status: string;
   readonly total: number;
   readonly open_debt: number;
+  readonly paid: number | null;
+  /** The names of what it holds, and the ways it was paid. */
+  readonly contents: string;
+  readonly methods: string;
+  readonly phone: string | null;
 };
 type SaleDetail = {
   readonly sale: SaleRow;
@@ -102,6 +111,8 @@ type SaleDetail = {
   /** Why the sale is not cancelled any more; null while it can be. */
   readonly voidProblem: string | null;
   readonly canReturn: boolean;
+  /** What may stay on the customer's account when it is cancelled, in kuruş. */
+  readonly keepable: number;
   readonly identity: {
     readonly fullName: string;
     readonly photos: string | null;
@@ -128,11 +139,6 @@ const useSaleColumns = (
       isAlwaysVisible: true,
       render: ({ number }) => number,
     },
-    {
-      key: "at",
-      label: "Tarih",
-      render: ({ completed_at }) => formatDateTime(completed_at),
-    },
     ...(isOfPerson
       ? []
       : [
@@ -141,7 +147,7 @@ const useSaleColumns = (
             label: term("customer"),
             render: ({ contact, contact_name }: SaleRow) =>
               contact === null ? (
-                contact_name || "–"
+                contact_name
               ) : (
                 <Reference
                   text={contact_name}
@@ -149,39 +155,78 @@ const useSaleColumns = (
                 />
               ),
           },
-          {
-            key: "staff",
-            label: term("cashier"),
-            render: ({ staff_name }: SaleRow) => staff_name || "–",
-          },
         ]),
     {
-      key: "status",
-      label: "Durum",
-      render: ({ status }) => <Badge of={SALE_STATUSES} value={status} />,
+      key: "contents",
+      label: "Ürünler",
+      render: ({ contents }) => contents,
+    },
+    {
+      key: "total",
+      label: "Tutar",
+      isMoney: true,
+      isAlwaysVisible: true,
+      render: ({ total }) => formatMoney(total),
+    },
+    {
+      key: "paid",
+      label: "Ödenen",
+      isMoney: true,
+      render: ({ paid }) => (paid ? formatMoney(paid) : ""),
     },
     {
       key: "debt",
       label: "Kalan borç",
       isMoney: true,
       render: ({ open_debt }) =>
-        open_debt === 0 ? "–" : formatMoney(open_debt),
+        open_debt === 0 ? "" : <strong>{formatMoney(open_debt)}</strong>,
     },
     {
-      key: "total",
-      label: "Toplam",
-      isMoney: true,
-      isAlwaysVisible: true,
-      render: ({ total }) => formatMoney(total),
+      key: "status",
+      label: "Durum",
+      render: ({ status }) => <Badge of={SALE_STATUSES} value={status} />,
     },
+    {
+      key: "at",
+      label: "Tarih",
+      render: ({ completed_at }) => formatDateTime(completed_at),
+    },
+    { key: "methods", label: "Ödeme", render: ({ methods }) => methods },
+    ...(isOfPerson
+      ? []
+      : [
+          {
+            key: "phone",
+            label: "Telefon",
+            render: ({ phone }: SaleRow) =>
+              phone === null ? "" : formatPhone(phone),
+          },
+          {
+            key: "staff",
+            label: term("cashier"),
+            render: ({ staff_name }: SaleRow) => staff_name,
+          },
+        ]),
   ];
 };
 
-/** Satışlar: every finished sale, return and purchase, the newest first. */
-const SaleList = ({ frame }: { readonly frame: Frame }): ReactElement => {
+/** Satışlar: every finished sale, return and purchase, the newest first; or the day's alone. */
+const SaleList = ({
+  frame,
+  isToday = false,
+}: {
+  readonly frame: Frame;
+  readonly isToday?: boolean;
+}): ReactElement => {
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
-  const list = useRows<SaleRow>("pos.sale", { search });
+  const every = useRows<SaleRow>("pos.sale", { search, isOn: !isToday });
+  const settled = useSettled(search.trim());
+  const ofToday = usePages<SaleRow>(
+    isToday ? "pos.sales.today" : null,
+    settled === "" ? {} : { search: settled }
+  );
+  const list = isToday ? ofToday : every;
   const columns = useSaleColumns();
   return (
     <ListPage
@@ -204,8 +249,10 @@ const SaleList = ({ frame }: { readonly frame: Frame }): ReactElement => {
       isFiltered={search !== ""}
       onClearFilter={() => setSearch("")}
       empty={{
-        title: "Henüz satış yok.",
-        description: "Tamamlanan satışlar, iadeler ve alımlar burada görünür.",
+        title: isToday ? "Bugün satış yok." : "Henüz satış yok.",
+        description: isToday
+          ? "Bugün tamamlanan satışlar ve iadeler burada görünür."
+          : "Tamamlanan satışlar, iadeler ve alımlar burada görünür.",
       }}
       {...listFooter(list)}
     >
@@ -256,7 +303,7 @@ const lineColumns: ComponentProps<typeof DataTable<RegisterLine>>["columns"] = [
   {
     key: "reason",
     label: "Neden",
-    render: ({ reason }) => reason || "–",
+    render: ({ reason }) => reason || "",
   },
   {
     key: "total",
@@ -272,6 +319,7 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
   const { call, print, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
+  const [money, setMoney] = useState<"back" | "kept">("back");
   const [dialog, setDialog] = useState<"recipient" | "void" | "usage" | null>(
     null
   );
@@ -551,19 +599,50 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
           <CancelDialog
             submitLabel="İptal et"
             title={`${TITLES[sale.kind]} iptal edilsin mi?`}
-            description={VOID_TEXTS[sale.kind]}
+            description={
+              detail.keepable === 0
+                ? VOID_TEXTS[sale.kind]
+                : "Ürünler stoğa döner. Kayıt iptal olarak kalır."
+            }
             onClose={() => setDialog(null)}
             onSubmit={async (reason) => {
               await call("pos.cart.void", {
                 cart: id,
                 version: cart.version,
                 reason,
+                keepMoney: detail.keepable > 0 && money === "kept",
               });
               toast.success("İptal edildi.");
               setDialog(null);
               load.reload();
             }}
-          />
+          >
+            {detail.keepable === 0 ? null : (
+              <FormGridItem span={12}>
+                <Field
+                  label={`Alınan ${formatMoney(detail.keepable)}`}
+                  hint={
+                    money === "kept"
+                      ? "Para sizde kalır, müşterinin alacağı olarak hesabına yazılır."
+                      : "Para, alındığı kasadan ya da bankadan düşülür."
+                  }
+                >
+                  {(props) => (
+                    <SegmentedControl<"back" | "kept">
+                      {...props}
+                      label="Alınan para"
+                      value={money}
+                      onChange={setMoney}
+                      options={[
+                        { value: "back", label: "Geri verdim" },
+                        { value: "kept", label: "Hesabında kalsın" },
+                      ]}
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+            )}
+          </CancelDialog>
         ) : (
           <ConfirmDialog
             isOpen
@@ -681,7 +760,7 @@ const ReturnPage: FC<{
     setSale(id);
     setBack(null);
   };
-  const save = async (): Promise<void> => {
+  const save = async (yes: AcceptedAnswers): Promise<void> => {
     if (way === "exchange") {
       navigation.navigate({
         view: "till",
@@ -698,16 +777,17 @@ const ReturnPage: FC<{
             lines: asked,
           })
         : { due: 0 };
+    const input = {
+      requestId: requestId.current,
+      sale,
+      lines: asked,
+      reason: reason.trim(),
+      staff,
+      ...(due > 0 ? { payments: [{ method: "cash", amount: due }] } : {}),
+    };
     const { id, number } = await call<{ id: string; number: string }>(
       "pos.return.create",
-      {
-        requestId: requestId.current,
-        sale,
-        lines: asked,
-        reason: reason.trim(),
-        staff,
-        ...(due > 0 ? { payments: [{ method: "cash", amount: due }] } : {}),
-      }
+      { ...input, ...yes }
     );
     toast.success(`İade ${number} alındı.`, {
       action: {
@@ -723,6 +803,7 @@ const ReturnPage: FC<{
       testId="return-page"
       isDirty={asked.length > 0}
       saveLabel={way === "exchange" ? "Yeni satışa geç" : "İadeyi al"}
+      hasQuestions
       onSave={save}
       reads={[chosen, preview]}
       onCancel={() => navigation.back()}
@@ -852,7 +933,7 @@ const ReturnPage: FC<{
             {
               key: "customer",
               label: "Kime",
-              render: ({ customerName }) => customerName || "–",
+              render: ({ customerName }) => customerName || "",
             },
             {
               key: "total",

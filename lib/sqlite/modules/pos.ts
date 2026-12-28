@@ -28,7 +28,9 @@ import type { Sales } from "../sales";
 import type { Scan } from "../scan";
 import { usageInput } from "../usages";
 import type { Usages } from "../usages";
-import { CONTACT, SALE_SOURCE } from "../sources";
+import { CONTACT } from "../sources";
+import { withColumns } from "@handijitcom/engine-kit/sqlite";
+import { debtSql, OPEN_DEBT, saleColumns } from "../sale-list";
 import { hit } from "../world";
 import type { RetailWorld, StoredRow } from "../world";
 
@@ -200,6 +202,7 @@ const posModule = (
           offset: 0,
           limit,
         })
+  const saleRecord = withColumns(plainSales, saleColumns(world));
         .rows.map((row) =>
           hit(
             "sale",

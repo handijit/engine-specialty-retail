@@ -5,8 +5,6 @@ import {
   useOpen,
   WriteButton,
 } from "@handijitcom/app-kit/react";
-import { invoiceColumns } from "@handijitcom/domain-commercial-document/react";
-import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
 import { ITEM_DEBT_KINDS } from "@handijitcom/engine-specialty-retail";
 import { DataTable, formatDate, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -15,25 +13,28 @@ import { readColumns } from "../cells";
 import { labelOf, quantity, tableFooter, useRun } from "../kit";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
+import { invoiceTable } from "./InvoicePages";
+import type { InvoiceRow } from "./InvoicePages";
 
 /** The invoices made out to a person. */
 const InvoicesTab = ({ person }: { readonly person: string }): ReactElement => {
   const navigation = useNavigation<Route>();
-  const list = useRows<SalesInvoiceRow>("billing.invoice", {
+  const open = useOpen<Route>();
+  const list = useRows<InvoiceRow>("billing.invoice", {
     filters: { contact: [person] },
   });
   return (
     <TableCard title="Faturalar" {...tableFooter(list)}>
-      <DataTable<SalesInvoiceRow>
+      <DataTable<InvoiceRow>
         label="Faturalar"
         rows={[...list.rows]}
         getRowKey={({ id }) => id}
         isLoading={list.isLoading}
         emptyMessage={list.error ?? "Henüz fatura yok."}
         onRowActivate={({ id }) => navigation.navigate({ view: "invoice", id })}
-        columns={invoiceColumns<SalesInvoiceRow>()
-          .filter(({ key }) => key !== "party_name")
-          .map((column) => ({ ...column, isSortable: false }))}
+        columns={invoiceTable(list.rows, open).filter(
+          ({ key }) => key !== "party_name" && key !== "phone"
+        )}
       />
     </TableCard>
   );
@@ -101,7 +102,15 @@ const HeldTab = ({ person }: { readonly person: string }): ReactElement => {
             render: ({ closed_on }) =>
               closed_on === null ? "Açık" : `Kapandı, ${formatDate(closed_on)}`,
           },
-          { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
+          ...(list.rows.some(({ note }) => note)
+            ? [
+                {
+                  key: "note",
+                  label: "Not",
+                  render: ({ note }: HeldItem) => note ?? "",
+                },
+              ]
+            : []),
           {
             key: "reopen",
             srLabel: "Yeniden aç",

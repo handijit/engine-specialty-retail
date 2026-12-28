@@ -26,7 +26,6 @@ import { VatSection } from "@handijitcom/domain-commercial-document/react";
 import {
   Alert,
   Checkbox,
-  ConfirmDialog,
   DataTable,
   DateField,
   Field,
@@ -48,7 +47,6 @@ import { useState } from "react";
 
 import { readColumns, priceCell, quantityCell, useCellSave } from "../cells";
 import { ActionDialog, CancelDialog } from "../action-dialog";
-import { questionIn } from "../question";
 import { usePrintLabels } from "../devices";
 import { GroupField } from "../groups-field";
 import {
@@ -290,7 +288,6 @@ const HandDialog = ({
           ? { expiresOn: `${dayName}ni seçin.` }
           : {}),
       })}
-      asked={[product, count, lot, expiresOn]}
       onSubmit={async (accept) => {
         await call("purchase.receiving.scan", {
           id: receiving,
@@ -712,14 +709,18 @@ type Dialog =
   | { readonly kind: "line"; readonly line: Line | Extra };
 
 /** A delivery: its goods are read, compared with the document and taken into the stock. */
-const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
+const ReceivingPage: FC<{ readonly id: string; readonly tab?: string }> = ({
+  id,
+  tab,
+}) => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
   const { call, print, term } = useEngine();
   const printLabels = usePrintLabels();
   const readOnly = useReadOnly();
   const { isBusy, run } = useRun();
-  const [tab, setTab] = useState<string | null>(null);
+  const showTab = (next: string): void =>
+    navigation.replace({ view: "receiving", id, tab: next });
   const { ask, asked: dialog, close, closed, round } = useAsked<Dialog>();
   /** The shelf labels these goods still wait for. */
   const labelsOf = async (compared: Compared): Promise<readonly string[]> => {
@@ -751,8 +752,8 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
       })),
     [id]
   );
-  const saveCell = useCellSave(load.reload);
   const write = useAcceptQuestion();
+  const saveCell = useCellSave(load.reload);
   const { data } = load;
   const changed = (): void => {
     close();
@@ -786,8 +787,18 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
   /** What a line's quantity is compared with. */
   const isOfOrder = receiving.source === "order";
   const read = async (code: string): Promise<string> => {
+    let refused: unknown;
     try {
-      const value = await call<Said>("purchase.receiving.scan", { id, code });
+      // Goods past their day are taken only when the user says so.
+      const value = await write((yes) =>
+        call<Said>("purchase.receiving.scan", { id, code, ...yes }).catch(
+          (error: unknown) => {
+            refused = error;
+            throw error;
+          }
+        )
+      );
+      if (value === null) throw refused;
       load.reload();
       return `${value.name}: ${quantity(value.total, value.unit)}`;
     } catch (error) {
@@ -892,13 +903,13 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                 key: "lot",
                 label: "Lot",
                 render: ({ lotNo, serialNo }) =>
-                  [lotNo, serialNo].filter(Boolean).join(" · ") || "–",
+                  [lotNo, serialNo].filter(Boolean).join(" · ") || "",
               },
               {
                 key: "expires",
                 label: "Son tarih",
                 render: ({ expiresOn }) =>
-                  expiresOn === null ? "–" : formatDate(expiresOn),
+                  expiresOn === null ? "" : formatDate(expiresOn),
               },
               {
                 key: "quantity",
@@ -978,7 +989,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
               ]
         }
         activeTabId={tab ?? (isOpen ? "scan" : "document")}
-        onTabChange={setTab}
+        onTabChange={showTab}
         tabs={[
           ...(isOpen ? [scanTab] : []),
           {
@@ -1095,7 +1106,7 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
                           label: "Tutar",
                           isMoney: true,
                           render: ({ amount }) =>
-                            amount === null ? "–" : formatMoney(amount),
+                            amount === null ? "" : formatMoney(amount),
                         },
                         ...(isOpen
                           ? [
@@ -1306,21 +1317,11 @@ const ReceivingPage: FC<{ readonly id: string }> = ({ id }) => {
           compared={compared}
           onClose={close}
           onDone={() => {
-            setTab("document");
             changed();
+            showTab("document");
           }}
         />
       ) : null}
-      <ConfirmDialog
-        isOpen={dialog?.kind === "past"}
-        title="Son tarihi geçmiş"
-        description={dialog?.kind === "past" ? dialog.text : ""}
-        confirmLabel="Yine de al"
-        onClose={close}
-        onConfirm={() =>
-          dialog?.kind === "past" ? takePast(dialog) : undefined
-        }
-      />
       {dialog?.kind === "cancel" ? (
         <CancelDialog
           title="Mal kabulü iptal et"

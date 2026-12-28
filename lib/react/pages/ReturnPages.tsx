@@ -377,7 +377,7 @@ const SupplierReturnPage: FC = () => {
                       {
                         key: "lot",
                         label: "Lot",
-                        render: ({ lotNo }) => lotNo ?? "–",
+                        render: ({ lotNo }) => lotNo ?? "",
                       },
                       {
                         key: "quantity",

@@ -114,13 +114,12 @@ const InstitutionsPage: FC = () => {
             {
               key: "phone",
               label: "Telefon",
-              render: ({ phone }) =>
-                phone === null ? "–" : formatPhone(phone),
+              render: ({ phone }) => (phone === null ? "" : formatPhone(phone)),
             },
             {
               key: "tax_number",
               label: "Vergi no",
-              render: ({ tax_number }) => tax_number ?? "–",
+              render: ({ tax_number }) => tax_number ?? "",
             },
             {
               key: "balance",
@@ -128,7 +127,7 @@ const InstitutionsPage: FC = () => {
               isMoney: true,
               isAlwaysVisible: true,
               render: ({ balance }) =>
-                balance === 0 ? "–" : formatMoney(balance),
+                balance === 0 ? "" : formatMoney(balance),
             },
           ])}
         />

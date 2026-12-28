@@ -167,10 +167,12 @@ const FIELDS = [
 const ClaimList = ({
   frame,
   isNew,
+  patient,
   tab,
 }: {
   readonly frame: Frame;
   readonly isNew: boolean;
+  readonly patient: string | undefined;
   readonly tab: (typeof TABS)[number];
 }): ReactElement => {
   const { call } = useEngine();
@@ -267,7 +269,7 @@ const ClaimList = ({
               {
                 key: "auth",
                 label: "Takip no",
-                render: ({ auth_no }) => auth_no ?? "–",
+                render: ({ auth_no }) => auth_no ?? "",
               },
               {
                 key: "share",
@@ -300,6 +302,7 @@ const ClaimList = ({
           refFilters={INSTITUTIONS}
           initial={{
             claim_on: today(),
+            ...(patient === undefined ? {} : { patient }),
             ...(only === undefined ? {} : { institution: only }),
           }}
           onClose={() => setAdding(false)}
@@ -421,12 +424,12 @@ const NoticeList = ({ frame }: { readonly frame: Frame }): ReactElement => {
                 key: "medicines",
                 label: "İlaç",
                 isAlwaysVisible: true,
-                render: ({ medicines }) => medicines ?? "–",
+                render: ({ medicines }) => medicines ?? "",
               },
               {
                 key: "person",
                 label: "Kişi",
-                render: ({ person }) => person ?? "–",
+                render: ({ person }) => person ?? "",
               },
               {
                 key: "boxes",
@@ -460,10 +463,11 @@ const NoticeList = ({ frame }: { readonly frame: Frame }): ReactElement => {
 };
 
 /** Reçeteler: the prescriptions by where they stand, the İTS notices and the sales' rules. */
-const ClaimsPage: FC<{ readonly tab?: string; readonly isNew?: boolean }> = ({
-  isNew = false,
-  tab = "draft",
-}) => {
+const ClaimsPage: FC<{
+  readonly tab?: string;
+  readonly isNew?: boolean;
+  readonly patient?: string;
+}> = ({ isNew = false, patient, tab = "draft" }) => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
   const counts = useLoad(
@@ -514,7 +518,13 @@ const ClaimsPage: FC<{ readonly tab?: string; readonly isNew?: boolean }> = ({
   ) : current === undefined ? (
     <NoticeList frame={frame} />
   ) : (
-    <ClaimList key={tab} frame={frame} isNew={isNew} tab={current} />
+    <ClaimList
+      key={tab}
+      frame={frame}
+      isNew={isNew}
+      patient={patient}
+      tab={current}
+    />
   );
 };
 
@@ -723,7 +733,6 @@ const CompleteDialog = ({
       fields={SHARE_FIELDS}
       without={["meal_card"]}
       check={() => unsaidShares(shares, needsPrescriber)}
-      values={shares}
       onClose={onClose}
       onPay={async ({ accept, payments, requestId }) => {
         const { change } = await call<{ change: number }>(
@@ -794,7 +803,6 @@ const ApproveDialog = ({
       submitLabel="Kaydet"
       fields={SHARE_FIELDS}
       check={() => unsaidShares(shares, needsPrescriber)}
-      asked={shares}
       onClose={onClose}
       onSubmit={async (accept) => {
         await call("claims.claim.recordManual", {
@@ -1318,7 +1326,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
                         {
                           key: "dosage",
                           label: "Doz",
-                          render: ({ dosage }) => dosage || "–",
+                          render: ({ dosage }) => dosage || "",
                           edit: textCell<Line>({
                             canEdit: () => isOpen,
                             maxLength: 120,
@@ -1330,7 +1338,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
                         {
                           key: "report",
                           label: "Rapor no",
-                          render: ({ reportNo }) => reportNo || "–",
+                          render: ({ reportNo }) => reportNo || "",
                           edit: textCell<Line>({
                             canEdit: () => isOpen,
                             maxLength: 60,

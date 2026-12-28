@@ -113,7 +113,7 @@ const EmployeeList = ({
               {
                 key: "title",
                 label: "Görev",
-                render: ({ title }) => title ?? "–",
+                render: ({ title }) => title ?? "",
               },
               {
                 key: "phone",

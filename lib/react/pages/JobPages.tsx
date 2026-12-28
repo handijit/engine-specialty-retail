@@ -36,6 +36,7 @@ import {
   toast,
   UISize,
   UIVariant,
+  formatPhone,
 } from "@handijitcom/ui";
 import { today } from "@handijitcom/date";
 import type { FC, ReactElement } from "react";
@@ -70,6 +71,7 @@ type Job = {
   readonly number: string;
   readonly contact: string;
   readonly contact_name: string;
+  readonly phone: string | null;
   readonly kind: "repair" | "safekeeping";
   readonly piece: string;
   readonly condition: string | null;
@@ -209,12 +211,6 @@ const JobList = ({
         columns={inCells(
           [
             {
-              key: "number",
-              label: "Fiş no",
-              isAlwaysVisible: true,
-              render: ({ number }) => number,
-            },
-            {
               key: "contact",
               label: "Müşteri",
               isAlwaysVisible: true,
@@ -224,11 +220,37 @@ const JobList = ({
             },
             { key: "piece", label: "Ürün", render: ({ piece }) => piece },
             {
+              key: "wanted",
+              label: "İstenen işlem",
+              render: ({ wanted }) => wanted ?? "",
+            },
+            {
+              key: "quantity",
+              label: "Gram",
+              isNumeric: true,
+              readOnly: "computed" as const,
+              render: ({ quantity: weight }) => quantity(weight, "g"),
+            },
+            {
+              key: "fee",
+              label: "Ücret",
+              isMoney: true,
+              render: ({ fee }) => (fee ? formatMoney(fee) : ""),
+            },
+            {
+              key: "status",
+              label: "Durum",
+              isAlwaysVisible: true,
+              render: ({ status }) => (
+                <Badge of={JOB_STATUSES} value={status} />
+              ),
+            },
+            {
               key: "due_on",
               label: "Teslim günü",
               render: ({ due_on, is_late }) =>
                 due_on === null
-                  ? "–"
+                  ? ""
                   : `${formatDate(due_on)}${is_late ? " (geçti)" : ""}`,
             },
             {
@@ -239,12 +261,21 @@ const JobList = ({
               ),
             },
             {
-              key: "status",
-              label: "Durum",
+              key: "number",
+              label: "Fiş no",
               isAlwaysVisible: true,
-              render: ({ status }) => (
-                <Badge of={JOB_STATUSES} value={status} />
-              ),
+              render: ({ number }) => number,
+            },
+            {
+              key: "received_on",
+              label: "Geliş",
+              render: ({ received_on }) => formatDate(received_on),
+            },
+            {
+              key: "phone",
+              label: "Telefon",
+              readOnly: "page" as const,
+              render: ({ phone }) => (phone === null ? "" : formatPhone(phone)),
             },
           ],
           { number: "page", contact: "page", workshop: "page" }
@@ -296,12 +327,14 @@ const JobsPage: FC<{ readonly tab?: string }> = ({ tab = "open" }) => {
 };
 
 /** Yeni kayıt: whose piece it is, what is wanted, its weight and its day, on one screen. */
-const NewJobPage: FC = () => {
+const NewJobPage: FC<{ readonly contact?: string }> = ({
+  contact: opened = null,
+}) => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
   const isOnScreen = useOnScreen();
   const { customers } = useKinds();
-  const [contact, setContact] = useState<string | null>(null);
+  const [contact, setContact] = useState<string | null>(opened);
   const [kind, setKind] = useState<Job["kind"]>("repair");
   const [texts, setTexts] = useState({ piece: "", condition: "", wanted: "" });
   const [weighed, setWeighed] = useState(UNWEIGHED);
@@ -343,9 +376,9 @@ const NewJobPage: FC = () => {
       title="Yeni kayıt"
       testId="job-page"
       saveLabel="Kaydet"
-      moreLabel={kind === "repair" ? "Taş, ücret ve atölye" : "Taş ve durumu"}
+      moreLabel="Atölye"
       isDirty={
-        contact !== null ||
+        contact !== opened ||
         kind !== "repair" ||
         Object.values(texts).some((text) => text !== "") ||
         weighed !== UNWEIGHED ||
@@ -370,42 +403,26 @@ const NewJobPage: FC = () => {
           kind,
           ...texts,
           ...weighed,
-          workshop,
           dueOn: dueOn === "" ? null : dueOn,
-          fee,
+          // What was written before the kind was changed is no longer on the screen.
+          ...(kind === "repair" ? { workshop, fee } : { wanted: "" }),
         });
         toast.success("Kaydedildi. Fişi yazdırıp müşteriye verin.");
         if (isOnScreen()) navigation.replace({ view: "job", id });
       }}
       more={
-        <FormGrid>
-          {textField("condition", "Taş ve durumu")}
-          {kind === "repair" ? (
-            <>
-              <FormGridItem span={6}>
-                <Field label="Tahmini ücret" hint="KDV dahil">
-                  {(props) => (
-                    <MoneyInput
-                      {...props}
-                      minorDigits={2}
-                      currency="TL"
-                      value={fee}
-                      onChange={setFee}
-                    />
-                  )}
-                </Field>
-              </FormGridItem>
-              <FormGridItem span={6}>
-                <PersonField
-                  label="Atölye"
-                  kinds={["workshop"]}
-                  value={workshop}
-                  onChange={setWorkshop}
-                />
-              </FormGridItem>
-            </>
-          ) : null}
-        </FormGrid>
+        kind === "repair" ? (
+          <FormGrid>
+            <FormGridItem span={6}>
+              <PersonField
+                label="Atölye"
+                kinds={["workshop"]}
+                value={workshop}
+                onChange={setWorkshop}
+              />
+            </FormGridItem>
+          </FormGrid>
+        ) : undefined
       }
     >
       <FormGrid>
@@ -441,6 +458,7 @@ const NewJobPage: FC = () => {
           hint: "22 ayar bilezik gibi",
         })}
         {kind === "repair" ? textField("wanted", "İstenen işlem") : null}
+        {textField("condition", "Taş ve durumu")}
         <FormGridItem span={6}>
           <WeightField
             weighed={weighed}
@@ -462,6 +480,21 @@ const NewJobPage: FC = () => {
             )}
           </Field>
         </FormGridItem>
+        {kind === "repair" ? (
+          <FormGridItem span={6}>
+            <Field label="Tahmini ücret" hint="KDV dahil">
+              {(props) => (
+                <MoneyInput
+                  {...props}
+                  minorDigits={2}
+                  currency="TL"
+                  value={fee}
+                  onChange={setFee}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        ) : null}
       </FormGrid>
     </NewRecordPage>
   );
@@ -513,6 +546,7 @@ const DeliverDialog = ({
           fee: fee ?? 0,
           staff,
           payments,
+          accept,
         });
         toast.success(
           change > 0
@@ -546,7 +580,6 @@ const DeliverDialog = ({
                   minorDigits={2}
                   currency="TL"
                   value={fee}
-          accept,
                   onChange={setFee}
                 />
               )}
@@ -916,7 +949,7 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
                     {
                       key: "reason",
                       label: "Neden",
-                      render: ({ reason }) => reason || "–",
+                      render: ({ reason }) => reason || "",
                     },
                   ])}
                 />

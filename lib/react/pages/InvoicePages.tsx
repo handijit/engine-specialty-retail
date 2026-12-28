@@ -18,7 +18,13 @@ import {
   SalesInvoicePage,
 } from "@handijitcom/domain-commercial-document/react";
 import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
-import { ConfirmDialog, DataTable, toast } from "@handijitcom/ui";
+import {
+  ConfirmDialog,
+  DataTable,
+  toast,
+  formatMoney,
+  formatPhone,
+} from "@handijitcom/ui";
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
@@ -27,11 +33,55 @@ import { listFooter } from "../kit";
 import type { Frame } from "../kit";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
+import type { DataTableColumn } from "@handijitcom/ui";
+import { anyOf, readColumns } from "../cells";
 
-type InvoiceRow = SalesInvoiceRow & { readonly contact: string };
+type InvoiceRow = SalesInvoiceRow & {
+  readonly contact: string;
+  readonly contents: string;
+  readonly phone: string | null;
+};
 type Invoice = InvoiceRow & {
   readonly version: number;
   readonly saleOf: { readonly id: string; readonly number: string } | null;
+};
+
+/** Whose, what of, how much and what is left of it; then its number and its day. */
+const invoiceTable = (
+  rows: readonly InvoiceRow[],
+  open: ReturnType<typeof useOpen<Route>>
+): DataTableColumn<InvoiceRow>[] => {
+  const own = new Map(
+    invoiceColumns<InvoiceRow>().map((column) => [column.key, column])
+  );
+  const of = (key: string): DataTableColumn<InvoiceRow> =>
+    own.get(key) as DataTableColumn<InvoiceRow>;
+  return readColumns<InvoiceRow>("final", [
+    {
+      ...of("party_name"),
+      render: ({ contact, party_name }) => (
+        <Reference text={party_name} onOpen={open("person", contact)} />
+      ),
+    },
+    { key: "contents", label: "Ürünler", render: ({ contents }) => contents },
+    of("payable"),
+    {
+      ...of("open_amount"),
+      render: ({ open_amount }) =>
+        open_amount ? <strong>{formatMoney(open_amount)}</strong> : "",
+    },
+    of("status"),
+    of("number"),
+    of("date"),
+    {
+      key: "phone",
+      label: "Telefon",
+      render: ({ phone }) => (phone === null ? "" : formatPhone(phone)),
+    },
+    ...(anyOf(rows, ({ e_document_number }) => e_document_number)
+      ? [of("e_document_number")]
+      : []),
+  ]).map((column) => ({ ...column, isSortable: false }));
 };
 
 /** Faturalar: what was invoiced, with the e-document of each. */
@@ -66,20 +116,7 @@ const InvoiceList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         getRowKey={({ id }) => id}
         onRowActivate={({ id }) => navigation.navigate({ view: "invoice", id })}
         // The list comes in its own order; no heading sorts it.
-        columns={invoiceColumns<InvoiceRow>().map((column) => ({
-          ...column,
-          isSortable: false,
-          ...(column.key === "party_name"
-            ? {
-                render: ({ contact, party_name }: InvoiceRow) => (
-                  <Reference
-                    text={party_name}
-                    onOpen={open("person", contact)}
-                  />
-                ),
-              }
-            : {}),
-        }))}
+        columns={invoiceTable(list.rows, open)}
       />
     </ListPage>
   );
@@ -260,4 +297,5 @@ const InvoicePage: FC<{ readonly id: string }> = ({ id }) => {
   );
 };
 
-export { InvoiceList, InvoicePage };
+export type { InvoiceRow };
+export { InvoiceList, InvoicePage, invoiceTable };

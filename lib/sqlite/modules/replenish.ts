@@ -35,6 +35,8 @@ import {
   purchaseVat,
 } from "../purchase";
 import type { Purchases } from "../purchase";
+import { withColumns } from "@handijitcom/engine-kit/sqlite";
+import { documentColumns } from "../sale-list";
 import { hit } from "../world";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
 import { csvOf } from "./labels";
@@ -235,6 +237,7 @@ const replenishModule = (
     },
     header: { date: "date", note: "note", delivery_date: "deliveryDate" },
   }) as unknown as RecordService;
+  const allOrders = withColumns(plainOrders, documentColumns(world));
   /** What the documents call where an order stands; what came in part is a final one to them. */
   const STATES: Readonly<Record<string, string>> = {
     completed: "closed",

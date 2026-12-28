@@ -63,6 +63,9 @@ type Supplier = {
   readonly notes: string | null;
   /** Below zero the shop owes them. */
   readonly balance: number;
+  readonly last_work: string;
+  readonly last_total: number | null;
+  readonly last_on: string | null;
 };
 const FIELDS = [
   "name",
@@ -136,33 +139,55 @@ const SuppliersPage: FC = () => {
               render: ({ name }) => name,
             },
             {
-              key: "phone",
-              label: "Telefon",
-              isAlwaysVisible: true,
-              render: ({ phone }) =>
-                phone === null ? "–" : formatPhone(phone),
-            },
-            {
-              key: "tax_number",
-              label: "Vergi no",
-              render: ({ tax_number }) => tax_number ?? "–",
-            },
-            {
-              key: "city",
-              label: "İl",
-              render: ({ city }) => city ?? "–",
-            },
-            {
               key: "balance",
               label: "Borcumuz",
               isMoney: true,
               isAlwaysVisible: true,
               render: ({ balance }) =>
-                balance < 0
-                  ? formatMoney(-balance)
-                  : balance > 0
-                    ? `${formatMoney(balance)} alacağımız`
-                    : "–",
+                balance < 0 ? (
+                  <strong>{formatMoney(-balance)}</strong>
+                ) : balance > 0 ? (
+                  `${formatMoney(balance)} alacağımız`
+                ) : (
+                  ""
+                ),
+            },
+            {
+              key: "last_work",
+              label: "Son gelen mal",
+              readOnly: "computed",
+              render: ({ last_work }) => last_work,
+            },
+            {
+              key: "last_total",
+              label: "Son tutar",
+              isMoney: true,
+              readOnly: "computed",
+              render: ({ last_total }) =>
+                last_total ? formatMoney(last_total) : "",
+            },
+            {
+              key: "last_on",
+              label: "Son mal kabul",
+              readOnly: "computed",
+              render: ({ last_on }) =>
+                last_on === null ? "" : formatDate(last_on),
+            },
+            {
+              key: "phone",
+              label: "Telefon",
+              isAlwaysVisible: true,
+              render: ({ phone }) => (phone === null ? "" : formatPhone(phone)),
+            },
+            {
+              key: "tax_number",
+              label: "Vergi no",
+              render: ({ tax_number }) => tax_number ?? "",
+            },
+            {
+              key: "city",
+              label: "İl",
+              render: ({ city }) => city ?? "",
             },
           ])}
         />
@@ -362,6 +387,7 @@ const TermDialog = ({
 );
 
 type Paper = {
+  readonly contents: string;
   readonly document: string;
   readonly type: "purchase_order" | "purchase_invoice" | "purchase_return";
   readonly number: string | null;
@@ -400,7 +426,6 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const { hasGold } = useSector();
   const opening = useOpeningFields("opening_payable");
   const [round, setRound] = useState(0);
-  const [current, setCurrent] = useState(tab);
   const [dialog, setDialog] = useState<
     "edit" | "term" | "merge" | "remove" | "pay" | "collect" | "gold" | null
   >(null);
@@ -521,8 +546,10 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             onSelect: () => setDialog("remove"),
           },
         ]}
-        activeTabId={current}
-        onTabChange={setCurrent}
+        activeTabId={tab}
+        onTabChange={(next) =>
+          navigation.replace({ view: "supplier", id, tab: next })
+        }
         tabs={[
           {
             id: "summary",
@@ -641,6 +668,11 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                           onOpen={pageOf(paper)}
                         />
                       ),
+                    },
+                    {
+                      key: "contents",
+                      label: "Ürünler",
+                      render: ({ contents }) => contents,
                     },
                     {
                       key: "status",

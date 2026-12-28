@@ -208,15 +208,7 @@ const PriceRuleList = (): ReactElement => (
     label="Fiyat kuralları"
     addLabel="Yeni fiyat kuralı"
     emptyMessage="Kural yoksa her ürün kendi satış fiyatından satılır."
-    fields={[
-      "code",
-      "name",
-      "kind",
-      "rounding",
-      "manual_price",
-      "scopes",
-      "active",
-    ]}
+    fields={["name", "kind", "rounding", "manual_price", "scopes", "active"]}
     spans={RULE_SPANS}
     renderField={RULE_FIELDS}
     columns={[
@@ -374,6 +366,7 @@ const WarehouseList = (): ReactElement => (
     label="Depolar"
     addLabel="Yeni depo"
     emptyMessage="Henüz depo yok."
+    fields={["name", "kind"]}
     columns={[
       {
         key: "name",
@@ -409,7 +402,6 @@ const RestrictionList = (): ReactElement => (
     addLabel="Yeni satış kısıtı"
     emptyMessage="Kısıt yoksa her ürün her saatte satılır."
     fields={[
-      "code",
       "name",
       "kind",
       "scope",
@@ -486,7 +478,7 @@ const LabourList = (): ReactElement => (
         key: "least",
         label: "En düşük milyem",
         isNumeric: true,
-        render: ({ least }) => (least === 0 ? "–" : formatNumber(least)),
+        render: ({ least }) => (least === 0 ? "" : formatNumber(least)),
       },
     ]}
   />

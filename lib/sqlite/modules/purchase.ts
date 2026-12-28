@@ -53,6 +53,8 @@ import {
 import { DOCUMENT_SOURCE } from "../sources";
 import type { AskedLine, Purchases } from "../purchase";
 import type { Scan } from "../scan";
+import { withColumns } from "@handijitcom/engine-kit/sqlite";
+import { documentColumns, toldPage } from "../sale-list";
 import { hit } from "../world";
 import type { RetailWorld, StoredRow, VariantHead } from "../world";
 
@@ -166,6 +168,8 @@ const purchaseModule = (
     save: () => refuse("INVALID", "Mal kabul, Mal kabul başlat ile açılır."),
     remove: () => refuse("WRONG_STATUS", "Mal kabul silinmez; iptal edilir."),
   };
+  const contentsOf = documentColumns(world, "document");
+  const service = withColumns(plain, contentsOf);
 
   // --- Ortak ------------------------------------------------------------------------------
   const documentOf = (row: ReceivingRow): CommercialDocument =>

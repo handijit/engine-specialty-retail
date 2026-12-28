@@ -36,6 +36,7 @@ import {
   toast,
   UISize,
   UIVariant,
+  formatPhone,
 } from "@handijitcom/ui";
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
@@ -297,7 +298,7 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
                     width: "minmax(80px, 1fr)",
                     align: "end",
                     render: (row) =>
-                      row.onOrder === 0 ? "–" : quantity(row.onOrder, row.unit),
+                      row.onOrder === 0 ? "" : quantity(row.onOrder, row.unit),
                   },
                   {
                     key: "quantity",
@@ -581,7 +582,7 @@ const Shortages = ({ frame, onChanged }: TabProps): ReactElement => {
                 isAlwaysVisible: true,
                 render: (row) => quantity(row.quantity),
               },
-              { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
+              { key: "note", label: "Not", render: ({ note }) => note ?? "" },
               {
                 key: "status",
                 label: "Durum",
@@ -635,6 +636,9 @@ const Shortages = ({ frame, onChanged }: TabProps): ReactElement => {
 
 type Order = {
   readonly id: string;
+  /** The names of what it holds. */
+  readonly contents: string;
+  readonly phone: string | null;
   readonly version: number;
   readonly number: string | null;
   readonly date: string;
@@ -699,20 +703,15 @@ const Orders = ({
             ),
           },
           {
-            key: "number",
-            label: "Sipariş no",
-            render: ({ number }) => number ?? "–",
+            key: "contents",
+            label: "Ürünler",
+            render: ({ contents }) => contents,
           },
           {
-            key: "date",
-            label: "Tarih",
-            render: ({ date }) => formatDate(date),
-          },
-          {
-            key: "delivery",
-            label: "Teslim",
-            render: ({ delivery_date }) =>
-              delivery_date === null ? "–" : formatDate(delivery_date),
+            key: "payable",
+            label: "Tutar",
+            isMoney: true,
+            render: ({ payable, unpriced }) => knownTotal(payable, unpriced),
           },
           {
             key: "status",
@@ -723,10 +722,25 @@ const Orders = ({
             ),
           },
           {
-            key: "payable",
-            label: "Tutar",
-            isMoney: true,
-            render: ({ payable, unpriced }) => knownTotal(payable, unpriced),
+            key: "number",
+            label: "Sipariş no",
+            render: ({ number }) => number ?? "",
+          },
+          {
+            key: "date",
+            label: "Tarih",
+            render: ({ date }) => formatDate(date),
+          },
+          {
+            key: "delivery",
+            label: "Teslim",
+            render: ({ delivery_date }) =>
+              delivery_date === null ? "" : formatDate(delivery_date),
+          },
+          {
+            key: "phone",
+            label: "Telefon",
+            render: ({ phone }) => (phone === null ? "" : formatPhone(phone)),
           },
         ])}
       />
@@ -1159,7 +1173,7 @@ const OrderPage: FC<{ readonly id: string }> = ({ id }) => {
                         width: "minmax(110px, 1fr)",
                         align: "end",
                         render: ({ amount }) =>
-                          amount === null ? "–" : formatMoney(amount),
+                          amount === null ? "" : formatMoney(amount),
                       },
                     ]}
                   />

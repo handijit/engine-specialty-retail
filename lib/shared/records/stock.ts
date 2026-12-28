@@ -69,7 +69,7 @@ const WAREHOUSE = defineRecord({
   channel: "stock.warehouse",
   terms: { one: "warehouse", many: "warehouse.plural" },
   fields: {
-    code: { kind: "code", label: "Kod", required: true, search: true },
+    code: { kind: "code", label: "Kod", search: true },
     name: {
       kind: "text",
       label: "Ad",

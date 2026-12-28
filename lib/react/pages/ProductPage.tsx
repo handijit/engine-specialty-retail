@@ -295,24 +295,27 @@ const Movements = ({
         {
           key: "lot",
           label: hasLots ? "Lot" : "Kod",
-          render: ({ lotNo, serialNo }) => serialNo ?? lotNo ?? "–",
+          render: ({ lotNo, serialNo }) => serialNo ?? lotNo ?? "",
         },
         {
           key: "document",
           label: "Belge",
           isAlwaysVisible: true,
-          render: ({ document }) => (
-            <Reference
-              text={document?.label ?? "–"}
-              onOpen={
-                document === null || document.view === null
-                  ? undefined
-                  : open(document.view, document.id)
-              }
-            />
-          ),
+          render: ({ document }) =>
+            document === null ? (
+              ""
+            ) : (
+              <Reference
+                text={document.label}
+                onOpen={
+                  document.view === null
+                    ? undefined
+                    : open(document.view, document.id)
+                }
+              />
+            ),
         },
-        { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
+        { key: "note", label: "Not", render: ({ note }) => note ?? "" },
       ])}
     />
   );
@@ -331,7 +334,6 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const { flags, isLoose, menu } = useProgram();
   const fields = useProductFields();
   const print = usePrintLabels();
-  const [current, setCurrent] = useState(tab);
   const [dialog, setDialog] = useState<Dialog>(null);
   const movements = usePages<Movement>("stock.item.movements", { product: id });
   const lots = useRows<Lot>("stock.lot", { filters: { product: [id] } });
@@ -531,8 +533,10 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             onSelect: () => setDialog("remove"),
           },
         ]}
-        activeTabId={current}
-        onTabChange={setCurrent}
+        activeTabId={tab}
+        onTabChange={(next) =>
+          navigation.replace({ view: "product", id, tab: next })
+        }
         tabs={[
           {
             id: "summary",
@@ -832,7 +836,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                         {
                           key: "shelf",
                           label: "Raf",
-                          render: ({ shelf }) => shelf ?? "–",
+                          render: ({ shelf }) => shelf ?? "",
                         },
                         {
                           key: "quantity",
@@ -871,12 +875,12 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                               {
                                 key: "ref_no",
                                 label: "Künye no",
-                                render: ({ ref_no }: Lot) => ref_no ?? "–",
+                                render: ({ ref_no }: Lot) => ref_no ?? "",
                               },
                               {
                                 key: "origin",
                                 label: "Menşe",
-                                render: ({ origin }: Lot) => origin ?? "–",
+                                render: ({ origin }: Lot) => origin ?? "",
                               },
                             ]
                           : []),

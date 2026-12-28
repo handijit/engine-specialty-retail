@@ -23,7 +23,7 @@ import {
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
 
-import { readColumns, useRecordColumns } from "../cells";
+import { readColumns, useRecordColumns, anyOf } from "../cells";
 import { Link } from "../links";
 import { useBulkPriceRun } from "../bulk-price-run";
 import { usePrintLabels } from "../devices";
@@ -47,6 +47,8 @@ type Product = {
   readonly group: string;
   readonly unit: string;
   readonly sale_price: number | null;
+  readonly purchase_price: number | null;
+  readonly brand: string | null;
   readonly on_hand: number;
   readonly critical: number | null;
   readonly is_critical: boolean;
@@ -165,19 +167,31 @@ const ProductList = ({
               isAlwaysVisible: true,
               render: ({ name }) => name,
             },
-            { key: "code", label: "Kod", render: ({ code }) => code },
             {
-              key: "group",
-              label: "Grup",
-              render: ({ group }) => groups.data?.get(group) ?? "–",
+              key: "sale_price",
+              label: "Satış fiyatı",
+              isMoney: true,
+              isAlwaysVisible: true,
+              render: ({ sale_price }) => price(sale_price),
             },
-            { key: "shelf", label: "Raf", render: ({ shelf }) => shelf ?? "–" },
             {
               key: "on_hand",
               label: "Stok",
               isNumeric: true,
               isAlwaysVisible: true,
               render: ({ on_hand, unit }) => quantity(on_hand, unit),
+            },
+            {
+              key: "state",
+              label: "Durum",
+              render: ({ is_critical, on_hand }: Product) =>
+                on_hand <= 0 ? (
+                  <StatusBadge tone="danger">Bitti</StatusBadge>
+                ) : is_critical ? (
+                  <StatusBadge tone="warning">Kritik stok</StatusBadge>
+                ) : (
+                  <StatusBadge tone="success">Var</StatusBadge>
+                ),
             },
             ...(isCritical
               ? [
@@ -189,27 +203,44 @@ const ProductList = ({
                       quantity(critical ?? 0, unit),
                   },
                 ]
-              : [
-                  {
-                    key: "state",
-                    label: "Durum",
-                    render: ({ is_critical, on_hand }: Product) =>
-                      on_hand <= 0 ? (
-                        <StatusBadge tone="danger">Bitti</StatusBadge>
-                      ) : is_critical ? (
-                        <StatusBadge tone="warning">Kritik stok</StatusBadge>
-                      ) : (
-                        <StatusBadge tone="success">Var</StatusBadge>
-                      ),
-                  },
-                ]),
+              : []),
             {
-              key: "sale_price",
-              label: "Satış fiyatı",
+              key: "purchase_price",
+              label: "Alış fiyatı",
               isMoney: true,
-              isAlwaysVisible: true,
-              render: ({ sale_price }) => price(sale_price),
+              render: ({ purchase_price }) =>
+                purchase_price === null ? "" : price(purchase_price),
             },
+            {
+              key: "group",
+              label: "Grup",
+              render: ({ group }) => groups.data?.get(group) ?? "",
+            },
+            ...(anyOf(list.rows, ({ brand }) => brand)
+              ? [
+                  {
+                    key: "brand",
+                    label: "Marka",
+                    render: ({ brand }: Product) => brand ?? "",
+                  },
+                ]
+              : []),
+            {
+              key: "barcode",
+              label: "Barkod",
+              readOnly: "page" as const,
+              render: ({ barcode }) => barcode ?? "",
+            },
+            ...(anyOf(list.rows, ({ shelf }) => shelf)
+              ? [
+                  {
+                    key: "shelf",
+                    label: "Raf",
+                    render: ({ shelf }: Product) => shelf ?? "",
+                  },
+                ]
+              : []),
+            { key: "code", label: "Kod", render: ({ code }) => code },
           ],
           { name: "page", state: "computed" }
         )}
@@ -646,7 +677,7 @@ const DebtList = ({ frame, onChanged }: TabProps): ReactElement => {
                 label: "Tarih",
                 render: ({ opened_on }) => formatDate(opened_on),
               },
-              { key: "note", label: "Not", render: ({ note }) => note ?? "–" },
+              { key: "note", label: "Not", render: ({ note }) => note ?? "" },
               {
                 key: "slip",
                 srLabel: "Emanet fişi",

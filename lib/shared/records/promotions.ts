@@ -192,7 +192,7 @@ const RESTRICTION = defineRecord({
   channel: "promotions.restriction",
   terms: { one: "restriction", many: "restriction.plural" },
   fields: {
-    code: { kind: "code", label: "Kod", required: true, search: true },
+    code: { kind: "code", label: "Kod", search: true },
     name: {
       kind: "text",
       label: "Ad",

@@ -15,7 +15,6 @@ import { today } from "@handijitcom/date";
 import { DAILY_PRICES } from "@handijitcom/engine-specialty-retail";
 import {
   Checkbox,
-  ConfirmDialog,
   DateField,
   Field,
   FormGridItem,
@@ -34,8 +33,8 @@ import { ActionDialog } from "../action-dialog";
 import { cellText, parseCell } from "../grid-cells";
 import { price, PriceField, useRun } from "../kit";
 import { LabourList } from "../lists";
+import type { Route } from "../routes";
 import { useSector } from "../program-context";
-import { questionIn } from "../question";
 import { PriceRules } from "../rules";
 
 type Daily = {
@@ -76,7 +75,6 @@ const PinDialog = ({
       title={`${row.label} fiyatını sabitle`}
       submitLabel="Kaydet"
       fields={["sell", "reason"]}
-      asked={[isPinned, sell]}
       onClose={onClose}
       check={() => ({
         ...(isPinned && sell === null ? { sell: "Satış fiyatını yazın." } : {}),
@@ -143,7 +141,7 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
   const { call, term } = useEngine();
   const { run } = useRun();
   const [day, setDay] = useState<string>(today());
-  const [current, setCurrent] = useState(tab);
+  const navigation = useNavigation<Route>();
   const { hasGold } = useSector();
   const [pinning, setPinning] = useState<Row | null>(null);
   const write = useAcceptQuestion();
@@ -219,8 +217,10 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
               }
             ).then(load.reload),
         }}
-        activeTabId={current}
-        onTabChange={setCurrent}
+        activeTabId={tab}
+        onTabChange={(next) =>
+          navigation.replace({ view: "prices", tab: next })
+        }
         tabs={[
           {
             id: "day",
@@ -349,19 +349,6 @@ const PricesPage: FC<{ readonly tab?: string }> = ({ tab = "day" }) => {
               ]
             : []),
         ]}
-      />
-      <ConfirmDialog
-        isOpen={doubt !== null}
-        title="Fiyat doğru mu?"
-        description={doubt?.text ?? ""}
-        confirmLabel="Evet, doğru"
-        cancelLabel="Hayır, düzelteceğim"
-        onClose={() => setDoubt(null)}
-        onConfirm={async () => {
-          const { onYes } = doubt as NonNullable<typeof doubt>;
-          setDoubt(null);
-          await onYes();
-        }}
       />
       {pinning === null ? null : (
         <PinDialog

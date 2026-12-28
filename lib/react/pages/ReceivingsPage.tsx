@@ -27,6 +27,7 @@ import {
   SegmentedControl,
   UIVariant,
   toast,
+  formatPhone,
 } from "@handijitcom/ui";
 import type { FC, ReactElement } from "react";
 import { useState } from "react";
@@ -45,6 +46,9 @@ import { Orders } from "./ReplenishPages";
 
 type Receiving = {
   readonly id: string;
+  /** The names of what it holds. */
+  readonly contents: string;
+  readonly phone: string | null;
   readonly number: string | null;
   readonly date: string;
   readonly supplier: string;
@@ -226,15 +230,15 @@ const Deliveries = ({
             ),
           },
           {
-            key: "number",
-            label: "Belge no",
-            render: ({ number }) => number ?? "–",
+            key: "contents",
+            label: "Ürünler",
+            render: ({ contents }) => contents,
           },
           {
-            key: "date",
-            label: "Tarih",
-            isAlwaysVisible: true,
-            render: ({ date }) => formatDate(date),
+            key: "payable",
+            label: "Tutar",
+            isMoney: true,
+            render: ({ payable, unpriced }) => knownTotal(payable, unpriced),
           },
           {
             key: "status",
@@ -245,10 +249,20 @@ const Deliveries = ({
             ),
           },
           {
-            key: "payable",
-            label: "Tutar",
-            isMoney: true,
-            render: ({ payable, unpriced }) => knownTotal(payable, unpriced),
+            key: "number",
+            label: "Belge no",
+            render: ({ number }) => number ?? "",
+          },
+          {
+            key: "date",
+            label: "Tarih",
+            isAlwaysVisible: true,
+            render: ({ date }) => formatDate(date),
+          },
+          {
+            key: "phone",
+            label: "Telefon",
+            render: ({ phone }) => (phone === null ? "" : formatPhone(phone)),
           },
         ])}
       />

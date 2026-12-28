@@ -60,6 +60,14 @@ const fieldsOf = ({ contactKinds, currencies }: ContactProfile): FieldMap => ({
     "preferred_channel",
     "source"
   ),
+  last_work: { kind: "text", label: "Son işlem", readOnly: true },
+  last_total: {
+    kind: "number",
+    label: "Son işlem tutarı",
+    scale: "kurus",
+    readOnly: true,
+  },
+  last_on: { kind: "date", label: "Son işlem tarihi", readOnly: true },
   notes: { kind: "text", label: "Not", multiline: true, maxLength: 1_000 },
 });
 
@@ -88,7 +96,17 @@ const contactRecord = (profile: ContactProfile): RecordDefinition =>
     },
     import: { duplicates: ["phone", "tax_number"] },
     export: {
-      columns: ["name", "kind", "tax_number", "tax_office", "phone", "balance"],
+      columns: [
+        "name",
+        "kind",
+        "tax_number",
+        "tax_office",
+        "phone",
+        "balance",
+        "last_work",
+        "last_total",
+        "last_on",
+      ],
     },
   }) as unknown as RecordDefinition;
 

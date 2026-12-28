@@ -250,7 +250,6 @@ const BuybackPage: FC = () => {
           operation="purchase"
           total={total}
           contact={contact}
-          values={items.map(({ goods, offer }) => [goods, offer])}
           person={term("customer").toLocaleLowerCase("tr-TR")}
           onClose={() => setPaying(false)}
           onPay={async ({ accept, identity, payments, requestId }) => {

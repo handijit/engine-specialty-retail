@@ -11,6 +11,7 @@ import {
   useNavigation,
   useOpen,
   WriteButton,
+  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import { COUNT_STATUSES, OUTPUT } from "@handijitcom/engine-specialty-retail";
 import {
@@ -335,7 +336,9 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const { call, excel, print } = useEngine();
   const { isBusy, run } = useRun();
   const { isReading, readLines } = useSheet();
-  const [current, setCurrent] = useState(tab);
+  const isOnScreen = useOnScreen();
+  const showTab = (next: string): void =>
+    navigation.replace({ view: "count", id, tab: next });
   const {
     ask,
     asked: dialog,
@@ -432,7 +435,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
       { done, onUndone: load.reload }
     );
     changed();
-    if (status === "reviewing") setCurrent("difference");
+    if (status === "reviewing" && isOnScreen()) showTab("difference");
   };
   const scanTab = {
     id: "scan",
@@ -610,8 +613,8 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                 },
               ]),
         ]}
-        activeTabId={current ?? (isOpen ? "scan" : "difference")}
-        onTabChange={setCurrent}
+        activeTabId={tab ?? (isOpen ? "scan" : "difference")}
+        onTabChange={showTab}
         tabs={[
           ...(isOpen ? [scanTab] : []),
           {

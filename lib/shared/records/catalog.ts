@@ -131,7 +131,7 @@ const PRODUCT = defineRecord({
       max: 1_000,
       grouping: false,
       visibleWhen: { field: "gold", is: ["jewel", "scrap"] },
-      help: "Boşsa ayarın milyemi kullanılır.",
+      help: "Binde kaçı saf altın: 22 ayar 916'dır. Boşsa ayarınki kullanılır.",
     },
     price_key: {
       kind: "choice",

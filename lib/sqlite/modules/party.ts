@@ -21,7 +21,10 @@ import type { PeopleAccounts } from "../account";
 import { keptBy } from "../card-follow";
 import { createHandDebts } from "../hand-debt";
 import { IN, page, refuse } from "../kit";
-import { SCRAP_SOURCE } from "../sources";
+import { withColumns } from "@handijitcom/engine-kit/sqlite";
+import { contactColumns, OPEN_DEBT, saleColumns, toldPage } from "../sale-list";
+import { askingOfTwins } from "../same-person";
+import { CHARGE_SOURCE, SCRAP_SOURCE } from "../sources";
 import { hit } from "../world";
 import type { RetailWorld } from "../world";
 
@@ -92,7 +95,14 @@ const partyModule = (
     contacts.get(contact) ?? refuse("NOT_FOUND", "Kişi bulunamadı.");
 
   return {
-    ...record(program.contact as never, contacts),
+    ...askingOfTwins(
+      record(
+        program.contact as never,
+        withColumns(contacts, contactColumns(world))
+      ),
+      "party.contact:save",
+      party
+    ),
     ...operationTable(operations, "party", {
       "party.account.state": operation({
         input: z.object({ contact: IN.id }),

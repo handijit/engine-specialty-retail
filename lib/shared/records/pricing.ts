@@ -38,7 +38,7 @@ const PRICE_RULE = defineRecord({
   channel: "pricing.rule",
   terms: { one: "priceRule", many: "priceRule.plural" },
   fields: {
-    code: { kind: "code", label: "Kod", required: true, search: true },
+    code: { kind: "code", label: "Kod", search: true },
     name: {
       kind: "text",
       label: "Ad",
@@ -169,7 +169,7 @@ const LABOUR = defineRecord({
       required: true,
       min: 0,
       max: 10_000,
-      help: "Takının ayar milyeminin üstüne eklenir.",
+      help: "İşçilik, binde has olarak. 20 yazarsanız 10 gram takıya 0,2 gram has eklenir.",
     },
     least: {
       kind: "integer",
@@ -193,7 +193,7 @@ const LABOUR = defineRecord({
   },
 });
 
-/** The jewels are priced by their fine gold: this one is written down, nothing is worked out of it. */
+/** Goods of this carat are priced by their fine gold: it is written down, nothing is worked out of it. */
 const NOTE_ONLY = "Yalnız bilgi; satış ve alış has altından hesaplanır";
 
 /** What the shop writes a price for every day: gold by its gram, the coins and the currencies. */
@@ -204,7 +204,11 @@ const DAILY_PRICES = Object.freeze([
     hint: "Takı satışı ve hurda alımı bundan hesaplanır",
   },
   { key: "gold.exchange", label: "Has altın, Borsa İstanbul kapanışı (gram)" },
-  { key: "gold.22", label: "22 ayar (gram)", hint: NOTE_ONLY },
+  {
+    key: "gold.22",
+    label: "22 ayar (gram)",
+    hint: "22 ayar takı ve hurda bundan hesaplanır; boşsa has altından",
+  },
   { key: "gold.14", label: "14 ayar (gram)", hint: NOTE_ONLY },
   { key: "coin.gram", label: "Gram altın" },
   { key: "coin.quarter", label: "Çeyrek altın" },

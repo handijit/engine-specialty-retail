@@ -41,6 +41,8 @@ import { goldOf } from "../sales";
 import type { Sales } from "../sales";
 import { SALE_SOURCE, SCRAP_SOURCE } from "../sources";
 import type { Till } from "../till";
+import { withColumns } from "@handijitcom/engine-kit/sqlite";
+import { documentColumns } from "../sale-list";
 import type { RetailWorld } from "../world";
 
 const [SALES_INVOICE, SALES_RETURN] = SALES_INVOICE_TYPES;
@@ -341,7 +343,10 @@ const billingModule = (
   return {
     ...world.record(
       INVOICE as never,
-      invoiceRecord as unknown as RecordService
+      withColumns(
+        invoiceRecord as unknown as RecordService,
+        documentColumns(world)
+      )
     ),
     ...world.record(
       NUMBER_SERIES as never,

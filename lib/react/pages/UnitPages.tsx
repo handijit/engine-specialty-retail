@@ -189,7 +189,7 @@ const UnitList = ({
               {
                 key: "shelf",
                 label: "Raf",
-                render: ({ shelf }) => shelf ?? "–",
+                render: ({ shelf }) => shelf ?? "",
               },
               {
                 key: "status",
@@ -287,13 +287,15 @@ type Movement = {
 };
 
 /** One piece: its weight and cost, whether it can be sold, and where it has been. */
-const UnitPage: FC<{ readonly id: string }> = ({ id }) => {
+const UnitPage: FC<{ readonly id: string; readonly tab?: string }> = ({
+  id,
+  tab = "summary",
+}) => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
   const { call, term } = useEngine();
   const { run } = useRun();
   const print = usePrintLabels();
-  const [current, setCurrent] = useState("summary");
   const [dialog, setDialog] = useState<"edit" | "remove" | null>(null);
   const load = useLoad(async () => {
     const unit = await call<Unit>("stock.unit:get", id);
@@ -348,8 +350,10 @@ const UnitPage: FC<{ readonly id: string }> = ({ id }) => {
             onSelect: () => setDialog("remove"),
           },
         ]}
-        activeTabId={current}
-        onTabChange={setCurrent}
+        activeTabId={tab}
+        onTabChange={(next) =>
+          navigation.replace({ view: "unit", id, tab: next })
+        }
         tabs={[
           {
             id: "summary",
