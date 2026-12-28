@@ -19,6 +19,7 @@ import { z } from "zod";
 
 import type { PeopleAccounts } from "../account";
 import { keptBy } from "../card-follow";
+import { createHandDebts } from "../hand-debt";
 import { IN, page, refuse } from "../kit";
 import { SCRAP_SOURCE } from "../sources";
 import { hit } from "../world";
@@ -98,6 +99,12 @@ const partyModule = (
         run: ({ contact }) =>
           heldBy(contact).map(({ id }) => ({
             ...accounts.state(id),
+  const handDebts = createHandDebts({
+    data,
+    ledger,
+    source: CHARGE_SOURCE,
+    today: clock.today,
+  });
             debts: accounts.openDebts(id).map((debt) => ({
               movement: debt.movement.id,
               label: debt.label,
@@ -143,6 +150,28 @@ const partyModule = (
           overdue: z.boolean().default(false),
           currency: currency.default("TRY"),
           ...page,
+      "party.charge": operation({
+        input: z.object({ contact: IN.id, ...DEBT }),
+        write: true,
+        run: ({ contact, ...input }) =>
+          handDebts.write(world.accountOf(contact), input),
+      }),
+      "party.charge.change": operation({
+        input: z.object({ debt: IN.id, ...DEBT, accept: IN.accept }),
+        write: true,
+        run: ({ accept: accepted, debt, ...input }) =>
+          handDebts.change(debt, input, accepted),
+      }),
+      // What it was comes back with it: "Geri al" writes it again with `party.charge.change`.
+      "party.charge.reverse": operation({
+        input: z.object({ debt: IN.id, accept: IN.accept }),
+        write: true,
+        run: ({ accept: accepted, debt }) => handDebts.reverse(debt, accepted),
+      }),
+      "party.charge.get": operation({
+        input: z.object({ debt: IN.id }),
+        run: ({ debt }) => handDebts.get(debt),
+      }),
         }),
         run: ({ currency: code, limit, offset, overdue, search }) => {
           const found = ledger.debtors({
