@@ -24,7 +24,17 @@ const REPORTS = join(import.meta.dirname, "../qa-report");
 const START = { company: "Demir Market", isSample: true };
 
 /** A way to pay and what card companies are still to pay out, by their names in ux/specialty-retail.md section 6. */
-const ALLOW = [...DEFAULT_ALLOW, "Kart alacağı", "Yemek kartı"];
+const ALLOW = [
+  ...DEFAULT_ALLOW,
+  "Kart alacağı",
+  "Yemek kartı",
+  /^Nakit, Kart$/u,
+  // The firm's own, at a bank.
+  /^Banka hesapları$/u,
+  /^Banka hesabı ekle$/u,
+  // The letter a customer confirms their account with.
+  /^Hesabı onaylatma yazısı$/u,
+];
 
 /** The shop's own money (TASARIM section 9 speaks of people): what a till holds, what came and went. */
 const MONEY_SCREENS = [
@@ -34,10 +44,21 @@ const MONEY_SCREENS = [
   "Rapor: Ödeme türü dağılımı",
 ];
 
-/** Where a control lands that is not named like its screen: the boxes of Bugün. */
+/** Where a control lands that is not named like its screen. */
 const LANDINGS: readonly (readonly [RegExp, string])[] = [
   [/^Reçete karşıla/u, "Reçeteler"],
   [/^Bugünkü satış/u, "Kasa"],
+  // The figures at the foot, shown or hidden.
+  [/^(?:Kasa|Banka) (?=[-−\d•])/u, "Kasa"],
+  [/^Alacak (?=[-−\d•])/u, "Kişiler"],
+  [/^Borç (?=[-−\d•])/u, "Tedarikçiler"],
+  [/^Kurum alacağı(?=\s|$)/u, "Kurumlar"],
+  [/^Kritik stok(?=\s|$)/u, "Ürünler"],
+  [/^Miadı (?=\p{L})/u, "Ürünler"],
+  // The names of open records, where they are not their page's heading.
+  [/^RC\d+ ·/u, "Reçeteler"],
+  [/^TE\d+ ·/u, "Tamir ve emanet"],
+  [/^\d{2}\.\d{4}$/u, "Dönem sonu"],
 ];
 const TARGETS = new Proxy<Record<string, string>>(
   {},

@@ -30,9 +30,11 @@ const SETTINGS = [
   "Lisans",
 ] as const;
 
+/** A button by its name, the names of the open tabs left out. */
 const click = (page: Page, name: string | RegExp) =>
   page
-    .getByRole("button", { name, exact: typeof name === "string" })
+    .locator(":not(.hd-tab-strip *)")
+    .and(page.getByRole("button", { name, exact: typeof name === "string" }))
     .first()
     .click();
 const choose = async (page: Page, name: string): Promise<void> => {
@@ -45,10 +47,23 @@ const steps =
   async (page: QaPage): Promise<void> => {
     for (const step of all) await step(asPage(page));
   };
+/** The page's first tab: a page left open behind comes back on the tab it was left on. */
+const firstTab: Step = async (page) => {
+  const first = page
+    .locator(".hd-app-shell__content")
+    .filter({ visible: true })
+    .getByRole("tablist")
+    .first()
+    .getByRole("tab")
+    .first();
+  if ((await first.count()) > 0) await first.click();
+};
 const at =
   (item: string): Step =>
-  (page) =>
-    menu(page, item);
+  async (page) => {
+    await menu(page, item);
+    await firstTab(page);
+  };
 const tab =
   (name: RegExp): Step =>
   (page) =>
@@ -167,7 +182,7 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Ürün",
-    open: steps(at("Ürünler"), row(/Çay 1 kg/)),
+    open: steps(at("Ürünler"), row(/Çay 1 kg/), tab(/^Özet/)),
     tabs: ["Özet", "Stok ve lotlar", "Fiyat geçmişi", "Hareketler"],
     dialogs: [
       dialog("Yeni barkod"),
@@ -178,7 +193,7 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Lotlu ürün",
-    open: steps(at("Ürünler"), row(/Günlük süt/)),
+    open: steps(at("Ürünler"), row(/Günlük süt/), tab(/^Özet/)),
     tabs: ["Özet", "Stok ve lotlar"],
     dialogs: [more("Stok gir")],
   },
@@ -234,7 +249,7 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Açık mal kabul",
-    open: steps(at("Mal kabul"), row(/Ova Süt/)),
+    open: steps(at("Mal kabul"), row(/Ova Süt/), tab(/^Okutma/)),
     tabs: ["Okutma", "Belge"],
     dialogs: [dialog("Elle ekle"), dialog("Kesinleştir")],
   },
@@ -260,7 +275,7 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Sipariş önerisi",
-    open: { menu: "Sipariş önerisi" },
+    open: steps(at("Sipariş önerisi")),
     tabs: ["Öneri", "Eksikler", "Siparişler", "Alış koşulları"],
     dialogs: [
       dialog("Süz"),
@@ -283,7 +298,7 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Takılar",
-    open: { menu: "Takılar" },
+    open: steps(at("Takılar")),
     tabs: ["Vitrinde", "Satıldı", "Eritmeye ayrılan", "Tümü"],
     dialogs: [dialog("Yeni takı")],
   },
@@ -294,7 +309,7 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Fiyatlar",
-    open: { menu: "Fiyatlar" },
+    open: steps(at("Fiyatlar")),
     tabs: ["Günün fiyatı", "İşçilik tablosu"],
     dialogs: [
       {
@@ -381,14 +396,14 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Reçeteler",
-    open: { menu: "Reçeteler" },
+    open: steps(at("Reçeteler")),
     tabs: ["Taslak", "Onaylı", "Reddedilen", "Tümü", "İTS bildirimleri"],
     dialogs: [dialog("Yeni reçete")],
   },
   ...panels("Reçeteler", [["Kurallar"]]),
   {
     name: "Taslak reçete",
-    open: steps(at("Reçeteler"), row(/Hasan Çelik/)),
+    open: steps(at("Reçeteler"), row(/Hasan Çelik/), tab(/^İlaçlar/)),
     tabs: ["İlaçlar", "Bilgiler"],
     dialogs: [dialog("Tamamla"), dialog("İlaç ekle")],
   },
@@ -398,7 +413,7 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Kişiler",
-    open: { menu: "Kişiler" },
+    open: steps(at("Kişiler")),
     tabs: [
       "Müşteriler",
       "Borçlular",
@@ -411,7 +426,12 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Kişi",
-    open: steps(at("Kişiler"), tab(/^Müşteriler/), row(/Hasan Çelik/)),
+    open: steps(
+      at("Kişiler"),
+      tab(/^Müşteriler/),
+      row(/Hasan Çelik/),
+      tab(/^Özet/)
+    ),
     tabs: [
       "Özet",
       "Hesap dökümü",
@@ -425,7 +445,7 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Kampanyalar",
-    open: { menu: "Kampanyalar" },
+    open: steps(at("Kampanyalar")),
     tabs: ["Etkin", "Gelecek", "Biten", "Tümü"],
     dialogs: [dialog("Yeni kampanya")],
   },
@@ -451,13 +471,13 @@ const SCREENS: readonly Screen[] = [
   { name: "Kurum", open: steps(at("Kurumlar"), row(/SGK/)) },
   {
     name: "Buzdolapları",
-    open: { menu: "Buzdolapları" },
+    open: steps(at("Buzdolapları")),
     tabs: ["Sıcaklık kayıtları", "Buzdolapları"],
     dialogs: [dialog("Sıcaklık gir")],
   },
   {
     name: "Personel",
-    open: { menu: "Personel" },
+    open: steps(at("Personel")),
     tabs: ["Çalışan", "Ayrılan", "Tümü"],
     dialogs: [dialog("Yeni personel")],
   },

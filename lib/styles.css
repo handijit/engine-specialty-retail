@@ -28,6 +28,11 @@
   justify-content: flex-end;
 }
 
+/* A group picked over a table: its name is read whole. */
+.retail-group-filter {
+  width: 240px;
+}
+
 /* The line over a table while its rows are chosen. */
 .retail-chosen {
   display: flex;

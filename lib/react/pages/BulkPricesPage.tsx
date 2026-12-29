@@ -351,7 +351,11 @@ const ByMargin: FC = () => {
   return (
     <TableCard
       title="Önerilen fiyatlar"
-      toolbar={<GroupField value={group} onChange={setGroup} />}
+      toolbar={
+        <div className="retail-group-filter">
+          <GroupField value={group} onChange={setGroup} />
+        </div>
+      }
       {...cutFooter(
         rows.length,
         load.data?.total ?? 0,
