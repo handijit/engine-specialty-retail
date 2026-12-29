@@ -155,7 +155,11 @@ it("takes a wrong collection back from the person's own account", async () => {
   fireEvent.click(await screen.findByText("Ayşe Yılmaz"));
   await settled();
   await press("tab", /^Hesap/u);
-  await press("button", /^Tahsilat/u);
+  const paid = (await screen.findAllByRole("row")).find(({ textContent }) =>
+    textContent.includes("Tahsilat")
+  );
+  fireEvent.click(paid as HTMLElement);
+  await settled();
   await press("button", "Tahsilatı iptal et");
   const ask = await dialog("Tahsilat iptal edilsin mi?");
   fireEvent.click(

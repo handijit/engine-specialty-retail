@@ -138,7 +138,9 @@ describe("a debt collected", () => {
       ...asked,
       params: { currency: "TRY", from: "2026-12-01", to: "2026-12-31" },
     });
-    expect(html).toContain(`Satış ${sale.number}`);
+    expect(html).toMatch(
+      new RegExp(`>Satış</td>[^]*?${String(sale.number)}`, "u")
+    );
     expect(headingOf(html)).toEqual(["Hesap dökümü"]);
     expect(
       shop.call<{ tables: object[] }>("outputs.excel", asked).tables
@@ -172,14 +174,16 @@ describe("a supplier's statement", () => {
       ].map(([, word]) => word ?? "");
     expect(columnsOf(supplier.id)).toEqual([
       "Tarih",
-      "Belge",
+      "Tür",
+      "No",
       "Ödenen",
       "Alacak",
       "Kalan",
     ]);
     expect(columnsOf(person(shop).id)).toEqual([
       "Tarih",
-      "Belge",
+      "Tür",
+      "No",
       "Borç",
       "Ödenen",
       "Kalan borç",

@@ -308,7 +308,11 @@ describe("the sample shop", () => {
         );
         // A refusal is an answer; what the database says itself is thrown.
         try {
-          shop.answer(`${channel}:save`, values);
+          shop.answer(`${channel}:save`, {
+            ...values,
+            // The one question of a second card, already answered.
+            ...(channel === "party.contact" ? { accept: ["same_person"] } : {}),
+          });
           copied += 1;
         } catch (error) {
           raw.push(`${channel}: ${(error as Error).message}`);

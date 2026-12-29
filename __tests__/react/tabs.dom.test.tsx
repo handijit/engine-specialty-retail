@@ -10,7 +10,7 @@ import {
 import { expect, it } from "vitest";
 
 import { openPharmacy } from "../support/pharmacy";
-import { press, settled, show } from "../support/program";
+import { onView, press, settled, show } from "../support/program";
 import { ONE, openShop } from "../support/shop";
 import type { Shop } from "../support/shop";
 
@@ -18,6 +18,12 @@ const choose = async (name: string): Promise<void> => {
   await press("button", "Diğer işlemler");
   fireEvent.click(await screen.findByRole("menuitem", { name }));
   await settled();
+};
+/** Opens a record from the list on view. */
+const pick = async (name: string): Promise<void> => {
+  await screen.findAllByRole("cell", { name: new RegExp(name, "u") });
+  const [found] = onView(screen.getAllByText(name));
+  fireEvent.click(found as HTMLElement);
 };
 const dialogs = (): number => screen.queryAllByRole("dialog").length;
 
@@ -44,7 +50,8 @@ it("opens the prescription of a patient as often as it is asked for", async () =
   show(openPharmacy());
   const open = async (): Promise<void> => {
     await press("link", "Kişiler");
-    fireEvent.click(await screen.findByRole("link", { name: "Elif Kara" }));
+    await press("tab", /^Müşteriler/u);
+    await pick("Elif Kara");
     await settled();
     await choose("Yeni reçete");
   };
@@ -69,7 +76,8 @@ it("opens the prescription of a patient as often as it is asked for", async () =
 it("leaves the list in the place of a deleted record", async () => {
   show(openPharmacy());
   await press("link", "Kişiler");
-  fireEvent.click(await screen.findByRole("link", { name: "Elif Kara" }));
+  await press("tab", /^Müşteriler/u);
+  await pick("Elif Kara");
   await settled();
   await choose("Sil");
   await press("button", "Kaydı sil");

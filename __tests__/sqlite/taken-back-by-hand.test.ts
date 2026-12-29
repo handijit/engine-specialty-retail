@@ -273,7 +273,7 @@ describe("money handed back from a till that holds less", () => {
     // Nothing of it was written.
     expect(held("Kasa")).toBe(tl(30));
     expect(call("pos.sale.detail", { sale: input.cart })).toMatchObject({
-      sale: { status: "completed" },
+      sale: { status: "paid" },
     });
     call("pos.cart.void", { ...input, accept: ["insufficient_balance"] });
     expect(held("Kasa")).toBe(tl(-70));

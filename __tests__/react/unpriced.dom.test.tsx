@@ -2,11 +2,13 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 
-import { press, settled, show } from "../support/program";
+import { onView, press, settled, show } from "../support/program";
 import { ONE, openShop } from "../support/shop";
 
 const rowOf = (name: string): HTMLElement =>
-  screen.getByText(name).closest("[role=row], tr") as HTMLElement;
+  onView(screen.getAllByText(name))[0]?.closest(
+    "[role=row], tr"
+  ) as HTMLElement;
 
 it("shows a suggested product without a price as one, in its total and its order too", async () => {
   const shop = openShop();
@@ -39,5 +41,7 @@ it("shows a suggested product without a price as one, in its total and its order
   await settled();
   expect(await screen.findByTestId("order")).toBeTruthy();
   expect(rowOf("Çay").textContent).not.toContain("0,00");
-  expect(screen.getByText(/24,00 TL · 1 ürünün fiyatı yok/u)).toBeTruthy();
+  expect(
+    onView(screen.getAllByText(/24,00 TL · 1 ürünün fiyatı yok/u))
+  ).toHaveLength(1);
 });

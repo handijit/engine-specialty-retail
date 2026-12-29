@@ -102,6 +102,10 @@ const type = async (
   await settled();
 };
 
+/** Of what was found, what is on view: the tabs behind stay in the page, undrawn. */
+const onView = <Found extends Element>(found: readonly Found[]): Found[] =>
+  found.filter((each) => each.closest('[style*="none"]') === null);
+
 /** What the user reads: the tabs behind the one on view stay in the page, undrawn. */
 const shownText = (from: Element = document.body): string =>
   [...from.childNodes]
@@ -114,4 +118,4 @@ const shownText = (from: Element = document.body): string =>
     )
     .join("");
 
-export { ENDED, press, rowsIn, settled, show, type, shownText };
+export { ENDED, onView, press, rowsIn, settled, show, type, shownText };

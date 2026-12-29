@@ -80,7 +80,7 @@ const createAccounts = ({
       `SELECT CASE d.type WHEN 'purchase_return' THEN 'Alış iadesi' ELSE 'Alış faturası' END AS type,
           COALESCE(NULLIF(d.external_ref, ''), d.number) AS number,
           (SELECT json_group_array(n.description) FROM (SELECT description FROM commercialdocument_line
-            WHERE document_id = d.id ORDER BY position) n) AS names,
+            WHERE document_id = d.id AND deleted_at IS NULL ORDER BY position) n) AS names,
           CASE WHEN r.id IS NOT NULL THEN 'receiving' WHEN l.id IS NOT NULL THEN 'return-list' ELSE 'purchase' END
             AS document,
           COALESCE(r.id, l.id, d.id) AS documentId

@@ -1,12 +1,12 @@
 // A button that works with a list waits for it: pressed before the answer it would write from
 // nothing, or from the list asked for before.
 import { DAILY_PRICES } from "@handijitcom/engine-specialty-retail";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import { CODES, openPharmacy } from "../support/pharmacy";
 import { openJeweller } from "../support/jeweller";
-import { press, settled, show } from "../support/program";
+import { onView, press, settled, show } from "../support/program";
 import { ONE, openShop } from "../support/shop";
 import type { Row, Shop } from "../support/shop";
 import { cash, openCounter } from "../support/till";
@@ -83,8 +83,7 @@ it("changes no price by a rate whose prices were not seen", async () => {
   await choose("Toplu fiyat değiştir");
   write(/^Marka/u, "Ova");
   write(/^Oran/u, "10");
-  await screen.findByText("Süt");
-  expect(isOpen("Fiyatları değiştir")).toBe(true);
+  await waitFor(() => expect(isOpen("Fiyatları değiştir")).toBe(true));
   program.hold();
   write(/^Oran/u, "50");
   await settled();
@@ -342,7 +341,7 @@ it("starts a receipt of an order only once the order is read", async () => {
   await press("button", "Mal kabul başlat");
   expect(isOpen("Ürünleri okutmaya geç")).toBe(false);
   // An order still read is not one without a number or a supplier.
-  expect(screen.queryByText("–")).toBeNull();
+  expect(onView(screen.queryAllByText("–"))).toHaveLength(0);
   await press("button", "Ürünleri okutmaya geç");
   expect(shop.rows("purchase.receiving")).toHaveLength(0);
   await program.letGo();
@@ -357,9 +356,18 @@ it("takes gold for a sale only at what the grams on the screen are worth", async
   const program = showHolding(shop, "pos.goods.value");
   await press("link", "Kasa");
   await press("button", /^Nakit/u);
-  const [way] = screen
-    .getAllByRole("combobox")
-    .filter((each) => each.textContent.includes("Nakit"));
+  // The ways to pay come after the window.
+  const way = await waitFor(() => {
+    const found = screen
+      .getAllByRole("combobox")
+      .find((each) =>
+        `${each.textContent}${(each as HTMLInputElement).value}`.includes(
+          "Nakit"
+        )
+      );
+    expect(found).toBeDefined();
+    return found;
+  });
   fireEvent.click(way as HTMLElement);
   fireEvent.click(await screen.findByRole("option", { name: /^Hurda/u }));
   await settled();

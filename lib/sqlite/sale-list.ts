@@ -18,8 +18,8 @@ const OPEN_DEBT = `COALESCE(${debtSql("o.open_amount")}, 0)`;
 
 /** What a sale held, how it was paid, what was paid of it and whose phone rings. */
 const SALE_MORE = `SELECT t.id AS id, c.phone_e164 AS phone,
-    (SELECT json_group_array(l.name) FROM (SELECT name FROM pos_cart_line
-      WHERE cart_id = t.id AND deleted_at IS NULL ORDER BY seq) l) AS names,
+    (SELECT json_group_array(named.name) FROM (SELECT name FROM pos_cart_line
+      WHERE cart_id = t.id AND deleted_at IS NULL ORDER BY seq) named) AS names,
     (SELECT json_group_array(DISTINCT p.method) FROM pos_payment p
       WHERE p.cart_id = t.id AND p.reverses_id IS NULL AND p.deleted_at IS NULL) AS methods,
     CASE WHEN t.kind = 'sale' AND t.status = 'completed' THEN MAX(0, t.total - ${OPEN_DEBT}
@@ -52,10 +52,10 @@ const CONTACT_MORE = `WITH last AS (
   )
   SELECT last.id AS id, COALESCE(t.business_day, d.date) AS last_on,
     COALESCE(t.total, d.payable_amount) AS last_total,
-    (SELECT json_group_array(l.name) FROM (SELECT name FROM pos_cart_line
-      WHERE cart_id = t.id AND deleted_at IS NULL ORDER BY seq) l) AS sold,
+    (SELECT json_group_array(named.name) FROM (SELECT name FROM pos_cart_line
+      WHERE cart_id = t.id AND deleted_at IS NULL ORDER BY seq) named) AS sold,
     (SELECT json_group_array(n.description) FROM commercialdocument_line n
-      WHERE n.document_id = d.id) AS bought
+      WHERE n.document_id = d.id AND n.deleted_at IS NULL) AS bought
   FROM last LEFT JOIN pos_cart t ON t.id = last.sale
   LEFT JOIN commercialdocument_document d ON d.id = last.purchase AND t.id IS NULL`;
 const contactColumns = ({ data }: Pick<RetailWorld, "data">): ListColumns => ({
@@ -69,7 +69,7 @@ const contactColumns = ({ data }: Pick<RetailWorld, "data">): ListColumns => ({
 /** What a document holds, and the phone of whom it is with. */
 const DOCUMENT_MORE = `SELECT d.id AS id, c.phone_e164 AS phone,
     (SELECT json_group_array(n.description) FROM commercialdocument_line n
-      WHERE n.document_id = d.id) AS names
+      WHERE n.document_id = d.id AND n.deleted_at IS NULL) AS names
   FROM json_each(?1) j CROSS JOIN commercialdocument_document d ON d.id = j.value
   LEFT JOIN party_account a ON a.id = d.account_id
   LEFT JOIN party_contact c ON c.id = a.contact_id`;

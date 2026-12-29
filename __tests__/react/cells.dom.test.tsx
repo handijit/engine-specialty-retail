@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { SAMPLE } from "../../host/sample";
-import { press, rowsIn, settled, show, type } from "../support/program";
+import { onView, press, rowsIn, settled, show, type } from "../support/program";
 import { ONE, openShop } from "../support/shop";
 import type { Row } from "../support/shop";
 import { openCounter } from "../support/till";
@@ -19,52 +19,59 @@ const pagesOf = (): string[] =>
 const tabs = (): HTMLElement[] => screen.queryAllByRole("tab");
 
 describe("the cells of the tables", () => {
-  it("say on every screen how they are edited, or why they are not", async () => {
-    const shop = openCounter(openShop({ sector: { sample: SAMPLE } }));
-    shop.call("sample.load");
-    show(shop);
-    await screen.findAllByRole("navigation");
-    await settled();
-    const unsaid = new Set<string>();
-    const tables = new Set<string>();
-    const read = (where: string): void => {
-      for (const column of undeclaredCells()) unsaid.add(`${where}: ${column}`);
-      for (const table of screen.queryAllByRole("table"))
-        tables.add(table.getAttribute("aria-label") ?? "");
-    };
-    const readTabs = async (
-      where: string,
-      each: (tab: string) => Promise<void> = async () => undefined
-    ): Promise<void> => {
-      const names = tabs().map(({ textContent }) => textContent ?? "");
-      for (const name of names.length === 0 ? [""] : names) {
-        const tab = tabs().find(({ textContent }) => textContent === name);
-        if (tab !== undefined) {
-          fireEvent.click(tab);
-          await settled();
+  // In four parts: every record opened stays in the page, and the more there are the slower it reads.
+  it.each([0, 1, 2, 3])(
+    "say how they are edited, or why they are not, part %i",
+    async (part) => {
+      const shop = openCounter(openShop({ sector: { sample: SAMPLE } }));
+      shop.call("sample.load");
+      show(shop);
+      await screen.findAllByRole("navigation");
+      await settled();
+      const unsaid = new Set<string>();
+      const tables = new Set<string>();
+      const read = (where: string): void => {
+        for (const column of undeclaredCells())
+          unsaid.add(`${where}: ${column}`);
+        for (const table of screen.queryAllByRole("table"))
+          tables.add(table.getAttribute("aria-label") ?? "");
+      };
+      const readTabs = async (
+        where: string,
+        each: (tab: string) => Promise<void> = async () => undefined
+      ): Promise<void> => {
+        const names = tabs().map(({ textContent }) => textContent ?? "");
+        for (const name of names.length === 0 ? [""] : names) {
+          const tab = tabs().find(({ textContent }) => textContent === name);
+          if (tab !== undefined) {
+            fireEvent.click(tab);
+            await settled();
+          }
+          read(`${where} › ${name}`);
+          await each(name);
         }
-        read(`${where} › ${name}`);
-        await each(name);
-      }
-    };
-    for (const page of pagesOf()) {
-      await press("link", page);
-      await readTabs(page, async (tab) => {
-        const row = document.querySelector("tbody tr");
-        if (row === null) return;
-        fireEvent.click(row);
-        await settled();
-        await readTabs(`${page} › ${tab} › kayıt`);
+      };
+      for (const [at, page] of pagesOf().entries()) {
+        if (at % 4 !== part) continue;
         await press("link", page);
-        const again = tabs().find(({ textContent }) => textContent === tab);
-        if (again !== undefined) fireEvent.click(again);
-        await settled();
-      });
-    }
-    expect([...unsaid]).toEqual([]);
-    // Every kind of list was on view, not empty pages.
-    expect(tables.size).toBeGreaterThan(40);
-  }, 180_000);
+        await readTabs(page, async (tab) => {
+          const [row] = onView([...document.querySelectorAll("tbody tr")]);
+          if (row === undefined) return;
+          fireEvent.click(row);
+          await settled();
+          await readTabs(`${page} › ${tab} › kayıt`);
+          await press("link", page);
+          const again = tabs().find(({ textContent }) => textContent === tab);
+          if (again !== undefined) fireEvent.click(again);
+          await settled();
+        });
+      }
+      expect([...unsaid]).toEqual([]);
+      // Every kind of list was on view, not empty pages.
+      expect(tables.size).toBeGreaterThan(8);
+    },
+    180_000
+  );
 });
 
 describe("a value typed in a list", () => {

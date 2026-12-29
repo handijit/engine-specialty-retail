@@ -66,10 +66,11 @@ it("asks in one word before what was collected goes elsewhere", () => {
 
 it("tells each row of the statement apart, and the receipt says what the money closed", () => {
   const { ayse, charge, shop } = open();
-  shop.call("party.contact:save", {
-    ...shop.call<object>("party.contact:get", ayse.id),
-    phone: "0532 111 22 33",
-  });
+  shop.save(
+    "party.contact",
+    { phone: "0532 111 22 33" },
+    shop.call("party.contact:get", ayse.id)
+  );
   const milk = shop.stocked({ name: "Süt" });
   shop.sale(milk, 2, [{ method: "account", amount: tl(200) }], {
     customer: ayse.id,
