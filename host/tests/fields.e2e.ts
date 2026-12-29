@@ -60,7 +60,7 @@ test("every field a dialog asks for is kept", async () => {
   await test.step("a draft invoice: its day and its note", async () => {
     await tab(page, /^Satışlar/);
     await page.getByRole("row").nth(1).getByRole("cell").first().click();
-    await button(page, /^Fatura(yı aç| kes)$/).click();
+    await button(page, /^Fatura(yı aç| hazırla)$/).click();
     await keeps(
       page,
       async () => {

@@ -378,6 +378,8 @@ const TASKS: readonly Task[] = [
       await button(page, "Sonlandır ve faturala").click();
       await field(dialog(page), /^Sonlandırma no/).fill("SNL-1");
       await button(dialog(page), "Faturayı kes").click();
+      // The month of the sample is not over yet: the program asks.
+      await button(page, "Evet, yine de").click();
       await said(page, "Dönem sonlandı, faturası kesildi.");
     },
   },
@@ -403,7 +405,7 @@ const TASKS: readonly Task[] = [
       await field(page, /^Sayılan tutar \(TL\)/).fill("2000");
       await field(page, /^Sayılan altın \(g has\)/).fill("35");
       await field(page, "Çeyrek altın").fill("25");
-      await field(page, "Hurda 22 ayar").fill("0");
+      await field(page, "Hurda 22 ayar").fill("2");
       await field(page, "Hurda 22 ayar: farkın nedeni").fill("Eritmeye gitti");
       await field(page, /^Fark nedeni · Nakit/).fill("Bankaya yatırıldı");
       await button(page, "Kasayı kapat").click();

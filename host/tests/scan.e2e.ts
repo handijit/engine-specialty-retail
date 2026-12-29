@@ -3,7 +3,7 @@
 import { expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
-import { inDays, isFocused, menu, scan } from "./drive";
+import { holds, inDays, isFocused, menu, scan } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 const button = (page: Page, name: string) =>
@@ -49,7 +49,7 @@ const pickByReader = async (
         .filter({ visible: true })
     );
     await scan(app, code);
-    await expect(box).toContainText(name);
+    await holds(box, name);
   }
   await page.keyboard.press("Escape");
   await button(page, "Kaydetmeden kapat").click();

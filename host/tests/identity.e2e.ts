@@ -49,8 +49,8 @@ test("a large purchase keeps the seller's identity with its photo", async () => 
   await said(page, /^Değeri/);
   // What was weighed is not lost by a press on the menu.
   await menu(page, "Bugün");
-  await said(page, "Kaydedilmemiş değişiklikler var");
-  await button(dialog(page), "Vazgeç").click();
+  await expect(field(page, /^Brüt gram/)).toHaveCount(0);
+  await menu(page, "Hurda alım");
   await expect(field(page, /^Brüt gram/)).toHaveValue("120");
   await button(page, "Ödemeye geç").click();
   const paying = dialog(page);

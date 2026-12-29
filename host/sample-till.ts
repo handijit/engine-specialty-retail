@@ -289,13 +289,14 @@ export const tillSample = (
     const claim = (
       name: string,
       boxes: readonly string[],
-      day = today
+      head: Readonly<Record<string, string>> = {}
     ): string => {
       const { id } = save("claims.claim", {
         patient: person(name),
         institution: sgk.id,
-        claim_on: day,
+        claim_on: today,
         kind: "normal",
+        ...head,
       });
       for (const text of boxes)
         call("claims.claim.addLine", { claim: id, text });
@@ -334,7 +335,7 @@ export const tillSample = (
     // Last month's prescription, its month closed and invoiced to the institution.
     const lastMonth = shift(`${today.slice(0, 7)}-01`, -3);
     complete(
-      claim("Mehmet Demir", [boxOf(1, 2)], lastMonth),
+      claim("Mehmet Demir", [boxOf(1, 2)], { claim_on: lastMonth }),
       "3HT40M2",
       [37.58, 150.32, 20]
     );
@@ -354,7 +355,12 @@ export const tillSample = (
       version: month().version,
       reference: "SNL-1120",
     });
-    claim("Hasan Çelik", [boxOf(2, 1)]);
+    // A controlled medicine is on a green prescription, with its doctor and its number.
+    claim("Hasan Çelik", [boxOf(2, 1)], {
+      kind: "green",
+      prescriber: "Dr. Selma Aydın",
+      external_ref: "1K7ZQ4M",
+    });
     save("stock.item-debt", {
       contact: person("Hasan Çelik"),
       product: medicines[0]?.id,

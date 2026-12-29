@@ -86,6 +86,15 @@ export const tab = (page: Page, name: RegExp) =>
   page.getByRole("tab", { name }).click();
 export const said = (page: Page, text: string | RegExp) =>
   expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
+/** What the choice holds: one that is typed in keeps it as its value, the other writes it. */
+export const holds = (box: Locator, text: string): Promise<void> =>
+  expect
+    .poll(() =>
+      box.evaluate((node) =>
+        node instanceof HTMLInputElement ? node.value : (node.textContent ?? "")
+      )
+    )
+    .toContain(text);
 /** Finds a record by typing, as the keyboard does it: the list opens, Enter takes the first. */
 export const find = async (box: Locator, text: string): Promise<void> => {
   const page = box.page();
@@ -97,7 +106,7 @@ export const find = async (box: Locator, text: string): Promise<void> => {
     .first()
     .waitFor();
   await page.keyboard.press("Enter");
-  await expect(box).toContainText(text);
+  await holds(box, text);
 };
 /** Takes an option of a short list with the keyboard. */
 export const choose = async (box: Locator, text: string): Promise<void> => {
@@ -122,7 +131,7 @@ export const choose = async (box: Locator, text: string): Promise<void> => {
     await page.keyboard.press("ArrowDown");
   }
   await page.keyboard.press("Enter");
-  await expect(box).toContainText(text);
+  await holds(box, text);
 };
 
 /** A day `count` days on, as a date field takes it: the program's day is Istanbul's. */

@@ -13,6 +13,8 @@ test("a person written twice becomes one", async () => {
     await field(dialog(page), "Ad").fill(name);
     await field(dialog(page), /Telefon/).fill("05321112233");
     await button(dialog(page), "Kaydet").click();
+    // The second one has the telephone of the first: the program asks before it writes them.
+    if (name === "Ayse Kara") await button(page, "Evet, yine de").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await menu(page, "Kişiler");
   }

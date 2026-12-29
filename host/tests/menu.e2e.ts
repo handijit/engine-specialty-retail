@@ -81,9 +81,16 @@ const watchTabs = (page: Page, forMs: number): Promise<Place[][]> =>
     const frames: Place[][] = [];
     const end = performance.now() + wait;
     do {
-      const row = document.querySelector('[role="tablist"]');
+      // The screens left open stand behind, hidden, with tabs of their own.
+      const row = [...document.querySelectorAll('[role="tablist"]')].find(
+        (list) => list.checkVisibility()
+      );
       let [x, y] = [0, 0];
-      for (let at = row; at !== null; at = at.parentElement) {
+      for (
+        let at: Element | null = row ?? null;
+        at !== null;
+        at = at.parentElement
+      ) {
         x += at.scrollLeft;
         y += at.scrollTop;
       }
