@@ -302,7 +302,8 @@ const ClaimList = ({
           )}
         />
       </ListPage>
-      {isAdding ? (
+      {/* Opened once the institution is known: one filled in later would count as typed. */}
+      {isAdding && !institutions.isLoading ? (
         <ProgramRecordDialog
           record="claim"
           title="Yeni reçete"

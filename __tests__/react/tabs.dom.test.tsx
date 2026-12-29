@@ -67,6 +67,11 @@ it("opens the prescription of a patient as often as it is asked for", async () =
       ),
       time
     ).toBe(true);
+    // The only institution is filled in as it opens, so left as it is it asks nothing.
+    expect(
+      within(dialog).getByLabelText<HTMLInputElement>(/^Kurum/u).value,
+      time
+    ).not.toBe("");
     fireEvent.click(within(dialog).getByRole("button", { name: "Vazgeç" }));
     await settled();
     expect(dialogs(), time).toBe(0);

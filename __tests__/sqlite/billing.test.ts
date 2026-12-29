@@ -184,16 +184,16 @@ describe("a supplier's statement", () => {
       "Tarih",
       "Tür",
       "No",
-      "Borç",
+      "Tutar",
       "Ödenen",
-      "Kalan borç",
+      "Bakiye",
     ]);
     const file = shop.call<object>("outputs.excel", {
       output: "account-statement",
       record: supplier.id,
     });
     expect(JSON.stringify(file)).toContain("Alacak");
-    expect(JSON.stringify(file)).not.toContain("Kalan borç");
+    expect(JSON.stringify(file)).not.toContain("Bakiye");
   });
 });
 

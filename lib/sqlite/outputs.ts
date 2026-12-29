@@ -488,11 +488,14 @@ const registerOutputs = (
         isSupplier: isSupplier(contact),
       }),
     }),
-    excel: (contact, params) =>
-      accountStatementFile({
+    // Named after the customer as the paper is, so the tables alone are given.
+    excel: (contact, params) => {
+      const { tables } = accountStatementFile({
         ...statementOf(contact, params),
         isSupplier: isSupplier(contact),
-      }),
+      });
+      return { tables };
+    },
   });
   // What the two sides agree on: the account as it stands, and the request to say if it is not so.
   outputs.register({

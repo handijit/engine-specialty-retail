@@ -5,9 +5,10 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import { RetailProgram } from "@handijitcom/engine-specialty-retail/react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 
 import { PROGRAM } from "../../host/program";
+import { NOW } from "./shop";
 import type { Shop } from "./shop";
 
 /** Main's own answers; what the page asks of the data goes to the open file. */
@@ -49,6 +50,14 @@ const ENDED = {
     status: "expired",
   },
 };
+
+// The screens' day is the file's.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** The whole program in a page, over the shop's file; `own`: other answers of main's. */
 const show = (

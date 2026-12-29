@@ -43,3 +43,20 @@ it("has a name, and no box for what is not known yet", () => {
     }
   }
 });
+
+it("names the statement's spreadsheet after whose it is, as its paper", () => {
+  const shop = openCounter();
+  const { id } = shop.save("party.contact", {
+    name: "Veli Can",
+    kind: "customer",
+  });
+  const asked = {
+    output: "account-statement",
+    record: id,
+    params: { from: "2026-12-01", to: "2026-12-22" },
+  };
+  const nameOf = (channel: string): unknown =>
+    shop.call<{ fileName: unknown }>(channel, asked).fileName;
+  expect(nameOf("outputs.excel")).toMatchObject({ of: "Veli Can" });
+  expect(nameOf("outputs.excel")).toEqual(nameOf("outputs.render"));
+});

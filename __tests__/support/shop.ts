@@ -9,6 +9,9 @@ import { onTestFinished } from "vitest";
 /** 1 in `Qty4` and one lira in `Price4`. */
 const ONE = 10_000;
 
+/** The moment a test file is opened at, for the data and the screens alike. */
+const NOW = Date.parse("2026-12-22T09:00:00.000Z");
+
 type Row = Record<string, unknown> & {
   readonly id: string;
   readonly version: number;
@@ -42,7 +45,7 @@ type Shop = TestWorld & {
 const openShop = (options: TestWorldOptions = {}): Shop => {
   let engine: RetailWorld | undefined;
   const world = createTestWorld({
-    now: () => Date.parse("2026-12-22T09:00:00.000Z"),
+    now: () => NOW,
     sector: {
       operations: (opened) => {
         engine = opened;
@@ -126,4 +129,4 @@ const writeAddress = (shop: Pick<Shop, "call">, more: object = {}): void => {
 };
 
 export type { Row, Shop };
-export { ONE, openShop, writeAddress };
+export { NOW, ONE, openShop, writeAddress };
