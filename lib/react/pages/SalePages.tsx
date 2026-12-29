@@ -367,6 +367,7 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
         : "billing.invoice.draft",
       { sale: id, ...(contact === undefined ? {} : { contact }) }
     );
+    setDialog(null);
     if (isOnScreen()) navigation.navigate({ view: "invoice", id: made });
   };
   const openInvoice = async (): Promise<void> => {

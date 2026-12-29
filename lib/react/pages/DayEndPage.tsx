@@ -177,7 +177,7 @@ const DayEndWizard = (): ReactElement => {
   const { items } = day.data;
   return (
     <CashCloseWizard
-      onDone={() => navigation.navigate({ view: "till", tab: "day-ends" })}
+      onDone={() => navigation.replace({ view: "till", tab: "day-ends" })}
       port={{
         read: async () => {
           const { blockers, tills } = await call<ReadDay>(

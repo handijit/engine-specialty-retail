@@ -58,7 +58,7 @@ import { UnitPage, UnitsPage } from "./pages/UnitPages";
 import { ProgramContext } from "./program-context";
 import { isWriteRoute } from "./routes";
 import type { Route } from "./routes";
-import { BulkPriceRunProvider } from "./bulk-price-run";
+import { BulkPriceRunProvider, BulkPriceRunStart } from "./bulk-price-run";
 import { GlobalScan, ScannerProvider } from "./scan";
 import { toursOf } from "./tours";
 
@@ -306,46 +306,47 @@ const RetailProgram: FC<RetailProgramProps> = ({
     }
   };
   return (
-    <ProgramFrame<Route>
-      name={program.name}
-      glyph={glyph}
-      bridge={bridge}
-      initial={{ view: "today" }}
-      items={items}
-      settings={SETTINGS_ITEM}
-      tabs
-      bar={bar}
-      isWriteRoute={isWriteRoute}
-      search={
-        <ProgramSearch<Route>
-          routeOf={routeOf}
-          placeholder="Ürün adı, barkod ya da belge no"
-          kindLabels={kindLabels}
-        />
-      }
-      help={help}
-      tours={guides}
-      helpScreenOf={helpScreenOf}
-      firstRun={(done) => (
-        <FirstStart
-          name={program.name}
-          glyph={glyph}
-          objects="ürünler"
-          done={done}
-        />
-      )}
-    >
-      {(route) => (
-        <EngineProvider
-          profile={program}
-          terms={program.lookup}
-          records={program.records}
-        >
-          <ProgramContext.Provider value={program}>
-            <DevicesProvider bridge={bridge}>
-              <ScannerProvider>
-                <GlobalScan />
-                <BulkPriceRunProvider>
+    <BulkPriceRunProvider>
+      <ProgramFrame<Route>
+        name={program.name}
+        glyph={glyph}
+        bridge={bridge}
+        initial={{ view: "today" }}
+        items={items}
+        settings={SETTINGS_ITEM}
+        tabs
+        bar={bar}
+        isWriteRoute={isWriteRoute}
+        search={
+          <ProgramSearch<Route>
+            routeOf={routeOf}
+            placeholder="Ürün adı, barkod ya da belge no"
+            kindLabels={kindLabels}
+          />
+        }
+        help={help}
+        tours={guides}
+        helpScreenOf={helpScreenOf}
+        firstRun={(done) => (
+          <FirstStart
+            name={program.name}
+            glyph={glyph}
+            objects="ürünler"
+            done={done}
+          />
+        )}
+      >
+        {(route) => (
+          <EngineProvider
+            profile={program}
+            terms={program.lookup}
+            records={program.records}
+          >
+            <ProgramContext.Provider value={program}>
+              <DevicesProvider bridge={bridge}>
+                <ScannerProvider>
+                  <GlobalScan />
+                  <BulkPriceRunStart />
                   {program.isModuleOn("messaging") ? (
                     <DayStart channel="messaging.reminders.scan">
                       {screenOf(route)}
@@ -353,13 +354,13 @@ const RetailProgram: FC<RetailProgramProps> = ({
                   ) : (
                     screenOf(route)
                   )}
-                </BulkPriceRunProvider>
-              </ScannerProvider>
-            </DevicesProvider>
-          </ProgramContext.Provider>
-        </EngineProvider>
-      )}
-    </ProgramFrame>
+                </ScannerProvider>
+              </DevicesProvider>
+            </ProgramContext.Provider>
+          </EngineProvider>
+        )}
+      </ProgramFrame>
+    </BulkPriceRunProvider>
   );
 };
 

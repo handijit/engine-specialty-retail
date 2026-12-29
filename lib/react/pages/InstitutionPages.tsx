@@ -141,7 +141,10 @@ const InstitutionsPage: FC = () => {
           fields={FIELDS}
           initial={NEW}
           onClose={() => setAdding(false)}
-          onSaved={({ id }) => navigation.navigate({ view: "institution", id })}
+          onSaved={({ id }) => {
+            setAdding(false);
+            navigation.navigate({ view: "institution", id });
+          }}
         />
       ) : null}
     </>

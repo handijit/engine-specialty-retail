@@ -245,7 +245,7 @@ const InvoicePage: FC<{ readonly id: string }> = ({ id }) => {
                       toast.success(
                         "Taslak silindi; fatura satıştan yeniden kesilebilir."
                       );
-                      toList();
+                      navigation.replace({ view: "till", tab: "invoices" });
                     }),
                 },
               ]

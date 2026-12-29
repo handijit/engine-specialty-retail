@@ -4,6 +4,7 @@ import { formatNumber, toast } from "@handijitcom/ui";
 import type { FC, ReactNode } from "react";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -31,48 +32,60 @@ type BulkPriceRun = {
   readonly resume: () => void;
 };
 
-type Asked = { readonly channel: string; readonly input: unknown };
-/** A new object each time: asked again, it runs again. */
-const resuming = (): Asked => ({
-  channel: "pricing.bulkChange.continue",
-  input: {},
-});
+type Call = <T>(channel: string, input?: unknown) => Promise<T>;
 
-const RunContext = createContext<BulkPriceRun | null>(null);
+/** One for the whole program: each tab reads it, none has its own. */
+type Shared = Pick<BulkPriceRun, "isStopped" | "round" | "run"> & {
+  /** Writes what is asked until it is finished; one at a time. */
+  readonly write: (call: Call, channel: string, input: unknown) => void;
+  /** Goes on, once, with what a closed program left half done. */
+  readonly look: (call: Call) => void;
+};
+
+const CONTINUE = "pricing.bulkChange.continue";
+
+const RunContext = createContext<Shared | null>(null);
+const useShared = (): Shared => useContext(RunContext) as Shared;
 
 /** The bulk price change under way, wherever the user is. */
-const useBulkPriceRun = (): BulkPriceRun =>
-  useContext(RunContext) as BulkPriceRun;
+const useBulkPriceRun = (): BulkPriceRun => {
+  const { call } = useEngine();
+  const { isStopped, round, run, write } = useShared();
+  return useMemo(
+    () => ({
+      run,
+      isStopped,
+      round,
+      start: (input) => write(call, "pricing.bulkChange", input),
+      resume: () => write(call, CONTINUE, {}),
+    }),
+    [call, isStopped, round, run, write]
+  );
+};
 
 /**
- * Writes a bulk price change slice by slice above the screens: the user sees how far it is, may
- * leave the page, and one that a closed program left half done is finished at the next start.
+ * Writes a bulk price change slice by slice above the program's tabs: the user sees how far it is
+ * from any of them and may leave the page or close its tab.
  */
 const BulkPriceRunProvider: FC<{ readonly children: ReactNode }> = ({
   children,
 }) => {
-  const { call } = useEngine();
-  const isReadOnly = useReadOnly() !== null;
-  const [asked, setAsked] = useState<Asked | null>(null);
   const [run, setRun] = useState<PriceRun | null>(null);
   const [isStopped, setStopped] = useState(false);
   const [round, setRound] = useState(0);
   const isRunning = useRef(false);
-  const taken = useRef<Asked | null>(null);
   const isLookedFor = useRef(false);
 
-  useEffect(() => {
-    // Each request is written once, whatever draws the provider again.
-    if (asked === null || asked === taken.current || isRunning.current) return;
-    taken.current = asked;
-    const write = async (): Promise<void> => {
+  const write = useCallback<Shared["write"]>((call, asked, given) => {
+    const go = async (channel: string, input: unknown): Promise<void> => {
+      if (isRunning.current) return;
       isRunning.current = true;
       setStopped(false);
       try {
-        let now = await call<PriceRun>(asked.channel, asked.input);
+        let now = await call<PriceRun>(channel, input);
         while (!now.isFinished) {
           setRun(now);
-          now = await call<PriceRun>("pricing.bulkChange.continue", {});
+          now = await call<PriceRun>(CONTINUE, {});
         }
         const { id, isUndo, total } = now;
         setRun(null);
@@ -84,11 +97,7 @@ const BulkPriceRunProvider: FC<{ readonly children: ReactNode }> = ({
             : {
                 action: {
                   label: "Geri al",
-                  onClick: () =>
-                    setAsked({
-                      channel: "pricing.bulkChange.undo",
-                      input: { id },
-                    }),
+                  onClick: () => void go("pricing.bulkChange.undo", { id }),
                 },
               }
         );
@@ -99,35 +108,41 @@ const BulkPriceRunProvider: FC<{ readonly children: ReactNode }> = ({
         isRunning.current = false;
       }
     };
-    void write();
-  }, [asked, call]);
-
-  useEffect(() => {
-    if (isReadOnly || isLookedFor.current) return;
-    isLookedFor.current = true;
-    void call<PriceRun | null>("pricing.bulkChange.current", {}).then(
-      (left) => {
-        if (left === null) return;
-        setRun(left);
-        setAsked(resuming());
-      },
-      // The program's data did not open: its own screen says so.
-      () => undefined
-    );
-  }, [call, isReadOnly]);
+    void go(asked, given);
+  }, []);
+  const look = useCallback<Shared["look"]>(
+    (call) => {
+      if (isLookedFor.current) return;
+      isLookedFor.current = true;
+      void call<PriceRun | null>("pricing.bulkChange.current", {}).then(
+        (left) => {
+          if (left === null) return;
+          setRun(left);
+          write(call, CONTINUE, {});
+        },
+        // The program's data did not open: its own screen says so.
+        () => undefined
+      );
+    },
+    [write]
+  );
 
   const value = useMemo(
-    () => ({
-      run,
-      isStopped,
-      round,
-      start: (input: unknown) =>
-        setAsked({ channel: "pricing.bulkChange", input }),
-      resume: () => setAsked(resuming()),
-    }),
-    [isStopped, round, run]
+    () => ({ run, isStopped, round, write, look }),
+    [isStopped, look, round, run, write]
   );
   return <RunContext.Provider value={value}>{children}</RunContext.Provider>;
 };
 
-export { BulkPriceRunProvider, useBulkPriceRun };
+/** Stands in each tab, where the program's data is reached: the first one looks for all. */
+const BulkPriceRunStart: FC = () => {
+  const { call } = useEngine();
+  const isReadOnly = useReadOnly() !== null;
+  const { look } = useShared();
+  useEffect(() => {
+    if (!isReadOnly) look(call);
+  }, [call, isReadOnly, look]);
+  return null;
+};
+
+export { BulkPriceRunProvider, BulkPriceRunStart, useBulkPriceRun };

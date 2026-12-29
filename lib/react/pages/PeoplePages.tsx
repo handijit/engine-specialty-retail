@@ -326,9 +326,10 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
           fields={[...NEW_FIELDS, ...opening]}
           initial={{ kind: (isSuppliers ? suppliers : customers)[0] }}
           onClose={() => setAdding(false)}
-          onSaved={({ id, kind }) =>
-            navigation.navigate(personPage(id, String(kind), suppliers))
-          }
+          onSaved={({ id, kind }) => {
+            setAdding(false);
+            navigation.navigate(personPage(id, String(kind), suppliers));
+          }}
         />
       ) : null}
     </>

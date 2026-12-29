@@ -46,7 +46,7 @@ import {
 } from "@handijitcom/ui";
 import { textCell } from "@handijitcom/ui/table-cells";
 import type { ComponentProps, FC, ReactElement } from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { readColumns, quantityCell, useCellSave } from "../cells";
 import { Link } from "../links";
@@ -185,6 +185,11 @@ const ClaimList = ({
   );
   const readOnly = useReadOnly();
   const [isAdding, setAdding] = useState(isNew && !readOnly);
+  // Whom it was asked for stays with the dialog; the route forgets, so the same button opens it again.
+  const [asked] = useState(patient);
+  useEffect(() => {
+    if (isNew) navigation.replace({ view: "claims", tab: tab.id });
+  }, [isNew, navigation, tab.id]);
   const patientField = usePatientField();
   const list = useRows<Claim>("claims.claim", { search, filters: tab.filters });
   // The shop with one institution does not pick it every time.
@@ -307,11 +312,14 @@ const ClaimList = ({
           refFilters={INSTITUTIONS}
           initial={{
             claim_on: today(),
-            ...(patient === undefined ? {} : { patient }),
+            ...(asked === undefined ? {} : { patient: asked }),
             ...(only === undefined ? {} : { institution: only }),
           }}
           onClose={() => setAdding(false)}
-          onSaved={({ id }) => navigation.navigate({ view: "claim", id })}
+          onSaved={({ id }) => {
+            setAdding(false);
+            navigation.navigate({ view: "claim", id });
+          }}
         />
       ) : null}
     </>

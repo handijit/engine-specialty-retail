@@ -202,7 +202,10 @@ const CampaignsPage: FC<{ readonly tab?: string }> = ({ tab = "active" }) => {
           title="Yeni kampanya"
           size="standard"
           onClose={() => setAdding(false)}
-          onSaved={({ id }) => navigation.navigate({ view: "campaign", id })}
+          onSaved={({ id }) => {
+            setAdding(false);
+            navigation.navigate({ view: "campaign", id });
+          }}
         />
       ) : null}
     </>

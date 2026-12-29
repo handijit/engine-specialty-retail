@@ -568,7 +568,10 @@ const ExpiringList = ({ frame, onChanged }: TabProps): ReactElement => {
         <ReturnListDialog
           lots={chosen}
           onClose={() => setDialog(null)}
-          onDone={(id) => navigation.navigate({ view: "return-list", id })}
+          onDone={(id) => {
+            setDialog(null);
+            navigation.navigate({ view: "return-list", id });
+          }}
         />
       ) : null}
       <ConfirmDialog

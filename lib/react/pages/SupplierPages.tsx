@@ -201,7 +201,10 @@ const SuppliersPage: FC = () => {
           fields={[...FIELDS, ...opening]}
           initial={{ kind: suppliers[0] }}
           onClose={() => setAdding(false)}
-          onSaved={({ id }) => navigation.navigate({ view: "supplier", id })}
+          onSaved={({ id }) => {
+            setAdding(false);
+            navigation.navigate({ view: "supplier", id });
+          }}
         />
       ) : null}
     </>

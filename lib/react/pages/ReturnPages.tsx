@@ -614,7 +614,10 @@ const ReturnListsPage: FC = () => {
       {isOpening ? (
         <NewListDialog
           onClose={() => setOpening(false)}
-          onDone={(id) => navigation.navigate({ view: "return-list", id })}
+          onDone={(id) => {
+            setOpening(false);
+            navigation.navigate({ view: "return-list", id });
+          }}
         />
       ) : null}
     </>

@@ -215,7 +215,10 @@ const UnitList = ({
           title={add.label}
           fields={NEW_FIELDS}
           onClose={() => setAdding(false)}
-          onSaved={({ id }) => navigation.navigate({ view: "unit", id })}
+          onSaved={({ id }) => {
+            setAdding(false);
+            navigation.navigate({ view: "unit", id });
+          }}
         />
       ) : null}
     </>
