@@ -183,14 +183,22 @@ const createAccounts = ({
     ],
     [
       CHARGE_SOURCE,
-      // It goes by what was written of it, and opens its window.
+      // It goes by what was written of it, and opens its window from each of its lines, corrected
+      // or not; one deleted has nothing left to open.
       (documentId, { id }) => {
-        const { description } = read.one<{ description: string }>(
-          "SELECT description FROM party_movement WHERE id = ?",
+        const { description, stands } = read.one<{
+          description: string;
+          stands: number;
+        }>(
+          `SELECT o.description, EXISTS (SELECT 1 FROM party_movement s
+            WHERE s.source_type = m.source_type AND s.source_id = m.source_id
+              AND s.reversed_by IS NULL AND s.reversal_of IS NULL) AS stands
+          FROM party_movement m
+          JOIN party_movement o ON o.id = COALESCE(m.reversal_of, m.id) WHERE m.id = ?`,
           id
-        ) as { description: string };
+        ) as { description: string; stands: number };
         return {
-          document: "charge",
+          document: stands === 1 ? "charge" : "deleted-charge",
           documentId,
           number: "",
           label: chargeName(description),

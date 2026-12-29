@@ -112,3 +112,24 @@ it("tells each row of the statement apart, and the receipt says what the money c
   expect(html).toMatch(/Satış \S+, Emanet/u);
   expect(html).toContain("0532 111 22 33");
 });
+
+it("opens a corrected debt from its lines, and a deleted one from none", () => {
+  const { ayse, charge, shop } = open();
+  const debt = charge(250, { date: "2026-06-01", description: "Eski defter" });
+  const opens = () =>
+    shop
+      .call<{ rows: { document: string; documentId: string }[] }>(
+        "party.account.statement",
+        { contact: ayse.id }
+      )
+      .rows.map(({ document, documentId }) => [document, documentId === debt]);
+  shop.call("party.charge.change", { debt, amount: tl(200) });
+  expect(opens()).toEqual([
+    ["charge", true],
+    ["charge", true],
+  ]);
+  shop.call("party.charge.reverse", { debt });
+  const after = opens();
+  expect(after.length).toBeGreaterThan(0);
+  expect(new Set(after.map(String))).toEqual(new Set(["deleted-charge,true"]));
+});

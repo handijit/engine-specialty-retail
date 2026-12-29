@@ -1,4 +1,4 @@
-// "Borç yaz" from the customer's page: written, opened from the statement, deleted and taken back.
+// "Borç yaz" from the customer's page: written, opened from the statement, corrected, deleted and taken back.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 
@@ -51,24 +51,54 @@ it("is written by hand, told in the statement, deleted and taken back", async ()
   expect(statement.rows).toMatchObject([
     { document: "charge", type: "Borç", no: "", description: "Eski defterden" },
   ]);
-  fireEvent.click(row);
-  await settled();
-  const opened = screen.queryByTestId("hand-debt");
-  expect(opened).not.toBeNull();
-  fireEvent.click(
-    within(opened as HTMLElement).getByRole("button", { name: "Sil" })
-  );
-  await waitFor(() => {
-    expect(shop.debt(veli)).toBe(0);
+  const openDebt = async (): Promise<HTMLElement> => {
+    fireEvent.click(
+      screen
+        .getAllByRole("row")
+        .findLast(({ textContent }) =>
+          textContent.includes("Eski defterden")
+        ) as HTMLElement
+    );
+    await settled();
+    return screen.getByTestId("hand-debt");
+  };
+  const pressIn = async (inside: HTMLElement, name: string): Promise<void> => {
+    fireEvent.click(within(inside).getByRole("button", { name }));
+    await settled();
+  };
+  const isOwed = (amount: number): Promise<void> =>
+    waitFor(() => {
+      expect(shop.debt(veli)).toBe(tl(amount));
+    });
+  // One notice stands: that of the last change. Its writing's would have deleted the correction.
+  const undo = (): Promise<void> => pressIn(document.body, "Geri al");
+
+  await pressIn(await openDebt(), "Düzelt");
+  const again = screen.getByRole("dialog");
+  fireEvent.change(within(again).getByLabelText(/^Tutar/u), {
+    target: { value: "200" },
   });
+  await pressIn(again, "Kaydet");
+  await isOwed(200);
   await settled();
-  // The message of its writing may still stand beside the one of its deletion.
-  const offers = screen.getAllByRole("button", { name: "Geri al" });
-  const offer = offers.find((each) =>
-    each.parentElement?.textContent.includes("silindi")
-  );
-  fireEvent.click(offer as HTMLElement);
-  await waitFor(() => {
-    expect(shop.debt(veli)).toBe(tl(250));
+  await undo();
+  await isOwed(250);
+  await settled();
+
+  await pressIn(await openDebt(), "Sil");
+  await isOwed(0);
+  await undo();
+  await isOwed(250);
+  await settled();
+
+  // Written again on another computer before "Geri al" is pressed here: nothing is written.
+  await pressIn(await openDebt(), "Sil");
+  await isOwed(0);
+  shop.call("party.charge.change", {
+    debt: statement.rows[0]?.documentId,
+    amount: tl(300),
   });
+  await undo();
+  await screen.findByText("Bu borç sonradan değişti; geri alınmadı.");
+  expect(shop.debt(veli)).toBe(tl(300));
 }, 60_000);
