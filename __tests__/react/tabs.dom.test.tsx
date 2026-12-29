@@ -1,6 +1,12 @@
 // A screen stays as it was behind the others: what was saved, asked for or deleted there is not
 // met again, and what runs for the whole program runs once however many tabs are open.
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import {
+  act,
+  createEvent,
+  fireEvent,
+  screen,
+  within,
+} from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import { openPharmacy } from "../support/pharmacy";
@@ -109,3 +115,18 @@ it("goes on with a bulk price change once, from whichever tab it is looked at", 
   );
   expect(asked).toHaveLength(2);
 }, 60_000);
+
+it("opens what a message offers, whichever tab is on view", async () => {
+  show(openPharmacy());
+  await press("link", "Personel");
+  const start = performance.now();
+  for (const [at, key] of [..."8690000000999", "Enter"].entries()) {
+    const event = createEvent.keyDown(document.body, { key });
+    Object.defineProperty(event, "timeStamp", { value: start + at });
+    fireEvent(document.body, event);
+  }
+  await screen.findByText(/8690000000999 kayıtlı değil/u);
+  await press("link", "Kişiler");
+  await press("button", "Yeni ürün");
+  expect(await screen.findByTestId("new-product")).toBeTruthy();
+});

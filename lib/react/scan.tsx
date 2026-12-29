@@ -3,7 +3,11 @@ import {
   useLoad,
   sayError,
 } from "@handijitcom/app-kit/program-react";
-import { hasOpenDialog, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  hasOpenDialog,
+  useNavigation,
+  useShellNavigate,
+} from "@handijitcom/app-kit/react";
 import {
   ScanDetector,
   SCANNER_DEFAULTS,
@@ -72,6 +76,7 @@ type Found = {
 const GlobalScan = (): null => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
+  const openInShell = useShellNavigate<Route>();
   const { settings } = useScanner();
   useGlobalScan<Found>({
     settings,
@@ -87,8 +92,7 @@ const GlobalScan = (): null => {
       toast.warning(`${code} kayıtlı değil.`, {
         action: {
           label: "Yeni ürün",
-          onClick: () =>
-            navigation.navigate({ view: "new-product", barcode: code }),
+          onClick: () => openInShell({ view: "new-product", barcode: code }),
         },
       }),
     onError: (error) => toast.error(sayError(error)),

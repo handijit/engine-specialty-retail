@@ -113,7 +113,7 @@ const BalanceCard = ({
   <ContentCard title="Hesap">
     <div className="retail-chosen__actions">
       {accounts
-        // "Hesabı kapalı" is of all of them: a lira account at nothing is not said beside a debt of gold.
+        // "Borç yok" is of all of them: a lira account at nothing is not said beside a debt of gold.
         .filter(
           ({ balance, currency }) =>
             balance !== 0 ||

@@ -3,6 +3,7 @@ import { discountName } from "@handijitcom/app-kit";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
 import {
   commercialDocumentLiveData,
+  commercialDocumentPaper,
   commercialDocumentPrintData,
   commercialDocumentTemplates,
 } from "@handijitcom/domain-commercial-document";
@@ -422,7 +423,7 @@ const registerOutputs = (
             : null,
       };
     },
-    frozen: (id) => documentOf(id).finalizedAt !== null,
+    frozen: (id) => commercialDocumentPaper(documentOf(id)),
     live: (id) => commercialDocumentLiveData(documentOf(id)),
   });
   /** The account a paper is asked for, and its days. */
