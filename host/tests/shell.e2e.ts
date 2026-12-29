@@ -19,7 +19,9 @@ test("the shared parts work in the built host", async () => {
       .getByRole("textbox", { name: "İl", exact: true })
       .fill("Kocaeli");
     await page.getByRole("button", { name: "Kaydet" }).first().click();
-    await expect(page.getByText("Firma bilgileri kaydedildi.")).toBeVisible();
+    await expect(
+      page.getByText("Firma bilgileri kaydedildi.").filter({ visible: true })
+    ).toBeVisible();
   });
 
   await test.step("every menu item opens", async () => {
@@ -72,7 +74,9 @@ test("a read-only register says why it is shut and keeps its day end in sight, g
   const { app, page } = await launchReadOnlyHost("Demir Ticaret");
   await menu(page, "Kasa");
   await expect(
-    page.getByText(/Program salt okunur; yeni satış yapılamaz/)
+    page
+      .getByText(/Program salt okunur; yeni satış yapılamaz/)
+      .filter({ visible: true })
   ).toBeVisible();
   await expect(
     page.getByRole("button").filter({ hasText: "Gün sonu" }).first()
@@ -92,6 +96,7 @@ test("Ayarlar has the choices of the documents, the size of the text and the wip
     await phone.press("Space");
     await page
       .locator(".hd-settings-page__card")
+      .filter({ visible: true })
       .filter({ has: phone })
       .getByRole("button", { name: "Kaydet" })
       .click();
@@ -107,9 +112,15 @@ test("Ayarlar has the choices of the documents, the size of the text and the wip
     const width = () => page.evaluate("window.innerWidth");
     const before = Number(await width());
     await settings(page, "Görünüm");
-    await page.getByText("Çok büyük", { exact: true }).click();
+    await page
+      .getByText("Çok büyük", { exact: true })
+      .filter({ visible: true })
+      .click();
     await expect.poll(async () => Number(await width())).toBeLessThan(before);
-    await page.getByText("Normal", { exact: true }).click();
+    await page
+      .getByText("Normal", { exact: true })
+      .filter({ visible: true })
+      .click();
     await expect.poll(width).toBe(before);
   });
 

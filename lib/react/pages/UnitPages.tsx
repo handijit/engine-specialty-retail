@@ -11,6 +11,7 @@ import {
   TableCard,
   useNavigation,
   useOpen,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -112,7 +113,10 @@ const UnitList = ({
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
   const { term } = useEngine();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const [isAdding, setAdding] = useState(false);
   const list = useRows<Unit>("stock.unit", {
     search,

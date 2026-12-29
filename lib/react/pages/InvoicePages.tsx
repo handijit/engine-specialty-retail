@@ -8,6 +8,7 @@ import {
   Reference,
   useNavigation,
   useOpen,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import type {
   EArchivePortalSheet,
@@ -88,7 +89,10 @@ const invoiceTable = (
 const InvoiceList = ({ frame }: { readonly frame: Frame }): ReactElement => {
   const navigation = useNavigation<Route>();
   const open = useOpen<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const list = useRows<InvoiceRow>("billing.invoice", { search });
   return (
     <ListPage

@@ -90,7 +90,7 @@ const tick =
 const sell =
   (name: string): Step =>
   async (page) => {
-    const register = page.getByTestId("register");
+    const register = page.getByTestId("register").filter({ visible: true });
     const line = register.getByRole("button", { name, exact: true });
     await register.getByRole("textbox", { name: /Barkod/ }).waitFor();
     if ((await line.count()) > 0) return;

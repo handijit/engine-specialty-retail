@@ -50,8 +50,7 @@ const TillPage: FC<{
       ],
     },
   };
-  if (tab === "accounts")
-    return <AccountList key={kind ?? "all"} frame={frame} kind={kind} />;
+  if (tab === "accounts") return <AccountList frame={frame} kind={kind} />;
   const List = LISTS[tab];
   if (List !== undefined) return <List key={tab} frame={frame} />;
   if (tab === "rules") return <ListPage {...frame} panel={<IdentityRules />} />;

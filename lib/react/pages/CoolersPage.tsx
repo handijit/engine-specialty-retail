@@ -4,6 +4,7 @@ import {
   PatternState,
   TableCard,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { FormRead } from "@handijitcom/app-kit/react";
@@ -433,7 +434,7 @@ const CoolerList = ({
 const CoolersPage: FC<{ readonly tab?: string }> = ({ tab = "readings" }) => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [isReading, setReading] = useState(false);
   const [edited, setEdited] = useState<number | "new" | null>(null);
   const state = useLoad(() => call<readonly State[]>("cooler.state"), []);

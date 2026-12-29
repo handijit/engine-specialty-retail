@@ -7,13 +7,15 @@ import {
 import {
   ContentCard,
   ListPage,
+  NewRecordPage,
   RecordPage,
   TableCard,
   useNavigation,
-  useOpen,
-  NewRecordPage,
-  WriteButton,
   useOnScreen,
+  useOpen,
+  useTabState,
+  useTabTitle,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
   JOB_KINDS,
@@ -162,7 +164,10 @@ const JobList = ({
   readonly tab: (typeof TABS)[number];
 }): ReactElement => {
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const list = useRows<Job>("repairs.job", {
     search,
     filters: tab.status === undefined ? {} : { status: tab.status },
@@ -664,6 +669,11 @@ const JobPage: FC<{ readonly id: string }> = ({ id }) => {
         ),
       })),
     [id]
+  );
+  useTabTitle(
+    load.data === null
+      ? null
+      : `${load.data.job.number} · ${load.data.job.contact_name}`
   );
   const back = {
     label: term("repairsMenu"),

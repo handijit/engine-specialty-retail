@@ -10,6 +10,8 @@ What somebody who knows no computers gets wrong, on every screen: it is asked ab
 
 ### Added
 
+- Open records stand in tabs, each as it was left (its search, filter and what is typed), named by its record and its
+  person; the bottom bar shows the figures of `bar` under every screen, and each opens its list as it is counted.
 - `dashboard.bar` and the program's `bar`: the bottom bar's figures (sales of the day, till, bank, what is owed both ways,
   low stock, expiring), each the total of the list it opens. "Bugünkü satışlar" on Kasa lists the day's sales and returns.
 - The engine asks before it writes something unusual and takes "Evet" as the answer (`details.accept`, sent back as `accept`):
@@ -34,6 +36,8 @@ What somebody who knows no computers gets wrong, on every screen: it is asked ab
 
 ### Changed
 
+- A statement shows the newest movement first on the screen; the paper and the Excel file go on from the oldest.
+- Bugün says how much of the debts is late.
 - Account statements open with every movement, the newest state at the end; a period is chosen by whoever wants one.
 - A price rule, a sales restriction and a depot no longer ask for a code; an unwritten one is numbered.
 - A new repair asks for the stone, its state and the estimated fee on the form itself, not under more.
@@ -55,7 +59,7 @@ What somebody who knows no computers gets wrong, on every screen: it is asked ab
 - "Önceki günü kopyala" fills only the prices that are empty, and says when there are none.
 - The question window is app-kit 8.31's: "Düzelt" is the main button and goes back to the field, "Evet, yine de" writes.
 - An invoice is named on the line of what it was cut for, "Satış … · Fatura …"; it has a line of its own only when the sale was paid at the till.
-- app-kit 8.33, report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
+- app-kit 8.34 (react 19.2), report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
   domain-treasury 3.21, domain-commercial-document 2.31.
 - Lists tell the job, the money and the phone without opening the record; a long note wraps in its cell.
 - Every page opens on the first of its tabs. Ürünler begins with "Tümü".

@@ -6,6 +6,7 @@ import {
   TableCard,
   useNavigation,
   useOpen,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import { today } from "@handijitcom/date";
@@ -171,7 +172,7 @@ const PeriodTable = ({
 const PeriodsPage: FC<{ readonly tab?: string }> = ({ tab = "open" }) => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const list = useRows<Period>("claims.period", {
     search,
     filters: { status: [tab] },

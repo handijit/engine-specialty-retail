@@ -5,6 +5,7 @@ import {
 import {
   ListPage,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -55,7 +56,10 @@ const EmployeeList = ({
   readonly tab: string;
 }): ReactElement => {
   const { run } = useRun();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const [edited, setEdited] = useState<Employee | "new" | null>(null);
   const list = useRows<Employee>("staff.employee", {
     search,

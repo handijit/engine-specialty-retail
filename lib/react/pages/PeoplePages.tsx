@@ -9,6 +9,7 @@ import {
   RecordPage,
   TableCard,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -161,7 +162,10 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
   const { customers, suppliers } = useKinds();
   const { hasGold } = useSector();
   const opening = useOpeningFields("opening_balance");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const [isAdding, setAdding] = useState(false);
   const list = useRows<Person>("party.contact", {
     search,
@@ -351,7 +355,10 @@ type Report = {
 /** Raporu bitecek: the patients whose medical report runs out soon. */
 const ReportList = ({ frame }: { readonly frame: Frame }): ReactElement => {
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const list = useRows<Report>("claims.report", { search });
   const inCells = useRecordColumns<Report>("patient_report", {
     onChanged: list.reload,

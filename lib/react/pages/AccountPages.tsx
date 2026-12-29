@@ -10,6 +10,7 @@ import {
   RecordPage,
   TableCard,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { MovementListRow } from "@handijitcom/domain-treasury";
@@ -197,16 +198,20 @@ const NEW_ACCOUNT = "Yeni kasa ya da banka";
 /** Kasalar: the tills, the banks and what card companies are still to pay out. */
 const AccountList = ({
   frame,
-  kind,
+  kind: only,
 }: {
   readonly frame: Frame;
   readonly kind?: "cash" | "bank" | undefined;
 }): ReactElement => {
-  const [only, setOnly] = useState(kind);
   const { call } = useEngine();
   const { currencies } = useProgram();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const showAll = (): void =>
+    navigation.replace({ view: "till", tab: "accounts" });
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const [dialog, setDialog] = useState<Moving | "new" | null>(null);
   const list = useLoad(
     () => call<Page<Account>>("treasury.account:list", { limit: 200 }),
@@ -242,7 +247,7 @@ const AccountList = ({
                 {
                   id: "every",
                   label: "Bütün kasa ve bankaları göster",
-                  onSelect: () => setOnly(undefined),
+                  onSelect: showAll,
                 },
               ]),
           {
@@ -276,7 +281,7 @@ const AccountList = ({
         isFiltered={search !== "" || only !== undefined}
         onClearFilter={() => {
           setSearch("");
-          setOnly(undefined);
+          showAll();
         }}
         empty={{
           title: "Henüz kasa yok.",

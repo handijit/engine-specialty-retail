@@ -7,13 +7,15 @@ import {
 import {
   ContentCard,
   ListPage,
+  NewRecordPage,
   RecordPage,
   Reference,
   TableCard,
   useNavigation,
-  useOpen,
-  NewRecordPage,
   useOnScreen,
+  useOpen,
+  useTabState,
+  useTabTitle,
 } from "@handijitcom/app-kit/react";
 import type { AcceptedAnswers } from "@handijitcom/app-kit/react";
 import type {
@@ -219,7 +221,10 @@ const SaleList = ({
   readonly isToday?: boolean;
 }): ReactElement => {
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const every = useRows<SaleRow>("pos.sale", { search, isOn: !isToday });
   const settled = useSettled(search.trim());
   const ofToday = usePages<SaleRow>(
@@ -332,6 +337,14 @@ const SalePage: FC<{ readonly id: string }> = ({ id }) => {
         call<SaleInvoice | null>("billing.invoice.of", { sale: id }),
       ]),
     [id]
+  );
+  const named = load.data?.[0].sale;
+  useTabTitle(
+    named === undefined
+      ? null
+      : [`${TITLES[named.kind]} ${named.number}`, named.contact_name]
+          .filter(Boolean)
+          .join(" · ")
   );
   if (load.data === null)
     return (

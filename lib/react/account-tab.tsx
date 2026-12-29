@@ -7,6 +7,7 @@ import {
   StatementTable,
   TableCard,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { FormRead } from "@handijitcom/app-kit/react";
@@ -207,7 +208,7 @@ const AccountTab = ({
   const { call, excel, print } = useEngine();
   const navigation = useNavigation<Route>();
   const [chosen, setChosen] = useState<string | null>(null);
-  const [range, setRange] = useState<Period>(EVERY_DAY);
+  const [range, setRange] = useTabState<Period>("period", EVERY_DAY);
   const period = {
     ...(range.from === null ? {} : { from: range.from }),
     ...(range.to === null ? {} : { to: range.to }),

@@ -22,28 +22,41 @@ test("the scale is chosen by the user and weighs the scrap", async () => {
   await passFirstStart(page, { company: "Demir Kuyum", isSample: true });
   await plugScale(app, page);
   await settings(page, "Cihazlar");
-  await expect(page.getByText(/^Terazi seçilmedi/)).toBeVisible();
+  await expect(
+    page.getByText(/^Terazi seçilmedi/).filter({ visible: true })
+  ).toBeVisible();
   await page.getByRole("button", { name: "Teraziyi seç" }).click();
   await expect(page.getByRole("button", { name: "Bluetooth" })).toBeVisible();
   // No port is opened before the user points at one.
   expect(await page.evaluate("window.opened")).toEqual([]);
   await say(page, "ST,GS,+0012.35 g");
   await page.getByRole("button", { name: "USB Seri" }).click();
-  await expect(page.getByText(/USB Seri: 12,35\d* g/)).toBeVisible();
+  await expect(
+    page.getByText(/USB Seri: 12,35\d* g/).filter({ visible: true })
+  ).toBeVisible();
   expect(await page.evaluate("window.opened")).toEqual([
     { id: "a", baudRate: 9_600 },
   ]);
   await say(page, "US,GS,+0012.90 g");
-  await expect(page.getByText(/Tartı durmadı/)).toBeVisible();
+  await expect(
+    page.getByText(/Tartı durmadı/).filter({ visible: true })
+  ).toBeVisible();
   await say(page, "");
-  await expect(page.getByText(/Teraziden değer gelmiyor/)).toBeVisible();
+  await expect(
+    page.getByText(/Teraziden değer gelmiyor/).filter({ visible: true })
+  ).toBeVisible();
 
   await menu(page, "Hurda alım");
   const weigh = page.getByRole("button", { name: /Teraziden al/ }).first();
   await expect(weigh).toBeDisabled();
   await say(page, "ST,GS,+0004.20 g");
   await weigh.click();
-  await expect(page.getByLabel(/^Brüt gram/).first()).toHaveValue(/^4,2/);
+  await expect(
+    page
+      .getByLabel(/^Brüt gram/)
+      .filter({ visible: true })
+      .first()
+  ).toHaveValue(/^4,2/);
   await page.getByRole("combobox", { name: "Hurda" }).click();
   await page.getByRole("option", { name: /Hurda/ }).first().click();
   await app.close();
@@ -75,7 +88,9 @@ test("the customer's monitor shows the sale and leaves the reader alone", async 
   await page
     .getByRole("button", { name: "Kaydet", exact: true, disabled: false })
     .click();
-  await expect(page.getByText("Cihaz ayarları kaydedildi.")).toBeVisible();
+  await expect(
+    page.getByText("Cihaz ayarları kaydedildi.").filter({ visible: true })
+  ).toBeVisible();
 
   await menu(page, "Kasa");
   await expect.poll(() => app.windows().length).toBe(2);

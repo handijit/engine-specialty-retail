@@ -12,6 +12,7 @@ import {
   TableCard,
   useNavigation,
   useOpen,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -82,7 +83,7 @@ const FIELDS = [
 /** Tedarikçiler: who the shop buys from. */
 const SuppliersPage: FC = () => {
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [isAdding, setAdding] = useState(false);
   const { suppliers } = useKinds();
   const opening = useOpeningFields("opening_payable");

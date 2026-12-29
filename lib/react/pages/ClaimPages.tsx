@@ -13,6 +13,8 @@ import {
   useNavigation,
   useOpen,
   useReadOnly,
+  useTabState,
+  useTabTitle,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -177,7 +179,10 @@ const ClaimList = ({
 }): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const readOnly = useReadOnly();
   const [isAdding, setAdding] = useState(isNew && !readOnly);
   const patientField = usePatientField();
@@ -1075,6 +1080,11 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
   const load = useLoad(
     () => call<Detail>("claims.claim.detail", { claim: id }),
     [id]
+  );
+  useTabTitle(
+    load.data === null
+      ? null
+      : `${load.data.claim.number} · ${load.data.claim.patient_name}`
   );
   const saveCell = useCellSave(load.reload);
   const patientField = usePatientField();

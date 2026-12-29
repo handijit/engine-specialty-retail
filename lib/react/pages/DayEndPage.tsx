@@ -1,6 +1,10 @@
 import { omit } from "@handijitcom/engine-specialty-retail";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
-import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  ListPage,
+  useNavigation,
+  useTabState,
+} from "@handijitcom/app-kit/react";
 import type { CashClosePort } from "@handijitcom/domain-treasury/react";
 import { CashCloseWizard } from "@handijitcom/domain-treasury/react";
 import {
@@ -289,7 +293,10 @@ type DayEnd = {
 const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
   const { print } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const settled = useSettled(search.trim());
   const list = usePages<DayEnd>("treasury.day.list", { search: settled });
   const { rows } = list;

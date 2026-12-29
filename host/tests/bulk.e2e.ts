@@ -41,14 +41,19 @@ test("a bulk price change shows its progress and outlives the program", async ()
   await answerDialogs(app, { open: file, save: file });
   await settings(page, "İçe ve dışa aktarma");
   await button(page, "İçe aktarmayı başlat").click();
-  await page.locator('[data-chip-value="catalog.product"]').click();
-  const wizard = page.getByTestId("record-import");
+  await page
+    .locator('[data-chip-value="catalog.product"]')
+    .filter({ visible: true })
+    .click();
+  const wizard = page.getByTestId("record-import").filter({ visible: true });
   await wizard.locator("[data-qa-native]").click();
   await button(wizard, "İleri").click();
   await button(wizard, "İleri").click();
   await said(page, /2\.000 yeni kayıt eklenecek/);
   await button(wizard, "İçe aktar").click();
-  await expect(page.getByText(/İçe aktarıldı/)).toBeVisible({
+  await expect(
+    page.getByText(/İçe aktarıldı/).filter({ visible: true })
+  ).toBeVisible({
     timeout: 30_000,
   });
 
@@ -70,12 +75,16 @@ test("a bulk price change shows its progress and outlives the program", async ()
   await ended;
   const again = await launchHost({ folder });
   await expect(
-    again.page.getByText("2.000 ürünün fiyatı değişti.")
+    again.page
+      .getByText("2.000 ürünün fiyatı değişti.")
+      .filter({ visible: true })
   ).toBeVisible({ timeout: 30_000 });
   // 100 TL raised twice, each product once a time.
   await menu(again.page, "Ürünler");
   await again.page.getByRole("tab", { name: /^Tümü/ }).click();
   await said(again.page, "121,00 TL");
-  await expect(again.page.getByText("110,00 TL")).toHaveCount(0);
+  await expect(
+    again.page.getByText("110,00 TL").filter({ visible: true })
+  ).toHaveCount(0);
   await again.app.close();
 });

@@ -11,7 +11,7 @@ test("a sale with a debtor, a campaign, a discount and one waiting fits 1280×80
   );
   await passFirstStart(page, { company: "Demir Market", isSample: true });
   await menu(page, "Kasa");
-  const register = page.getByTestId("register");
+  const register = page.getByTestId("register").filter({ visible: true });
   const bar = register.getByRole("textbox", { name: /Barkod/ });
   const put = async (name: string): Promise<void> => {
     await bar.fill(name);

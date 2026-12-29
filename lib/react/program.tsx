@@ -17,6 +17,7 @@ import type {
 import { useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
+import { barOf } from "./bar";
 import { DevicesProvider } from "./devices";
 import { helpOf } from "./help";
 import { MENU, SETTINGS_ITEM } from "./menu";
@@ -143,6 +144,7 @@ const RetailProgram: FC<RetailProgramProps> = ({
   // An import may be taken back from its message while another screen is open: that screen is
   // then drawn again and reads what is left.
   const [imports, setImports] = useState(0);
+  const bar = useMemo(() => barOf(program), [program]);
   const items = useMemo(() => itemsOf(program), [program]);
   const help = useMemo(() => helpOf(program), [program]);
   const guides = useMemo(() => toursOf(program, tours), [program, tours]);
@@ -311,6 +313,8 @@ const RetailProgram: FC<RetailProgramProps> = ({
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
+      tabs
+      bar={bar}
       isWriteRoute={isWriteRoute}
       search={
         <ProgramSearch<Route>

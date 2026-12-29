@@ -138,6 +138,13 @@ const dashboardModule = ({
           JOIN party_account a ON a.id = o.account_id WHERE o.side = 'debit'`,
         today
       ),
+      /** What of it is in lira. */
+      overdueAmount: count(
+        `SELECT COALESCE(SUM(o.open_amount), 0) AS n FROM party_open_item o
+          JOIN party_item_due u ON u.movement_id = o.movement_id AND u.deleted_at IS NULL AND u.due_on < ?
+          JOIN party_account a ON a.id = o.account_id WHERE o.side = 'debit' AND a.currency = 'TRY'`,
+        today
+      ),
     };
   };
   const goldsmith = (today: string) => ({
@@ -205,7 +212,14 @@ const dashboardModule = ({
       ),
     };
   };
-  const NO_COUNTER = { sold: 0, pieces: 0, fine: 0, openDay: null, overdue: 0 };
+  const NO_COUNTER = {
+    sold: 0,
+    pieces: 0,
+    fine: 0,
+    openDay: null,
+    overdue: 0,
+    overdueAmount: 0,
+  };
   const NO_GOLD = { goldPrice: null, goldOwed: 0, readyJobs: 0, lateJobs: [] };
   const NO_PHARMACY = { notices: 0, reports: 0, drafts: [], periods: [] };
 

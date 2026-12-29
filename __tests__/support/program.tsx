@@ -102,4 +102,16 @@ const type = async (
   await settled();
 };
 
-export { ENDED, press, rowsIn, settled, show, type };
+/** What the user reads: the tabs behind the one on view stay in the page, undrawn. */
+const shownText = (from: Element = document.body): string =>
+  [...from.childNodes]
+    .map((node) =>
+      node instanceof HTMLElement
+        ? node.style.display === "none"
+          ? ""
+          : shownText(node)
+        : (node.textContent ?? "")
+    )
+    .join("");
+
+export { ENDED, press, rowsIn, settled, show, type, shownText };

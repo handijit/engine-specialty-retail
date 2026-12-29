@@ -9,30 +9,45 @@ const START = { company: "Demir Market", isSample: true };
 
 /** The items of the left menu from top to bottom, Ayarlar and Yardım included. */
 const menuItems = (page: Page): Promise<string[]> =>
-  page.locator("nav a:visible, nav button:visible").evaluateAll((all) =>
-    all
-      .map((item) => ({
-        name: (item.getAttribute("aria-label") ?? item.textContent)
-          .replace(/\s+/g, " ")
-          .trim(),
-        box: item.getBoundingClientRect(),
-      }))
-      .filter(({ box, name }) => name !== "" && box.right <= 260)
-      .map(({ name }) => name)
-  );
+  page
+    .locator("nav a:visible, nav button:visible")
+    .filter({ visible: true })
+    .evaluateAll((all) =>
+      all
+        .map((item) => ({
+          name: (item.getAttribute("aria-label") ?? item.textContent)
+            .replace(/\s+/g, " ")
+            .trim(),
+          box: item.getBoundingClientRect(),
+        }))
+        .filter(({ box, name }) => name !== "" && box.right <= 260)
+        .map(({ name }) => name)
+    );
 
 test("the general tour lights every item of the left menu", async () => {
   const { app, page } = await launchHost();
   await passFirstStart(page, START);
   const items = await menuItems(page);
   expect(items.slice(-2)).toEqual(["Ayarlar", "Yardım"]);
-  await page.getByText("Yardım", { exact: true }).first().click();
-  await page.getByText("Programı tanıyın").first().click();
+  await page
+    .getByText("Yardım", { exact: true })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await page
+    .getByText("Programı tanıyın")
+    .filter({ visible: true })
+    .first()
+    .click();
   const lit: string[] = [];
   for (const [index] of items.entries()) {
     const place = `${String(index + 1)} / ${String(items.length)}`;
-    await expect(page.getByText(place, { exact: true })).toBeVisible();
-    const target = page.locator("[data-ui-tour-target]");
+    await expect(
+      page.getByText(place, { exact: true }).filter({ visible: true })
+    ).toBeVisible();
+    const target = page
+      .locator("[data-ui-tour-target]")
+      .filter({ visible: true });
     await expect(target).toHaveCount(1);
     await expect(target).toBeVisible();
     lit.push((await target.innerText()).replace(/\s+/g, " ").trim());

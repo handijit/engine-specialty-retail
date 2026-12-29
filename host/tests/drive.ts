@@ -85,7 +85,7 @@ export const field = (box: Page | Locator, name: string | RegExp) =>
 export const tab = (page: Page, name: RegExp) =>
   page.getByRole("tab", { name }).click();
 export const said = (page: Page, text: string | RegExp) =>
-  expect(page.getByText(text).first()).toBeVisible();
+  expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
 /** Finds a record by typing, as the keyboard does it: the list opens, Enter takes the first. */
 export const find = async (box: Locator, text: string): Promise<void> => {
   const page = box.page();

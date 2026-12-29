@@ -46,6 +46,8 @@ type Today = {
   /** The day of a till nobody counted. */
   readonly openDay: string | null;
   readonly overdue: number;
+  /** In lira, in kuruş. */
+  readonly overdueAmount: number;
   readonly goldPrice: {
     readonly price: number | null;
     readonly at: string;
@@ -312,6 +314,7 @@ const TodayPage: FC = () => {
     lateJobs,
     openDay,
     overdue,
+    overdueAmount,
     periods,
     receivings,
     returnLists,
@@ -374,6 +377,10 @@ const TodayPage: FC = () => {
           {
             id: "overdue",
             title: `${String(overdue)} kişinin borcunun vadesi geçti`,
+            // Gold owed is told in the list alone.
+            ...(overdueAmount === 0
+              ? {}
+              : { amount: formatMoney(overdueAmount) }),
             status: LATE,
             onOpen: go({
               view: "people",

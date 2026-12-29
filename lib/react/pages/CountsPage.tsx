@@ -4,6 +4,7 @@ import {
   RecordPage,
   useNavigation,
   useOnScreen,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import {
   sayError,
@@ -52,7 +53,7 @@ type Named = { readonly id: string; readonly name: string };
 /** Sayımlar: the counts, the open ones to go on with. */
 const CountsPage: FC = () => {
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const list = useRows<Session>("count.session", { search });
   const start = {
     label: "Sayım başlat",

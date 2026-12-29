@@ -10,6 +10,7 @@ import {
   RecordPage,
   useNavigation,
   useOnScreen,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import { today } from "@handijitcom/date";
 import { RECEIVING_STATUSES } from "@handijitcom/engine-specialty-retail";
@@ -181,7 +182,10 @@ const Deliveries = ({
 }): ReactElement => {
   const { term } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const list = useRows<Receiving>("purchase.receiving", {
     search,
     filters: filterOf(current),

@@ -12,10 +12,11 @@ import {
   Reference,
   TableCard,
   useNavigation,
+  useOnScreen,
   useOpen,
+  useTabState,
   WholeNumberInput,
   WriteButton,
-  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import { searchText } from "@handijitcom/data";
 import {
@@ -113,7 +114,10 @@ const Suggestion = ({ frame, onChanged }: TabProps): ReactElement => {
     group: null,
   });
   const [isFiltering, setFiltering] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const [edits, setEdits] = useState<
     Readonly<Record<string, Partial<Pick<Suggested, "quantity" | "unitPrice">>>>
   >({});
@@ -518,7 +522,10 @@ const SHORTAGE_FIELDS = ["product", "quantity", "note"] as const;
 const Shortages = ({ frame, onChanged }: TabProps): ReactElement => {
   const open = useOpen<Route>();
   const { run } = useRun();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const [edited, setEdited] = useState<Shortage | "new" | null>(null);
   const list = useRows<Shortage>("replenish.shortage", { search });
   const changed = (): void => {
@@ -666,7 +673,10 @@ const Orders = ({
 }): ReactElement => {
   const { term } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const list = useRows<Order>("replenish.order", { search, filters });
   return (
     <ListPage
@@ -755,7 +765,10 @@ const Orders = ({
 
 const Terms = ({ frame, onChanged }: TabProps): ReactElement => {
   const { term } = useEngine();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const [isAdding, setAdding] = useState(false);
   const list = useRows<Term>("replenish.supplier-term", { search });
   const changed = (): void => {

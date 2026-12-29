@@ -9,6 +9,7 @@ import {
   RecordPage,
   TableCard,
   useNavigation,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import {
   ConfirmDialog,
@@ -61,7 +62,7 @@ const NEW = { kind: "institution" } as const;
 const InstitutionsPage: FC = () => {
   const { term } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [isAdding, setAdding] = useState(false);
   const list = useRows<Institution>("party.contact", { search, filters: ONLY });
   const inCells = useRecordColumns<Institution>("contact", {

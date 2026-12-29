@@ -1,3 +1,4 @@
+import type { ProgramBar } from "@handijitcom/app-kit/program-react";
 import type {
   BarFigure,
   BarFigureId,
@@ -49,30 +50,13 @@ const figuresOf = ({
   },
 });
 
-/** What `ProgramFrame` asks the figures with. */
-type Run = <Result>(channel: string, input?: unknown) => Promise<Result>;
-
 /** The figures as the program's data process reads them; money in kuruş. */
-const readBar = (run: Run): Promise<Readonly<Record<string, number | null>>> =>
-  run("dashboard.bar");
-
-/** One figure: its name, whether it counts or is money, and the list it opens. */
-type BarItem = {
-  readonly id: string;
-  readonly label: string;
-  readonly kind: "count" | "money";
-  readonly open: Route;
-  /** Above none it waits for someone. */
-  readonly isWarning?: boolean;
-};
-
-type Bar = {
-  readonly items: readonly BarItem[];
-  readonly read: typeof readBar;
-};
+const readBar: ProgramBar<Route>["read"] = (run) => run("dashboard.bar", {});
 
 /** The bottom bar of a program: its own figures, in its order and words. */
-const barOf = (program: Pick<RetailProgramDefinition, "bar" | "menu">): Bar => {
+const barOf = (
+  program: Pick<RetailProgramDefinition, "bar" | "menu">
+): ProgramBar<Route> => {
   const figures = figuresOf(program);
   return {
     items: program.bar.map(({ id, label }: BarFigure) => ({

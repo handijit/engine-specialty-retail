@@ -61,7 +61,10 @@ const TASKS: readonly Task[] = [
       for (let at = 0; at < 10; at += 1)
         await scan(app, MARKET[at % MARKET.length] as string);
       await expect(
-        page.getByTestId("register").getByRole("row", { name: /Çay 1 kg/ })
+        page
+          .getByTestId("register")
+          .filter({ visible: true })
+          .getByRole("row", { name: /Çay 1 kg/ })
       ).toContainText("4 adet");
       await button(page, /^Nakit/).click();
       await field(dialog(page), "1. ödemenin tutarı").fill("1000");
@@ -124,9 +127,12 @@ const TASKS: readonly Task[] = [
       await said(page, "fatura.xml");
       await button(page, "Ürünleri okutmaya geç").click();
       const isNew = button(page, "Yeni tedarikçi olarak ekle");
-      await isNew.or(page.getByTestId("scan-box")).first().waitFor();
+      await isNew
+        .or(page.getByTestId("scan-box").filter({ visible: true }))
+        .first()
+        .waitFor();
       if (await isNew.isVisible()) await isNew.click();
-      await page.getByTestId("scan-box").waitFor();
+      await page.getByTestId("scan-box").filter({ visible: true }).waitFor();
       await scan(app, SUGAR);
       await scan(app, SUGAR);
       await said(page, "Toz şeker 1 kg: 2 adet");
@@ -215,6 +221,7 @@ const TASKS: readonly Task[] = [
       await button(dialog(page), /^Satışa ekle: Alyans/).click();
       await page
         .getByTestId("register")
+        .filter({ visible: true })
         .getByRole("row", { name: /Alyans/ })
         .waitFor();
       // For half a second after a dialog the cursor is the scan bar's, unless a key or a click says
@@ -305,7 +312,9 @@ const TASKS: readonly Task[] = [
       await field(dialog(page), /^Günde/).fill("2");
       await page.keyboard.press("Enter");
       // Without a label printer the label is shown; its own window is not the form's.
-      await expect(page.getByTestId("usage-dialog")).toHaveCount(0);
+      await expect(
+        page.getByTestId("usage-dialog").filter({ visible: true })
+      ).toHaveCount(0);
     },
   },
   {
@@ -334,9 +343,12 @@ const TASKS: readonly Task[] = [
       await said(page, "depo.xml");
       await button(page, "Ürünleri okutmaya geç").click();
       const isNew = button(page, "Yeni tedarikçi olarak ekle");
-      await isNew.or(page.getByTestId("scan-box")).first().waitFor();
+      await isNew
+        .or(page.getByTestId("scan-box").filter({ visible: true }))
+        .first()
+        .waitFor();
       if (await isNew.isVisible()) await isNew.click();
-      await page.getByTestId("scan-box").waitFor();
+      await page.getByTestId("scan-box").filter({ visible: true }).waitFor();
       await scan(app, box("901"));
       await scan(app, box("902"));
       await said(page, /Parol.*2 adet/);

@@ -36,7 +36,9 @@ test("a large purchase keeps the seller's identity with its photo", async () => 
   await menu(page, "Hurda alım");
   await button(page, "Altın ekle").click();
   await menu(page, "Fiyatlar");
-  await expect(page.getByTestId("buyback-page")).toHaveCount(0);
+  await expect(
+    page.getByTestId("buyback-page").filter({ visible: true })
+  ).toHaveCount(0);
   await menu(page, "Hurda alım");
   await find(page.getByRole("combobox", { name: "Müşteri" }), "Ayşe");
   await choose(
@@ -61,7 +63,9 @@ test("a large purchase keeps the seller's identity with its photo", async () => 
   await button(paying, "Ödemeyi yap").click();
   await said(page, "Kimliğin görüntüsünü ekleyin.");
   await button(paying, "Dosya ekle").click();
-  await expect(page.getByText("kimlik", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("kimlik", { exact: true }).filter({ visible: true })
+  ).toBeVisible();
   await button(paying, "Ödemeyi yap").click();
   await said(page, "Alım kaydedildi.");
   // Nothing is left to lose: the purchase opens without a question.

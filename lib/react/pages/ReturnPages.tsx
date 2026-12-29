@@ -10,9 +10,10 @@ import {
   Reference,
   TableCard,
   useNavigation,
-  useOpen,
-  WriteButton,
   useOnScreen,
+  useOpen,
+  useTabState,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
   OUTPUT,
@@ -529,7 +530,7 @@ const NewListDialog = ({
 const ReturnListsPage: FC = () => {
   const { term } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [isOpening, setOpening] = useState(false);
   const list = useRows<ReturnList>("expiry.return-list", { search });
   const start = {

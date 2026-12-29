@@ -3,6 +3,7 @@ import {
   Reference,
   useNavigation,
   useOpen,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
@@ -98,7 +99,10 @@ const ProductList = ({
   frame,
   isCritical,
 }: TabProps & { readonly isCritical: boolean }): ReactElement => {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const navigation = useNavigation<Route>();
   const { call } = useEngine();
   const list = useRows<Product>("catalog.product", {
@@ -251,7 +255,10 @@ const ProductList = ({
 
 /** Etiket bekleyen: the labels to print, printed whole or chosen. */
 const LabelList = ({ frame, onChanged }: TabProps): ReactElement => {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const open = useOpen<Route>();
   const print = usePrintLabels();
   const { isBusy, run } = useRun();
@@ -393,7 +400,10 @@ const lifeOf = (
 
 /** Miadı yaklaşan: the batches by their last day; reduced, sent back or written off. */
 const ExpiringList = ({ frame, onChanged }: TabProps): ReactElement => {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const { call } = useEngine();
   const open = useOpen<Route>();
   const navigation = useNavigation<Route>();
@@ -588,7 +598,10 @@ const ExpiringList = ({ frame, onChanged }: TabProps): ReactElement => {
 
 /** Emanet ve borç: goods kept for a customer, or given short and owed. */
 const DebtList = ({ frame, onChanged }: TabProps): ReactElement => {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState(
+    `search:${frame.tabs?.activeId ?? ""}`,
+    ""
+  );
   const open = useOpen<Route>();
   const { print, term } = useEngine();
   const { run } = useRun();

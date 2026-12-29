@@ -44,7 +44,7 @@ const pick = async (
 };
 /** Waits until what was read is said. */
 const said = (page: Page, text: string | RegExp) =>
-  expect(page.getByText(text).first()).toBeVisible();
+  expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
 /** Closes the previews of the labels, one for each kind of label. */
 const closePreview = async (page: Page): Promise<void> => {
   const previews = page.getByRole("dialog");
@@ -52,7 +52,9 @@ const closePreview = async (page: Page): Promise<void> => {
   while ((await previews.count()) > 0) {
     const title = await previews.last().getAttribute("aria-labelledby");
     await button(dialog(page), "Kapat").click();
-    await expect(page.locator(`[aria-labelledby="${title}"]`)).toHaveCount(0);
+    await expect(
+      page.locator(`[aria-labelledby="${title}"]`).filter({ visible: true })
+    ).toHaveCount(0);
   }
 };
 
@@ -67,10 +69,21 @@ test("a shop's day", async () => {
     await scan(app, OLIVE);
     await said(page, `${OLIVE} kayıtlı değil.`);
     await button(page, "Yeni ürün").click();
-    await expect(page.getByLabel(/^Barkod/)).toHaveValue(OLIVE);
-    await page.getByLabel(/^Ad/).fill("Yeşil zeytin 1 kg");
-    await page.getByLabel(/^Satış fiyatı/).fill("180");
-    await page.getByLabel(/^Açılış stoğu/).fill("5");
+    await expect(
+      page.getByLabel(/^Barkod/).filter({ visible: true })
+    ).toHaveValue(OLIVE);
+    await page
+      .getByLabel(/^Ad/)
+      .filter({ visible: true })
+      .fill("Yeşil zeytin 1 kg");
+    await page
+      .getByLabel(/^Satış fiyatı/)
+      .filter({ visible: true })
+      .fill("180");
+    await page
+      .getByLabel(/^Açılış stoğu/)
+      .filter({ visible: true })
+      .fill("5");
     await button(page, "Kaydet").click();
     await said(page, "Stokta 5 adet");
     await button(page, "Yeni barkod").click();
@@ -92,16 +105,26 @@ test("a shop's day", async () => {
   await test.step("which day the package has is asked of a product with lots, and named after it", async () => {
     await menu(page, "Ürünler");
     await button(page, "Yeni ürün").click();
-    await expect(page.getByLabel(/^Tarihin türü/)).toHaveCount(0);
-    await page.getByLabel(/^Ad/).fill("Ezine peyniri 350 g");
-    await page.getByLabel(/^İzleme/).click();
+    await expect(
+      page.getByLabel(/^Tarihin türü/).filter({ visible: true })
+    ).toHaveCount(0);
+    await page
+      .getByLabel(/^Ad/)
+      .filter({ visible: true })
+      .fill("Ezine peyniri 350 g");
+    await page
+      .getByLabel(/^İzleme/)
+      .filter({ visible: true })
+      .click();
     await page.getByRole("option", { name: "Lot ve son tarih" }).click();
     await button(page, "Kaydet").click();
-    await expect(page.getByLabel(/^Tarihin türü/)).toHaveAttribute(
-      "aria-invalid",
-      "true"
-    );
-    await page.getByLabel(/^Tarihin türü/).click();
+    await expect(
+      page.getByLabel(/^Tarihin türü/).filter({ visible: true })
+    ).toHaveAttribute("aria-invalid", "true");
+    await page
+      .getByLabel(/^Tarihin türü/)
+      .filter({ visible: true })
+      .click();
     await page
       .getByRole("option", { name: "Tavsiye edilen tüketim tarihi" })
       .click();
@@ -171,7 +194,9 @@ test("a shop's day", async () => {
       await expect(page.getByRole("dialog")).toHaveCount(0);
     }
     await tab(page, /^Okutma/);
-    await expect(page.getByTestId("scan-box")).toBeFocused();
+    await expect(
+      page.getByTestId("scan-box").filter({ visible: true })
+    ).toBeFocused();
     await scan(app, CARTON);
     await said(page, "Yeşil zeytin 1 kg: 12 adet");
     await scan(app, OLIVE);
@@ -217,7 +242,10 @@ test("a shop's day", async () => {
 
   await test.step("a count reads a scale's label and corrects the stock", async () => {
     await more(page, "Sayım başlat");
-    await page.getByText("Seçilen ürünler", { exact: true }).click();
+    await page
+      .getByText("Seçilen ürünler", { exact: true })
+      .filter({ visible: true })
+      .click();
     await pick(page, page, "Sayılacak ürünler", "Domates");
     await button(page, "Saymaya başla").click();
     await said(page, "Ürünleri okutun");

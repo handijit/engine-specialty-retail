@@ -30,7 +30,7 @@ test("a file that opens slowly says so until the day is on screen", async () => 
   // The same window from its start, every answer late.
   await slowDown(app, LATE);
   await page.reload();
-  const wait = page.getByText("Gün hazırlanıyor…");
+  const wait = page.getByText("Gün hazırlanıyor…").filter({ visible: true });
   const heading = page.getByRole("heading", { name: "Bugün" }).first();
   await page.getByRole("link", { name: "Raporlar", exact: true }).waitFor();
   const framed = Date.now();

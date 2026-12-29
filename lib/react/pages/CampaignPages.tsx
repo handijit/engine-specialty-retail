@@ -8,6 +8,7 @@ import {
   ListPage,
   RecordPage,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -101,7 +102,7 @@ const State = ({
 const CampaignsPage: FC<{ readonly tab?: string }> = ({ tab = "active" }) => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [isAdding, setAdding] = useState(false);
   const list = useRows<Campaign>("promotions.campaign", {
     search,

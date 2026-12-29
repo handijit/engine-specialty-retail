@@ -62,11 +62,15 @@ export const passFirstStart = async (
   await page.getByRole("button", { name: "İleri" }).click();
   await page
     .getByText(isSample ? "Örnek veriyle başla" : "Boş başla", { exact: true })
+    .filter({ visible: true })
     .click();
   await page.getByRole("button", { name: /Bitir|Başla/ }).click();
   // The general tour is offered once.
   await page.getByRole("button", { name: "Sonra", exact: true }).click();
   // No code is read while a window is still closing.
-  await page.locator("dialog[open]").waitFor({ state: "detached" });
+  await page
+    .locator("dialog[open]")
+    .filter({ visible: true })
+    .waitFor({ state: "detached" });
   await page.getByRole("heading", { name: "Bugün" }).first().waitFor();
 };

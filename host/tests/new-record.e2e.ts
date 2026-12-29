@@ -11,7 +11,9 @@ test("Ctrl+N opens what a list's button opens", async () => {
   await tab(page, /^Satışlar/);
   await expect(page.getByRole("button", { name: "İade al" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+n");
-  await expect(page.getByTestId("return-page")).toBeVisible();
+  await expect(
+    page.getByTestId("return-page").filter({ visible: true })
+  ).toBeVisible();
   await menu(page, "Ürünler");
   await page.getByRole("button", { name: "Diğer işlemler" }).first().click();
   await page.getByRole("menuitem", { name: "Sayımlar", exact: true }).click();
@@ -19,6 +21,8 @@ test("Ctrl+N opens what a list's button opens", async () => {
     page.getByRole("button", { name: "Sayım başlat" })
   ).toBeVisible();
   await page.keyboard.press("ControlOrMeta+n");
-  await expect(page.getByTestId("new-count")).toBeVisible();
+  await expect(
+    page.getByTestId("new-count").filter({ visible: true })
+  ).toBeVisible();
   await app.close();
 });

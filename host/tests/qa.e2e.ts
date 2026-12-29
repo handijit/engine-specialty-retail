@@ -121,7 +121,12 @@ test("QA guided tours", async () => {
       ...ONCE,
       routes: [{ name: "Bugün", open: { menu: "Bugün" } }],
       tours: {
-        open: () => page.getByText("Yardım", { exact: true }).first().click(),
+        open: () =>
+          page
+            .getByText("Yardım", { exact: true })
+            .filter({ visible: true })
+            .first()
+            .click(),
       },
     }),
     { out: join(REPORTS, "tours"), checks: ["tours"] }

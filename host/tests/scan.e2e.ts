@@ -12,7 +12,7 @@ const dialog = (page: Page) => page.getByRole("dialog").last();
 const row = (page: Page, text: string) =>
   page.getByRole("row", { name: text }).first();
 const said = (page: Page, text: string | RegExp) =>
-  expect(page.getByText(text).first()).toBeVisible();
+  expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
 
 /** The sample's barcodes. */
 const MILK = "8690000000012";
@@ -43,7 +43,11 @@ const pickByReader = async (
   const box = dialog(page).getByRole("combobox", { name: "Ürün" });
   for (const { code, name } of [...LOOSE, ...LOOSE]) {
     await box.click();
-    await isFocused(page.getByPlaceholder("Ürün adı, kodu ya da barkodu"));
+    await isFocused(
+      page
+        .getByPlaceholder("Ürün adı, kodu ya da barkodu")
+        .filter({ visible: true })
+    );
     await scan(app, code);
     await expect(box).toContainText(name);
   }
@@ -62,7 +66,10 @@ test("codes read in a burst each land on their own product", async () => {
     await menu(page, "Kasa");
     await page.getByRole("textbox", { name: /Barkod/ }).waitFor();
     await read(app, TEA, RICE, UNKNOWN, PASTA, TEA, RICE);
-    const lines = page.getByTestId("register").getByRole("table");
+    const lines = page
+      .getByTestId("register")
+      .filter({ visible: true })
+      .getByRole("table");
     await expect(lines.getByRole("row")).toHaveCount(4);
     for (const [name, count] of [
       ["Çay 1 kg", "2"],
@@ -95,7 +102,10 @@ test("codes read in a burst each land on their own product", async () => {
     }
     await box.getByRole("button", { name: "Vazgeç", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    const lines = page.getByTestId("register").getByRole("table");
+    const lines = page
+      .getByTestId("register")
+      .filter({ visible: true })
+      .getByRole("table");
     await expect(lines.getByRole("row")).toHaveCount(4);
     await scan(app, PASTA);
     await expect(
@@ -106,12 +116,16 @@ test("codes read in a burst each land on their own product", async () => {
   await test.step("a delivery, also when a code asks for its batch", async () => {
     await menu(page, "Mal kabul");
     await button(page, "Mal kabul başlat").click();
-    await page.getByText("Elle", { exact: false }).first().click();
+    await page
+      .getByText("Elle", { exact: false })
+      .filter({ visible: true })
+      .first()
+      .click();
     await page.getByRole("combobox", { name: /^Tedarikçi/ }).click();
     await page.keyboard.type("Yıldız");
     await page.keyboard.press("Enter");
     await button(page, "Ürünleri okutmaya geç").click();
-    await isFocused(page.getByTestId("scan-box"));
+    await isFocused(page.getByTestId("scan-box").filter({ visible: true }));
     await read(app, TEA, MILK, YOGHURT, RICE);
     for (const [lot, name] of [
       ["S-1", "Günlük süt 1 L"],
@@ -140,7 +154,7 @@ test("codes read in a burst each land on their own product", async () => {
     await button(page, "Diğer işlemler").click();
     await page.getByRole("menuitem", { name: "Sayım başlat" }).click();
     await button(page, "Saymaya başla").click();
-    await isFocused(page.getByTestId("scan-box"));
+    await isFocused(page.getByTestId("scan-box").filter({ visible: true }));
     await read(app, TEA, RICE, PASTA, TEA, UNKNOWN, RICE);
     await said(page, "Pirinç 1 kg: 2 adet");
     await said(page, new RegExp(UNKNOWN));
