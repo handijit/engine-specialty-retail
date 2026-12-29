@@ -124,12 +124,12 @@ const createAccounts = ({
       cart
     )?.number;
   /** Whether a sale is on the account; one paid at the till is not, and its invoice has a line. */
-  const isOnAccount = (cart: string | undefined, account: string): boolean =>
+  const isOnAccount = (cart: string, account: string): boolean =>
     read.one(
       `SELECT 1 FROM party_movement WHERE account_id = ? AND source_type = '${SALE_SOURCE}'
         AND source_id = ? LIMIT 1`,
       account,
-      cart ?? ""
+      cart
     ) !== undefined;
   /** An institution's month under the invoice that stands for it now, the last one issued. */
   const period: StatementSource = (documentId) => {
@@ -268,7 +268,9 @@ const createAccounts = ({
                   type: "Fatura",
                 };
                 if (cancelledAt === null)
-                  return isOnAccount(origin?.id, accountId) ? [] : [cut];
+                  return isOnAccount(String(origin?.id), accountId)
+                    ? []
+                    : [cut];
                 const cancelledOn = instantToZonedTime(
                   new Date(cancelledAt)
                 ).date;

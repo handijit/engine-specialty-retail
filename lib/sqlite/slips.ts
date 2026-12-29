@@ -219,7 +219,7 @@ const registerSlips = (
   outputs.register({
     code: OUTPUT.repairSlip,
     fileName: (id, _params, printed) => ({
-      of: (printed["customer"] ?? null) as string | null,
+      of: printed["customer"] as string,
       document: jobOf(id).status === "delivered" ? "Teslim fişi" : "Kabul fişi",
       detail: jobOf(id).number as string,
     }),

@@ -22,6 +22,22 @@ const open = () => {
   return { ayse, balance, charge, lines, shop };
 };
 
+it("refuses a day that has not come and a debt that was never written", () => {
+  const { ayse, shop } = open();
+  expect(
+    shop.refused("party.charge", {
+      contact: ayse.id,
+      amount: tl(10),
+      date: "2027-06-01",
+    }).fields
+  ).toMatchObject([{ field: "date" }]);
+  const debt = "01a2c15d-e7be-75d0-815c-da18bff0b85b";
+  expect(
+    shop.refused("party.charge.change", { debt, amount: tl(10) }).code
+  ).toBe("NOT_FOUND");
+  expect(shop.refused("party.charge.reverse", { debt }).code).toBe("NOT_FOUND");
+});
+
 it("writes, corrects and takes back a debt written by hand", () => {
   const { balance, charge, lines, shop } = open();
   const debt = charge(250, { description: "Eski defterden" });

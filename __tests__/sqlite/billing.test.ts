@@ -368,6 +368,9 @@ describe("an invoice", () => {
       const given = shop.giveBack(sale, back);
       const draft = draftOf(shop, given, "return");
       const { number } = issue(shop, draft);
+      expect(
+        shop.call("outputs.render", { output: "invoice", record: draft })
+      ).toMatchObject({ fileName: { document: "İade faturası" } });
       const { document, related } = invoiceOf(shop, draft);
       expect(document).toMatchObject({
         type: "sales_return",

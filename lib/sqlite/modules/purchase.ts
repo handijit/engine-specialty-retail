@@ -343,7 +343,10 @@ const purchaseModule = (
     ];
   };
 
-  /** What was written and did not come in full, as one sentence; null when everything came. */
+  /**
+   * What was written and did not come in full, as one sentence; null when everything came. Asked
+   * once every line has its product, so its unit too.
+   */
   const missingText = (
     lines: readonly {
       readonly state: string;
@@ -359,7 +362,7 @@ const purchaseModule = (
       : `${SHORT}${missing
           .map(
             ({ expected, name, received, unit }) =>
-              `${name} (${said(expected, unit ?? "")} yazıldı, ${said(received, unit ?? "")} geldi)`
+              `${name} (${said(expected, unit as string)} yazıldı, ${said(received, unit as string)} geldi)`
           )
           .join(", ")}`;
   };

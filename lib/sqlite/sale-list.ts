@@ -90,10 +90,11 @@ const toldPage = (
   page: { readonly rows: readonly object[]; readonly total: number },
   columns: ListColumns
 ): { rows: readonly RecordServiceRow[]; total: number } => {
-  const read: Pick<RecordService, "get" | "list"> = {
-    list: () => page as ReturnType<RecordService["list"]>,
-    get: () => null,
-  };
+  // Only its list is read here.
+  const read = { list: () => page } as unknown as Pick<
+    RecordService,
+    "get" | "list"
+  >;
   return withColumns(read, columns).list({
     search: "",
     filters: {},
