@@ -1,10 +1,10 @@
 // The parts every program shares, driven in the built host as a user does.
 import { readdirSync } from "node:fs";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { menu, settings } from "./drive";
-import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
+import { launchHost, launchReadOnlyHost, passFirstStart, test } from "./launch";
 
 test("the shared parts work in the built host", async () => {
   const { app, page } = await launchHost();
@@ -131,7 +131,11 @@ test("Ayarlar has the choices of the documents, the size of the text and the wip
     await page.getByRole("button", { name: "Tüm verileri sil" }).click();
     await page.getByRole("button", { name: "Devam et" }).click();
     await page.getByRole("textbox", { name: /SİL yazın/ }).fill("SİL");
-    await page.getByRole("button", { name: "Hepsini sil" }).click();
+    // The page is read anew once all is gone: nothing is typed before that.
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByRole("button", { name: "Hepsini sil" }).click(),
+    ]);
     await passFirstStart(page, { company: "Yeni Ticaret", isSample: false });
     await menu(page, "Personel");
     await expect(page.getByRole("row").nth(1)).toBeHidden();

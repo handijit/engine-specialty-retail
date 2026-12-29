@@ -117,11 +117,18 @@ const useKnownCode = (): ((code: string) => Promise<string>) => {
   };
 };
 
-/** A box that is typed into, but neither a scan box nor a search that takes codes itself. */
+/**
+ * A box that is typed into, but neither a scan box nor a search that takes codes itself (the
+ * program's own and a product's). Any other choice, as how it is paid, takes no code: read into
+ * it, one would be searched among its options.
+ */
 const strayField = (target: EventTarget | null): HTMLInputElement | null =>
   target instanceof HTMLInputElement &&
   target.dataset.scanField === undefined &&
-  target.getAttribute("aria-autocomplete") !== "list"
+  !(
+    target.getAttribute("aria-autocomplete") === "list" &&
+    (target.type === "search" || target.closest("[data-takes-codes]") !== null)
+  )
     ? target
     : null;
 

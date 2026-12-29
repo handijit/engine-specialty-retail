@@ -1,8 +1,8 @@
 // The same person written twice becomes one, driven in the built host as a user does.
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { button, dialog, field, menu, openRow, said } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 test("a person written twice becomes one", async () => {
   const { app, page } = await launchHost();

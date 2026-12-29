@@ -1,9 +1,9 @@
 // Whoever opens another page while a record is being written stays there: the end of the writing
 // never pulls the user back.
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { menu } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 test("a page left while it was writing does not come back", async () => {
   const { app, page } = await launchHost();

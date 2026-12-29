@@ -2,11 +2,10 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { test } from "@playwright/test";
 import type { QaPage } from "@handijitcom/qa";
 
 import { menu } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 import { screens } from "./screens";
 
 const OUT = process.env.LOOK;
@@ -65,7 +64,7 @@ for (const { height, name, scheme, width } of VIEWS)
     const leave = async (): Promise<void> => {
       for (let turn = 0; turn < 4; turn += 1) {
         if ((await page.getByRole("dialog").count()) === 0) return;
-        const discard = page.getByRole("button", { name: "Kaydetmeden kapat" });
+        const discard = page.getByRole("button", { name: "Sil ve kapat" });
         if ((await discard.count()) > 0) await discard.first().click();
         else await page.keyboard.press("Escape");
         await page.waitForTimeout(200);

@@ -1,10 +1,10 @@
 // The devices of the counter without the devices: a scale on a port that is played, and a second
 // monitor the computer is told it has. Everything between them and the user is the real program.
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { menu, scan, settings } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 import { plugScale } from "./scale";
 
 const TEA = "8690000000074";

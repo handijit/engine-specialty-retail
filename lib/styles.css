@@ -103,3 +103,8 @@
   margin: 0;
   color: var(--hd-text-2);
 }
+
+/* Marks what is in it and takes no room of its own. */
+.retail-contents {
+  display: contents;
+}

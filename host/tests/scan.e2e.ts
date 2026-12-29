@@ -1,10 +1,10 @@
 // A reader is a fast hand: every key within a few milliseconds, then Enter. Different codes read
 // one after the other each land once, and none on the product of the one before (ui 4.18.7).
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 import { holds, inDays, isFocused, menu, scan } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).first();
@@ -52,7 +52,7 @@ const pickByReader = async (
     await holds(box, name);
   }
   await page.keyboard.press("Escape");
-  await button(page, "Kaydetmeden kapat").click();
+  await button(page, "Sil ve kapat").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 };
 

@@ -324,7 +324,7 @@ const RecordBox = ({
       : []),
     ...rows,
   ];
-  return (
+  const box = (
     <Combobox
       {...control}
       label={label}
@@ -339,6 +339,14 @@ const RecordBox = ({
         onChange(id, row as never);
       }}
     />
+  );
+  // A product is found by the code read into its box too (`scan.tsx`).
+  return channel === "catalog.product" ? (
+    <div className="retail-contents" data-takes-codes="">
+      {box}
+    </div>
+  ) : (
+    box
   );
 };
 

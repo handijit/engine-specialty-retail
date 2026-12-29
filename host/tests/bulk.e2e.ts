@@ -4,11 +4,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { qaFolder } from "@handijitcom/qa";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { answerDialogs, button, field, menu, said, settings } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 /** Eight slices: long enough to be seen and to be left. */
 const PRODUCTS = 2_000;

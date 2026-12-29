@@ -12,11 +12,10 @@ import {
 } from "@handijitcom/qa";
 import type { QaDefinition, QaPage } from "@handijitcom/qa";
 import type { ElectronApplication } from "@playwright/test";
-import { test } from "@playwright/test";
 
 import { PROGRAM } from "../program";
 import { button, menu, settings, tab } from "./drive";
-import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
+import { launchHost, launchReadOnlyHost, passFirstStart, test } from "./launch";
 import { plugScale } from "./scale";
 import { asPage, screens } from "./screens";
 
@@ -29,9 +28,6 @@ const ALLOW = [
   "Kart alacağı",
   "Yemek kartı",
   /^Nakit, Kart$/u,
-  // The firm's own, at a bank.
-  /^Banka hesapları$/u,
-  /^Banka hesabı ekle$/u,
   // The letter a customer confirms their account with.
   /^Hesabı onaylatma yazısı$/u,
 ];

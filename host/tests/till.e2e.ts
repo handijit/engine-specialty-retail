@@ -1,8 +1,8 @@
 // The till on the smallest screen a shop has: everything it offers is there without scrolling.
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { button, dialog, field, find, menu } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 test("a sale with a debtor, a campaign, a discount and one waiting fits 1280×800", async () => {
   const { app, page } = await launchHost();

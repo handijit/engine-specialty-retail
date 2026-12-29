@@ -217,7 +217,7 @@ const InvoicePage: FC<{ readonly id: string }> = ({ id }) => {
                       version: invoice.version,
                     });
                     toast.success("Fatura kesildi.");
-                    setRound(round + 1);
+                    setRound((value) => value + 1);
                   }),
               }
             : null
@@ -279,7 +279,7 @@ const InvoicePage: FC<{ readonly id: string }> = ({ id }) => {
               setCancelled(null);
               await call("billing.invoice.cancel", { invoice: id });
               toast.success("Fatura iptal edildi.");
-              setRound(round + 1);
+              setRound((value) => value + 1);
             })
           }
         />
@@ -293,7 +293,7 @@ const InvoicePage: FC<{ readonly id: string }> = ({ id }) => {
           onClose={() => setEdited(null)}
           onSaved={() => {
             setEdited(null);
-            setRound(round + 1);
+            setRound((value) => value + 1);
           }}
         />
       )}

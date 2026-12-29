@@ -5,12 +5,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { qaFolder } from "@handijitcom/qa";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { invoiceXml } from "../../__tests__/support/invoice";
 import { answerDialogs, inDays, menu, openRow, scan } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 const OLIVE = "8691234567890";
 const CARTON = "18691234567897";
@@ -218,7 +218,7 @@ test("a shop's day", async () => {
     await expect(row(page, /Yeşil zeytin/)).toContainText("Eksik");
     await expect(row(page, /Günlük süt/)).toContainText("Tamam");
     await button(page, "Kesinleştir").click();
-    await said(page, /1 üründe belgeyle fark var/);
+    await said(page, /1 ürün eksik geldi/);
     await button(dialog(page), "Kesinleştir").click();
     await said(page, "Ürünler stoğa girdi.");
     await menu(page, "Bugün");
@@ -257,7 +257,9 @@ test("a shop's day", async () => {
     await box.getByLabel(/^Farkın nedeni/).fill("Tartım kaybı");
     await button(box, "Onayla ve stoğa yaz").click();
     await said(page, "Onaylandı");
+    // The menu goes back to the list that was left there.
     await menu(page, "Ürünler");
+    await tab(page, /^Tümü/);
     await expect(row(page, /Domates/)).toContainText("1,25 kg");
   });
 

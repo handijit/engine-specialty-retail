@@ -707,7 +707,7 @@ const PersonPage: FC<{ readonly id: string; readonly tab?: string }> = ({
   const close = (): void => setDialog(null);
   const changed = (): void => {
     close();
-    setRound(round + 1);
+    setRound((value) => value + 1);
   };
   const Charge = (
     <HandDebtDialog

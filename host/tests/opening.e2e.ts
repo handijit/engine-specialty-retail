@@ -1,8 +1,8 @@
 // What a user reads while a large file opens: the wait says itself, the window is never empty.
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { ElectronApplication } from "@playwright/test";
 
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 /** Every answer of the main process comes this late (ms), as behind a large file's first work. */
 const LATE = 2500;

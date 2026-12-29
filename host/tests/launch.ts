@@ -2,11 +2,37 @@
 // computer (qa 3.9), a data folder of its own, the system's keychain left alone.
 import { join } from "node:path";
 
-import { QA_LAUNCH_ARGS, qaFolder, qaLaunchEnv } from "@handijitcom/qa";
-import { _electron } from "@playwright/test";
+import {
+  keepQaFolders,
+  QA_LAUNCH_ARGS,
+  qaFolder,
+  qaLaunchEnv,
+} from "@handijitcom/qa";
+import { _electron, test as base } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 const HOST = join(import.meta.dirname, "..");
+
+/** The windows of the test that runs. */
+const windows: Page[] = [];
+
+/** Every test's: a picture of what was on view and the data of one that fell are kept with its results, the rest goes with the run. */
+export const test = base.extend<{ kept: undefined }>({
+  kept: [
+    async ({}, use, info) => {
+      windows.length = 0;
+      await use(undefined);
+      if (info.status === info.expectedStatus) return;
+      for (const [index, page] of windows.entries())
+        if (!page.isClosed())
+          await page.screenshot({
+            path: join(info.outputDir, `window-${String(index + 1)}.png`),
+          });
+      keepQaFolders(info.outputDir);
+    },
+    { auto: true },
+  ],
+});
 
 /** Starts it on a new data folder, or again on `folder` with other switches. */
 export const launchHost = async ({
@@ -32,7 +58,9 @@ export const launchHost = async ({
     // A host that throws at load never opens a window: say so soon.
     timeout: 30_000,
   });
-  return { app, page: await app.firstWindow(), folder };
+  const page = await app.firstWindow();
+  windows.push(page);
+  return { app, page, folder };
 };
 
 /**

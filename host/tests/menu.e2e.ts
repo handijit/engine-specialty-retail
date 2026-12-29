@@ -1,9 +1,9 @@
 // The left menu as a person meets it: the general tour lights every item of it, and the tabs of a
 // page stay where they are while they are gone through and when the page is opened again.
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 const START = { company: "Demir Market", isSample: true };
 

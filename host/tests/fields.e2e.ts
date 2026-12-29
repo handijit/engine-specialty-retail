@@ -1,10 +1,10 @@
 // The fields a page's own dialog asks for, driven in the built host as a user does: each is
 // typed, saved, said on the page and found again when the dialog opens once more.
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { button, dialog, menu, openRow, said, tab } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 /** A field of the open dialog by how its label starts; a day has no textbox of its own. */
 const asked = (page: Page, name: string) =>
@@ -61,6 +61,8 @@ test("every field a dialog asks for is kept", async () => {
     await tab(page, /^Satışlar/);
     await page.getByRole("row").nth(1).getByRole("cell").first().click();
     await button(page, /^Fatura(yı aç| hazırla)$/).click();
+    // The sale's page has a button of the same name: the invoice's own is the one meant.
+    await page.getByRole("heading", { name: /^Taslak/ }).waitFor();
     await keeps(
       page,
       async () => {

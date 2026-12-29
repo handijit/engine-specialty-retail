@@ -186,7 +186,7 @@ const InstitutionPage: FC<{ readonly id: string }> = ({ id }) => {
   const close = (): void => setDialog(null);
   const changed = (): void => {
     close();
-    setRound(round + 1);
+    setRound((value) => value + 1);
   };
   return (
     <>

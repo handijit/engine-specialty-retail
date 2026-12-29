@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { qaFolder } from "@handijitcom/qa";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import {
   answerDialogs,
@@ -15,7 +15,7 @@ import {
   menu,
   said,
 } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 /** One dark pixel. */
 const PHOTO = Buffer.from(
@@ -40,6 +40,8 @@ test("a large purchase keeps the seller's identity with its photo", async () => 
     page.getByTestId("buyback-page").filter({ visible: true })
   ).toHaveCount(0);
   await menu(page, "Hurda alım");
+  // The tab kept the gold that was added.
+  await button(page, "2. altını çıkar").click();
   await find(page.getByRole("combobox", { name: "Müşteri" }), "Ayşe");
   await choose(
     page.getByRole("combobox", { name: "Hurda", exact: true }),

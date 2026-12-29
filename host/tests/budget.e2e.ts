@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { qaFolder } from "@handijitcom/qa";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 import { invoiceXml } from "../../__tests__/support/invoice";
@@ -23,7 +23,7 @@ import {
   settings,
   tab,
 } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 /** The preview a slip opens in, closed as the user does; not a click of the task. */
 const closePreview = async (page: Page): Promise<void> => {
@@ -402,12 +402,15 @@ const TASKS: readonly Task[] = [
     run: async ({ page }) => {
       await menu(page, "Kasa");
       await button(page, "Gün sonu").click();
-      await field(page, /^Sayılan tutar \(TL\)/).fill("2000");
+      // Some seventy lira short, as on any day; a count far off is asked about first.
+      await field(page, /^Sayılan tutar \(TL\)/).fill("22900");
       await field(page, /^Sayılan altın \(g has\)/).fill("35");
       await field(page, "Çeyrek altın").fill("25");
       await field(page, "Hurda 22 ayar").fill("2");
       await field(page, "Hurda 22 ayar: farkın nedeni").fill("Eritmeye gitti");
-      await field(page, /^Fark nedeni · Nakit/).fill("Bankaya yatırıldı");
+      await field(page, /^Fark nedeni · Nakit/).fill(
+        "Para üstü yanlış verilmiş"
+      );
       await button(page, "Kasayı kapat").click();
       await button(page, /[Yy]azdır/).click();
       await closePreview(page);

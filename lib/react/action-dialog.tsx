@@ -12,6 +12,7 @@ type ActionDialogProps = {
   readonly title: string;
   readonly description?: ReactNode;
   readonly submitLabel: string;
+  /** Something chosen beforehand would be lost; what is typed the form follows by itself. */
   readonly isDirty?: boolean;
   /** What the action is written from: nothing is saved before every one has arrived. */
   readonly reads?: readonly FormRead[];
@@ -38,7 +39,7 @@ const ActionDialog = ({
   children,
   description,
   fields = [],
-  isDirty = true,
+  isDirty = false,
   onClose,
   onSubmit,
   reads = [],
