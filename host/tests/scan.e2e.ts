@@ -43,11 +43,7 @@ const pickByReader = async (
   const box = dialog(page).getByRole("combobox", { name: "Ürün" });
   for (const { code, name } of [...LOOSE, ...LOOSE]) {
     await box.click();
-    await isFocused(
-      page
-        .getByPlaceholder("Ürün adı, kodu ya da barkodu")
-        .filter({ visible: true })
-    );
+    await isFocused(box);
     await scan(app, code);
     await holds(box, name);
   }
@@ -122,7 +118,7 @@ test("codes read in a burst each land on their own product", async () => {
       .first()
       .click();
     await page.getByRole("combobox", { name: /^Tedarikçi/ }).click();
-    await page.keyboard.type("Yıldız");
+    await page.keyboard.type("Yıldız", { delay: 60 });
     await page.keyboard.press("Enter");
     await button(page, "Ürünleri okutmaya geç").click();
     await isFocused(page.getByTestId("scan-box").filter({ visible: true }));

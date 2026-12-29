@@ -9,7 +9,14 @@ import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { invoiceXml } from "../../__tests__/support/invoice";
-import { answerDialogs, inDays, menu, openRow, scan } from "./drive";
+import {
+  answerDialogs,
+  closeMessages,
+  inDays,
+  menu,
+  openRow,
+  scan,
+} from "./drive";
 import { launchHost, passFirstStart, test } from "./launch";
 
 const OLIVE = "8691234567890";
@@ -36,7 +43,7 @@ const pick = async (
   text: string
 ): Promise<void> => {
   await box.getByRole("combobox", { name: label }).first().click();
-  await page.keyboard.type(text);
+  await page.keyboard.type(text, { delay: 60 });
   await page
     .getByRole("option", { name: new RegExp(text) })
     .first()
@@ -272,6 +279,7 @@ test("a shop's day", async () => {
   });
 
   await test.step("an order is made of the suggestion, given and saved as a file", async () => {
+    await closeMessages(page);
     await menu(page, "Sipariş önerisi");
     await button(page, "Tedarikçiyi seç: Simit").click();
     await pick(page, dialog(page), "Tedarikçi", "Yıldız");

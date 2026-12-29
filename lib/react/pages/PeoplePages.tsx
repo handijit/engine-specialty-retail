@@ -238,12 +238,6 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
           }))
       : []),
     {
-      key: "last_work",
-      label: "Son alışveriş",
-      readOnly: "computed",
-      render: ({ last_work }) => last_work,
-    },
-    {
       key: "last_total",
       label: "Son tutar",
       isMoney: true,
@@ -255,6 +249,13 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
       label: "Son geliş",
       readOnly: "computed",
       render: ({ last_on }) => (last_on === null ? "" : formatDate(last_on)),
+    },
+    // What it was is as long as its products: after the figures, which are read at a glance.
+    {
+      key: "last_work",
+      label: "Son alışveriş",
+      readOnly: "computed",
+      render: ({ last_work }) => last_work,
     },
     {
       key: "phone",

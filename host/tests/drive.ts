@@ -77,6 +77,14 @@ export const isFocused = (field: Locator): Promise<void> =>
     .poll(() => field.evaluate((node) => node === document.activeElement))
     .toBe(true);
 
+/** Closes the messages of what is done: they stand over the page's lower right corner. */
+export const closeMessages = async (page: Page): Promise<void> => {
+  const close = page
+    .locator('[class*="ui-host"]')
+    .getByRole("button", { name: /kapat/i });
+  while ((await close.count()) > 0) await close.first().click();
+};
+
 export const button = (page: Page | Locator, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" }).first();
 export const dialog = (page: Page) => page.getByRole("dialog").last();
@@ -100,7 +108,8 @@ export const find = async (box: Locator, text: string): Promise<void> => {
   const page = box.page();
   await box.focus();
   await page.keyboard.press("Enter");
-  await page.keyboard.type(text);
+  // At a hand's pace: letters that come as fast as a reader's are taken for a code.
+  await page.keyboard.type(text, { delay: 60 });
   await page
     .getByRole("option", { name: new RegExp(text) })
     .first()

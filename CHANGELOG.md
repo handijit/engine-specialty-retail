@@ -69,6 +69,10 @@ What somebody who knows no computers gets wrong, on every screen: it is asked ab
 
 ### Fixed
 
+- A code read while the keyboard is in a choice of the screen (the customer, how it is paid) is taken by the screen, once,
+  and the choice keeps what it held (devices 1.2).
+- Long names on the 80 mm slips of a repair, a deposit and a prescription break inside the paper; they ran off it.
+- "Son tutar" on "Kişiler" is seen without scrolling sideways at 1280 px: what was bought stands after the figures.
 - A count of medicines with a data matrix could not be closed: a box counted by its number was looked for without its batch.
 - A cancelled prescription was still shown as "Tamamlandı".
 - "Vazgeç" beside a held sale deleted it without a word.

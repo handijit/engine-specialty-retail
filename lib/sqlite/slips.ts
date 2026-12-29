@@ -16,8 +16,9 @@ import type { RetailWorld, StoredRow } from "./world";
 
 type Paper = TemplateDefinition["paper"];
 
+/** An amount stands on one line; words, however long, break inside the paper. */
 const row = (label: string, value: string): string =>
-  `<tr><td>${label}</td><td class="num">${value}</td></tr>`;
+  `<tr><td>${label}</td><td ${value.endsWith("| money}}") ? 'class="num"' : 'style="overflow-wrap: anywhere"'}>${value}</td></tr>`;
 const rowIf = (field: string, label: string, value = field): string =>
   `{{#if ${field}}}${row(label, `{{${value}}}`)}{{/if}}`;
 const facts = (...rows: readonly string[]): string =>

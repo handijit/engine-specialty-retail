@@ -939,7 +939,10 @@ describe("the last corners of the day", () => {
     const of = () => shop.call<{ job: Row }>("repairs.detail", { job }).job;
     shop.save("repairs.job", { piece: "14 ayar kolye" }, of());
     expect(of()).toMatchObject({ fee: null, piece: "14 ayar kolye" });
-    expect(html(shop, "repair-slip", job)).toContain("14 ayar kolye");
+    const slip = html(shop, "repair-slip", job);
+    expect(slip).toContain("14 ayar kolye");
+    // Words break inside the 80 mm paper; a cell of amounts would push them off it.
+    expect(slip).not.toMatch(/class="num">[^<]*kolye/u);
   });
 });
 

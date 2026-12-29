@@ -118,17 +118,13 @@ const useKnownCode = (): ((code: string) => Promise<string>) => {
 };
 
 /**
- * A box that is typed into, but neither a scan box nor a search that takes codes itself (the
- * program's own and a product's). Any other choice, as how it is paid, takes no code: read into
- * it, one would be searched among its options.
+ * A box that is typed into, but neither a scan box nor a choice: a code read into a choice is given
+ * to the screen by the scanner itself (`scope: "screen"`), a product's choice keeps its own.
  */
 const strayField = (target: EventTarget | null): HTMLInputElement | null =>
   target instanceof HTMLInputElement &&
   target.dataset.scanField === undefined &&
-  !(
-    target.getAttribute("aria-autocomplete") === "list" &&
-    (target.type === "search" || target.closest("[data-takes-codes]") !== null)
-  )
+  target.getAttribute("role") !== "combobox"
     ? target
     : null;
 
@@ -262,7 +258,7 @@ const useRegisterScan = (
   useStrayScans(taken);
   useBarcodeScanner({
     ...settings,
-    scope: "scan-fields",
+    scope: "screen",
     onScan: ({ code }) => {
       scannedAt.current = performance.now();
       taken(code);
@@ -363,7 +359,7 @@ const ScanBox = ({
   useStrayScans(take);
   useBarcodeScanner({
     ...settings,
-    scope: "scan-fields",
+    scope: "screen",
     onScan: ({ code }) => {
       scannedAt.current = performance.now();
       take(code);
