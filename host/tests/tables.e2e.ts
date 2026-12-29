@@ -124,7 +124,7 @@ test("every table shows its last amount at 1280×720", async () => {
   const press = (name: string): Promise<void> =>
     content.getByRole("tab", { name }).first().click();
   const items = await page
-    .getByRole("link")
+    .locator("nav a")
     .filter({ visible: true })
     .evaluateAll((all) =>
       all
