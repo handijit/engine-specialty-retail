@@ -69,6 +69,8 @@ What somebody who knows no computers gets wrong, on every screen: it is asked ab
 
 ### Fixed
 
+- A long customer name on the 80 mm receipt breaks inside the paper; it ran off it and was cut (domain-pos 1.3.2).
+- A chosen product is replaced when its box is pressed again and a code is read; the code was added to its name (ui 4.34.3).
 - A code read while the keyboard is in a choice of the screen (the customer, how it is paid) is taken by the screen, once,
   and the choice keeps what it held (devices 1.2).
 - Long names on the 80 mm slips of a repair, a deposit and a prescription break inside the paper; they ran off it.
