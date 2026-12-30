@@ -89,6 +89,7 @@ test("every table shows its last amount at 1280×720", async () => {
     .filter({ visible: true });
   const found: string[] = [];
   let count = 0;
+  let accounts = 0;
   const look = async (place: string): Promise<void> => {
     await page.waitForTimeout(400);
     count += 1;
@@ -123,6 +124,19 @@ test("every table shows its last amount at 1280×720", async () => {
     ).map((name) => name.replace(/\s*\d+$/u, "").trim());
   const press = (name: string): Promise<void> =>
     content.getByRole("tab", { name }).first().click();
+  /** Opens the record of a row of the list on view: by a plain cell, else by its name. */
+  const openRecord = async (at: number): Promise<boolean> => {
+    const row = content.getByRole("table").first().locator("tbody tr").nth(at);
+    if ((await row.count()) === 0) return false;
+    const plain = row.getByRole("cell").filter({
+      hasNot: page.locator('a, button, input, [data-ui-cell-stop="open"]'),
+    });
+    const way = (await plain.count()) > 0 ? plain : row.getByRole("link");
+    if ((await way.count()) === 0) return false;
+    await way.first().click();
+    await page.waitForTimeout(500);
+    return true;
+  };
   const items = await page
     .locator("nav a")
     .filter({ visible: true })
@@ -161,20 +175,8 @@ test("every table shows its last amount at 1280×720", async () => {
         await press(list);
         await look(`${item} › ${list}`);
       }
-      const cell = content
-        .getByRole("table")
-        .first()
-        .locator("tbody tr")
-        .first()
-        .getByRole("cell")
-        .filter({
-          hasNot: page.locator('a, button, input, [data-ui-cell-stop="open"]'),
-        })
-        .first();
       const heading = await content.getByRole("heading").first().innerText();
-      if ((await cell.count()) === 0) continue;
-      await cell.click();
-      await page.waitForTimeout(500);
+      if (!(await openRecord(0))) continue;
       if ((await page.getByRole("dialog").count()) > 0) {
         await look(`${item} › ${list} : satır`);
         await close();
@@ -183,13 +185,28 @@ test("every table shows its last amount at 1280×720", async () => {
       const opened = await content.getByRole("heading").first().innerText();
       if (opened === heading) continue;
       await look(`${item} › ${list} : ${opened}`);
-      for (const part of await tabs()) {
+      const parts = await tabs();
+      for (const part of parts) {
         await press(part);
         await look(`${item} › ${list} : ${opened} › ${part}`);
+      }
+      // What an account holds differs from one to the next: every one of the list is seen.
+      const account = parts.find((part) => /^Hesap/u.test(part));
+      if (account === undefined) continue;
+      for (let at = 1; ; at += 1) {
+        await go(item);
+        if (list !== "") await press(list);
+        await page.waitForTimeout(300);
+        if (!(await openRecord(at))) break;
+        await press(account);
+        const name = await content.getByRole("heading").first().innerText();
+        await look(`${item} › ${list} : ${name} › ${account}`);
+        accounts += 1;
       }
     }
   }
   await app.close();
   expect(count).toBeGreaterThan(20);
+  expect(accounts).toBeGreaterThan(2);
   expect(found).toEqual([]);
 });
