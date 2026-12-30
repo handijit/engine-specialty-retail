@@ -198,6 +198,8 @@ test("every table shows its last amount at 1280×720", async () => {
         if (list !== "") await press(list);
         await page.waitForTimeout(300);
         if (!(await openRecord(at))) break;
+        // A list may mix its records: whom to call is a client or an application, which has none.
+        if (!(await tabs()).includes(account)) continue;
         await press(account);
         const name = await content.getByRole("heading").first().innerText();
         await look(`${item} › ${list} : ${name} › ${account}`);
