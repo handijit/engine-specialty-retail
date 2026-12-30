@@ -7,7 +7,10 @@ import {
   commercialDocumentPrintData,
   commercialDocumentTemplates,
 } from "@handijitcom/domain-commercial-document";
-import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
+import type {
+  CommercialDocument,
+  Party,
+} from "@handijitcom/domain-commercial-document";
 import {
   accountStatementData,
   accountStatementFile,
@@ -385,7 +388,8 @@ const registerOutputs = (
     fileName: (id) => {
       const { number, party: buyer, type } = documentOf(id);
       return {
-        of: buyer?.name ?? null,
+        // Made out to an account: it has a buyer.
+        of: (buyer as Party).name,
         document:
           type === "sales_invoice" ? program.term("invoice") : "İade faturası",
         detail: number,

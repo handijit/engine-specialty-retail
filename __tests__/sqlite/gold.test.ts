@@ -340,6 +340,14 @@ describe("gold as money", () => {
       reason: "Vazgeçti",
     });
     expect(shop.debt(ali)).toBe(tl(10_400));
+    // The slip says what the scale said, to its last digit.
+    const fine = shop.call<Done>("pos.buyback", {
+      ...asked,
+      requestId: request(),
+      items: [{ product: scrap.id, gross: 12_345, amount: tl(5_000) }],
+      payments: [cash(5_000)],
+    });
+    expect(slipOf(shop, "buyback-slip", fine)).toContain("1,2345");
   });
 
   it("keeps the identity of a large one", () => {

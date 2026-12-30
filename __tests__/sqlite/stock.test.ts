@@ -419,6 +419,14 @@ describe("what is kept for a customer or owed by one", () => {
         version: close.version + 1,
       }).code
     ).toBe("WRONG_STATUS");
+    // Said to have come back by mistake: it is out again.
+    const again = shop.call<Row>("stock.item-debt.reopen", {
+      id: noted.id,
+      version: close.version + 1,
+    });
+    expect(shop.onHand(drug.id)).toBe(8 * ONE);
+    shop.call("stock.item-debt.close", { ...close, version: again.version });
+    expect(shop.onHand(drug.id)).toBe(10 * ONE);
     shop.call("stock.item-debt.close", {
       id: said.id,
       version: said.version,

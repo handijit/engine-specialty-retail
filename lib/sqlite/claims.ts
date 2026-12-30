@@ -1,7 +1,8 @@
 import { OUTPUT, paymentType } from "@handijitcom/engine-specialty-retail";
+import type { PaymentType } from "@handijitcom/engine-specialty-retail";
 import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
 import { allocate, mulDiv } from "@handijitcom/decimal";
-import type { PaymentInput } from "@handijitcom/domain-pos";
+import type { PaymentInput, PaymentMethod } from "@handijitcom/domain-pos";
 import { z } from "zod";
 
 import { paymentInput } from "./checkout";
@@ -674,13 +675,16 @@ const createClaims = (
       cartId: cart as never,
     })) {
       if (reversesId !== null || method === "institution") continue;
-      const way =
-        pos.methods.find(({ id }) => id === method)?.refundAs ?? "cash";
+      // A payment's way is one of the counter's own.
+      const { refundAs: way } = pos.methods.find(
+        ({ id }) => id === method
+      ) as PaymentMethod;
       paid.set(way, (paid.get(way) ?? 0) + amount - change);
     }
     return paid;
   };
-  const labelOf = (way: string): string => paymentType(way)?.label ?? way;
+  const labelOf = (way: string): string =>
+    (paymentType(way) as PaymentType).label;
   const refundOf: Claims["refundOf"] = (id) => {
     const { cart_id } = need(id);
     const cart = cart_id === null ? null : pos.carts.get(cart_id as never);

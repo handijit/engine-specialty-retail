@@ -42,6 +42,25 @@ describe("a month of prescriptions", () => {
     return { ...shop, now };
   };
 
+  /** A prescription the institution pays nothing of; the patient pays its visit fee. */
+  const feesAlone = (shop: ReturnType<typeof openMonth>): void => {
+    const row = shop.claim();
+    shop.addBox(row, CODES[1], "B1");
+    shop.call(
+      "claims.claim.complete",
+      shop.finish(row, {
+        approval: {
+          authNo: "T1",
+          patientShare: tl(100),
+          institutionShare: 0,
+          examFee: tl(10),
+          accept: ["shares"],
+        },
+        payments: [cash(110)],
+      })
+    );
+  };
+
   it("is not opened while it is open, nor once a deduction is written", () => {
     const shop = openMonth();
     shop.given("B1");
@@ -66,21 +85,7 @@ describe("a month of prescriptions", () => {
 
   it("with nothing for the institution to pay has a new paper once billed anew", () => {
     const shop = openMonth();
-    const row = shop.claim();
-    shop.addBox(row, CODES[1], "B1");
-    shop.call(
-      "claims.claim.complete",
-      shop.finish(row, {
-        approval: {
-          authNo: "T1",
-          patientShare: tl(100),
-          institutionShare: 0,
-          examFee: tl(10),
-          accept: ["shares"],
-        },
-        payments: [cash(110)],
-      })
-    );
+    feesAlone(shop);
     const paper = (): string =>
       shop.call<{ html: string }>("outputs.render", {
         output: "period-summary",
@@ -100,6 +105,24 @@ describe("a month of prescriptions", () => {
     shop.call("claims.period.check", shop.now());
     shop.call("claims.period.finalize", shop.now({ ...bill, reference: "S2" }));
     expect(paper()).not.toBe(first);
+  });
+
+  it("of visit fees alone, billed twice, has two papers too", () => {
+    const shop = openMonth();
+    feesAlone(shop);
+    const papers = (): number =>
+      shop.engine.read.one<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM doctemplate_print WHERE output = 'period-summary'"
+      )?.n as number;
+    const finalize = (reference: string) => {
+      shop.call("claims.period.check", shop.now());
+      shop.call("claims.period.finalize", shop.now({ ...bill, reference }));
+    };
+    finalize("S1");
+    const first = papers();
+    shop.call("claims.period.reopen", shop.now());
+    finalize("S2");
+    expect(papers()).toBe(first + 1);
   });
 });
 

@@ -62,6 +62,7 @@ describe("a count", () => {
         quantity: quantity * ONE,
       });
     add(4);
+    expect(() => add(1.5)).toThrow("adetle sayılır");
     const wrong = add(7);
     expect(wrong.total).toBe(11 * ONE);
     shop.call("count.entry.remove", {

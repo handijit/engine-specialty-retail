@@ -290,6 +290,9 @@ describe("a sale", () => {
     const other = openFor(ali);
     expect(other).toMatchObject({ customer: { id: ali }, lines: [] });
     expect(shop.call<Row[]>("pos.cart.held")).toMatchObject([{ id: first.id }]);
+    expect(shop.refused("pos.cart.open", { customer: "yok" }).code).toBe(
+      "NOT_FOUND"
+    );
   });
 
   it("is taken back whole on its day and changes in no other way", () => {

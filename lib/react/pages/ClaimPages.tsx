@@ -141,7 +141,7 @@ type Notice = {
   readonly source: string;
   readonly source_view: string | null;
   readonly source_id: string | null;
-  readonly medicines: string | null;
+  readonly medicines: string;
   readonly person: string | null;
   readonly box_count: number;
   readonly status: string;
@@ -438,7 +438,7 @@ const NoticeList = ({ frame }: { readonly frame: Frame }): ReactElement => {
                 key: "medicines",
                 label: "İlaç",
                 isAlwaysVisible: true,
-                render: ({ medicines }) => medicines ?? "",
+                render: ({ medicines }) => medicines,
               },
               {
                 key: "person",

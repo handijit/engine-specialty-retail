@@ -742,7 +742,7 @@ const posModule = (
               method: TREASURY_METHODS[
                 (paymentType(method) as { kind: "cash" }).kind
               ] as "cash",
-              description: `Satış ${sold.receiptNo ?? ""} iptal edildi, para hesabında kaldı`,
+              description: `Satış ${sold.receiptNo as string} iptal edildi, para hesabında kaldı`,
               allocate: "oldest",
             });
           return { id: voided.id };

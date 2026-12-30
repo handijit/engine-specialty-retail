@@ -569,8 +569,7 @@ const claimsModule = (
   // --- İTS bildirimi ----------------------------------------------------------------------
   /** The medicines of a notice by name, and who took them or whom they came from. */
   const saidOf = (row: NoticeRow) => ({
-    medicines:
-      [...new Set(boxesOf(row).map(({ name }) => name))].join(", ") || null,
+    medicines: [...new Set(boxesOf(row).map(({ name }) => name))].join(", "),
     person:
       read.one<{ name: string | null }>(
         `SELECT COALESCE(

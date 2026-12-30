@@ -214,6 +214,12 @@ describe("a prescription's answer", () => {
     step("recordManual", answer(20, 80));
     step("reopen");
     expect(at()).toMatchObject({ status: "draft" });
+    expect(
+      shop.refused("claims.claim.reopen", {
+        claim: row.id,
+        version: at().version,
+      }).message
+    ).toContain("taslağa döndürülmez");
     const [line] = shop.detail(row).lines;
     shop.call("claims.claim.removeLine", {
       line: line!.id,
@@ -460,6 +466,10 @@ describe("boxes", () => {
     shop.call("claims.notice.markDone", { notices });
     expect(shop.call("claims.notice.markPending", { notices })).toEqual({
       done: notices.length,
+    });
+    // Those that wait already are left as they are.
+    expect(shop.call("claims.notice.markPending", { notices })).toEqual({
+      done: 0,
     });
     // The list names the medicine and whom it came from, not only the paper's number.
     expect(shop.notices("purchase")).toMatchObject([
