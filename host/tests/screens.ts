@@ -439,7 +439,8 @@ const SCREENS: readonly Screen[] = [
   {
     name: "Hazır tamir",
     open: steps(at("Tamir ve emanet"), tab(/^Hazır/), row(/kolye/)),
-    dialogs: [dialog("Teslim et"), dialog("Mesaj yaz")],
+    // Given back at last: nobody is written to about it then.
+    dialogs: [dialog("Mesaj yaz"), dialog("Teslim et")],
   },
   {
     name: "Reçeteler",
