@@ -1,6 +1,5 @@
-// Which buttons the QA run presses. qa leaves out what is over its most of a screen and does not
-// say so, so nothing is over it here: a table's rows repeat the same buttons, and only its first
-// two and its last are pressed; every button outside a table is.
+// The runs of the buttons: every control of every screen, as qa chooses them. The sections of
+// Ayarlar stand on one page, so each is pressed within its own card.
 const CONTROLS = [
   "button",
   "a[href]",
@@ -19,14 +18,6 @@ const CONTROLS = [
   '[role="menuitemcheckbox"]',
   '[role="menuitemradio"]',
 ].join(", ");
-/** The rows between: of a table, and of a grid, whose first row is its heading. */
-const REPEATED = [
-  "tbody tr:not(:nth-child(-n + 2), :last-child) *",
-  '[role="grid"] > [role="row"]:not(:nth-child(-n + 3), :last-child) *',
-].join(", ");
-/** More than any screen has. */
-const MOST = { maxPerScreen: 1_000 };
-
 /** The sections of Ayarlar with the ids of their cards: all of them stand on one page. */
 const SECTIONS: Readonly<Record<string, string>> = {
   Firma: "company",
@@ -46,7 +37,7 @@ const GROUP = 5;
 type Named = { readonly name: string };
 type Pressed<Route extends Named> = {
   readonly routes: Route[];
-  readonly buttons: { maxPerScreen: number; selector: string };
+  readonly buttons: { selector?: string };
 };
 
 /** The runs of the buttons: a few screens at a time, then each section of Ayarlar on its own card. */
@@ -57,10 +48,7 @@ export const pressedOf = <Route extends Named>(
   return [
     ...Array.from({ length: Math.ceil(screens.length / GROUP) }, (_, at) => ({
       routes: screens.slice(at * GROUP, (at + 1) * GROUP),
-      buttons: {
-        ...MOST,
-        selector: `:is(${CONTROLS}):not(${REPEATED})`,
-      },
+      buttons: {},
     })),
     ...all
       .filter(({ name }) => name.startsWith(SETTINGS))
@@ -69,10 +57,7 @@ export const pressedOf = <Route extends Named>(
         if (id === undefined) throw new Error(`${route.name} is no section`);
         return {
           routes: [route],
-          buttons: {
-            ...MOST,
-            selector: `#hd-settings-${id} :is(${CONTROLS})`,
-          },
+          buttons: { selector: `#hd-settings-${id} :is(${CONTROLS})` },
         };
       }),
   ];
