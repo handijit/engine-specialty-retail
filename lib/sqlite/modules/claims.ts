@@ -905,7 +905,9 @@ const claimsModule = (
               ({ institution_share, patient_share }) =>
                 institution_share + patient_share
             ),
-            institution_total: billed - fees,
+            // The column holds no debt of ours: a month of visit fees alone is read from its
+            // prescriptions, which a billed month keeps as they are.
+            institution_total: billed < fees ? null : billed - fees,
           });
           outputs.render({ output: OUTPUT.periodSummary, record: period });
           return { invoice: document };

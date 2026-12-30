@@ -6,6 +6,25 @@ import { ONE } from "../support/shop";
 import type { Row } from "../support/shop";
 import { cash, openCounter, tl } from "../support/till";
 
+const closeDay = (shop: ReturnType<typeof openPharmacy>): void => {
+  const day = shop.call<{
+    tills: {
+      summary: { session: { id: string }; expected: number };
+      comparisons: { expected: number }[];
+    }[];
+  }>("treasury.session.read");
+  shop.call("treasury.session.close", {
+    counts: day.tills.map(({ comparisons, summary }) => ({
+      sessionId: summary.session.id,
+      counted: summary.expected,
+      comparisons: comparisons.map((each) => ({
+        ...each,
+        reported: each.expected,
+      })),
+    })),
+  });
+};
+
 describe("a month of prescriptions", () => {
   const bill = { reference: "S1", accept: ["month_not_over"] };
   const openMonth = () => {
@@ -71,6 +90,10 @@ describe("a month of prescriptions", () => {
     expect(shop.call("claims.period.finalize", shop.now(bill))).toEqual({
       invoice: null,
     });
+    // The visit's fee is owed to the institution.
+    expect(
+      shop.rows("claims.period").find(({ id }) => id === shop.now().period)
+    ).toMatchObject({ status: "paid", institution_total: tl(-10) });
     const first = paper();
     shop.call("claims.period.reopen", shop.now());
     shop.given("B2");
@@ -97,6 +120,7 @@ it("a prescription paid in two ways offers both when it is cancelled on a later 
       payments: [cash(5), { method: "card", amount: tl(15) }],
     })
   );
+  closeDay(shop);
   shop.moveTo("2026-12-24");
   const said = JSON.stringify(shop.detail(row)).replaceAll("\u00a0", " ");
   expect(said).toMatch(/Nakit 5,00 TL, Kart\S* 15,00 TL/u);
