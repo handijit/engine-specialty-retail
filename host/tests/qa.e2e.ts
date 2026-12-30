@@ -14,6 +14,7 @@ import type { QaDefinition, QaPage } from "@handijitcom/qa";
 import type { ElectronApplication } from "@playwright/test";
 
 import { PROGRAM } from "../program";
+import { pressedOf } from "./buttons";
 import { button, menu, settings, tab } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart, test } from "./launch";
 import { plugScale } from "./scale";
@@ -97,19 +98,18 @@ test("QA gates", async () => {
 
 // Every button of every screen, a few screens at a time: pressing them changes the data, so each
 // group starts on a sample of its own.
-const GROUP = 5;
 const ALL = screens({ hasDialogs: true });
-for (let from = 0; from < ALL.length; from += GROUP) {
-  const group = ALL.slice(from, from + GROUP);
+for (const [at, { buttons, routes: group }] of pressedOf(ALL).entries()) {
   test(`QA buttons: ${group.map(({ name }) => name).join(", ")}`, async () => {
     test.setTimeout(30 * 60_000);
     const { app, page } = await launchHost();
     await passFirstStart(page, START);
     await plugScale(app, page);
-    const report = await runQa(page, qaOf(app, { ...ONCE, routes: group }), {
-      out: join(REPORTS, `buttons-${from / GROUP}`),
-      checks: ["buttons"],
-    });
+    const report = await runQa(
+      page,
+      qaOf(app, { ...ONCE, routes: group, buttons }),
+      { out: join(REPORTS, `buttons-${String(at)}`), checks: ["buttons"] }
+    );
     await app.close();
     assertQaPassed(report);
   });
