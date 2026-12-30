@@ -95,6 +95,14 @@ const pickMore =
   (name: string): Step =>
   (page) =>
     choose(page, name);
+/** The count goes on: a press of "Saymayı bitir" before this visit had ended its reading. */
+const goOnCounting: Step = async (page) => {
+  const scanning = page.getByRole("tab", { name: /^Okutma/ });
+  await page.getByRole("tab", { name: /^Farklar/ }).waitFor();
+  if ((await scanning.count()) > 0) return;
+  await choose(page, "Saymaya devam et");
+  await scanning.waitFor();
+};
 /** Ticks the row with `text`; a second visit finds it ticked. */
 const tick =
   (text: RegExp): Step =>
@@ -225,8 +233,19 @@ const SCREENS: readonly Screen[] = [
   },
   {
     name: "Sayım",
-    open: steps(at("Ürünler"), pickMore("Sayımlar"), row(/Temizlik/)),
+    open: steps(
+      at("Ürünler"),
+      pickMore("Sayımlar"),
+      row(/Temizlik/),
+      goOnCounting
+    ),
     tabs: ["Okutma", "Farklar", "Sayılmayanlar"],
+    dialogs: [
+      {
+        name: "Sayımı onayla",
+        open: steps(press("Saymayı bitir"), press("Sayımı onayla")),
+      },
+    ],
   },
   {
     name: "İade listeleri",
