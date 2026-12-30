@@ -316,21 +316,19 @@ const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
           isWrite: true,
           onClick: () => navigation.navigate({ view: "day-end" }),
         }}
-        {...(last === undefined
-          ? {}
-          : {
-              actions: (
-                <WriteButton
-                  type="button"
-                  variant={UIVariant.SECONDARY}
-                  size={UISize.MEDIUM}
-                  disabled={isBusy}
-                  onClick={() => setReopened(last)}
-                >
-                  Son gün sonunu geri al
-                </WriteButton>
-              ),
-            })}
+        actions={
+          last === undefined ? undefined : (
+            <WriteButton
+              type="button"
+              variant={UIVariant.SECONDARY}
+              size={UISize.MEDIUM}
+              disabled={isBusy}
+              onClick={() => setReopened(last)}
+            >
+              Son gün sonunu geri al
+            </WriteButton>
+          )
+        }
         search={{
           value: search,
           onChange: setSearch,
