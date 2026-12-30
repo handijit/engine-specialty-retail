@@ -6,7 +6,15 @@ import type { Page } from "@playwright/test";
 
 import { isWriteRoute } from "../../lib/react/routes";
 import type { Route } from "../../lib/react/routes";
-import { menu, openRow, settings } from "./drive";
+import {
+  button,
+  dialog as dialogOf,
+  field,
+  find,
+  menu,
+  openRow,
+  settings,
+} from "./drive";
 
 /** qa hands its structural page; the program's page is Playwright's. */
 export const asPage = (page: QaPage): Page => page as unknown as Page;
@@ -102,6 +110,23 @@ const goOnCounting: Step = async (page) => {
   if ((await scanning.count()) > 0) return;
   await choose(page, "Saymaya devam et");
   await scanning.waitFor();
+};
+/** Simit is suggested by its shortage note: closed or ordered by a press before, it is written anew. */
+const suggestSimit: Step = async (page) => {
+  const asked = page.getByRole("button", { name: "Tedarikçiyi seç: Simit" });
+  const isThere = await asked
+    .waitFor({ timeout: 3_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (isThere) return;
+  await tab(/^Eksikler/)(page);
+  await click(page, "Yeni eksik notu");
+  const box = dialogOf(page);
+  await find(box.getByRole("combobox", { name: /^Ürün/ }), "Simit");
+  await field(box, /^Miktar/).fill("10");
+  await button(box, "Kaydet").click();
+  await box.waitFor({ state: "hidden" });
+  await tab(/^Öneri/)(page);
 };
 /** Ticks the row with `text`; a second visit finds it ticked. */
 const tick =
@@ -298,7 +323,10 @@ const SCREENS: readonly Screen[] = [
     tabs: ["Öneri", "Eksikler", "Siparişler", "Alış koşulları"],
     dialogs: [
       dialog("Süz"),
-      dialog("Tedarikçiyi seç", "Tedarikçiyi seç: Simit"),
+      {
+        name: "Tedarikçiyi seç",
+        open: steps(suggestSimit, press("Tedarikçiyi seç: Simit")),
+      },
     ],
   },
   {
