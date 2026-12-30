@@ -8,7 +8,6 @@ import {
 } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
-  ITEM_DEBT_KINDS,
   LABEL_KINDS,
   LABEL_REASONS,
   OUTPUT,
@@ -36,6 +35,7 @@ import type { Route } from "../routes";
 import { ProductRules } from "../rules";
 import { ChosenBar, useSelection } from "../selection";
 import { useRows } from "../use-rows";
+import { heldColumns } from "./held-columns";
 import { LoanDialog } from "./loan-dialog";
 import { DiscountDialog, ReturnListDialog } from "./product-dialogs";
 import type { ExpiringLot } from "./product-dialogs";
@@ -667,33 +667,7 @@ const DebtList = ({ frame, onChanged }: TabProps): ReactElement => {
                   <Link view="person" id={contact} text={contact_name} />
                 ),
               },
-              {
-                key: "product",
-                label: "Ürün",
-                isAlwaysVisible: true,
-                render: ({ product, product_name }) => (
-                  <Reference
-                    text={product_name}
-                    onOpen={open("product", product)}
-                  />
-                ),
-              },
-              {
-                key: "kind",
-                label: "Tür",
-                render: ({ kind }) => labelOf(ITEM_DEBT_KINDS, kind),
-              },
-              {
-                key: "quantity",
-                label: "Miktar",
-                isNumeric: true,
-                render: (row) => quantity(row.quantity),
-              },
-              {
-                key: "opened",
-                label: "Tarih",
-                render: ({ opened_on }) => formatDate(opened_on),
-              },
+              ...heldColumns<Debt>(open),
               {
                 key: "note",
                 label: "Not",

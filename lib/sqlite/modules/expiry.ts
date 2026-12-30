@@ -47,6 +47,10 @@ type ListRow = StoredRow & {
   readonly document_id: string | null;
   readonly note: string;
 };
+type LotPriceRow = StoredRow & {
+  readonly code: string;
+  readonly priced_on: string;
+};
 type LineRow = StoredRow & {
   readonly list_id: string;
   readonly variant_id: string;
@@ -88,6 +92,14 @@ const expiryModule = (
   const daily = world.store("daily_price");
   const lists = world.store<ListRow>("return_list");
   const lines = world.store<LineRow>("return_list_line");
+  /** A lot's price written last. */
+  const lastPriceOf = (variant: string, lot: string): LotPriceRow | undefined =>
+    read.one<LotPriceRow>(
+      `SELECT * FROM retail_daily_price WHERE kind = 'intraday' AND price_key = ?
+        AND lot_id = ? AND deleted_at IS NULL ORDER BY priced_on DESC LIMIT 1`,
+      variant,
+      lot
+    );
 
   // --- Lotlar -----------------------------------------------------------------------------
   const LOT_COLUMNS = `t.id AS lot, t.lot_no AS lotNo, t.expires_on AS expiresOn, v.id AS variant`;
@@ -431,14 +443,7 @@ const expiryModule = (
                 { field: "price" }
               );
             const today = clock.today();
-            const last = read.one<
-              StoredRow & { readonly code: string; readonly priced_on: string }
-            >(
-              `SELECT * FROM retail_daily_price WHERE kind = 'intraday' AND price_key = ?
-                AND lot_id = ? AND deleted_at IS NULL ORDER BY priced_on DESC LIMIT 1`,
-              head.variantId,
-              id
-            );
+            const last = lastPriceOf(head.variantId, id);
             const row = { sell_price: after, source: "son tarih" };
             if (last?.priced_on === today)
               daily.update(last.id, last.version, row);
@@ -488,17 +493,7 @@ const expiryModule = (
             if (prices.reducedPrice(world.headOf(lot.variant), id) === null)
               continue;
             const today = clock.today();
-            const last = read.one<
-              StoredRow & { readonly code: string; readonly priced_on: string }
-            >(
-              `SELECT * FROM retail_daily_price WHERE kind = 'intraday' AND price_key = ?
-                AND lot_id = ? AND deleted_at IS NULL ORDER BY priced_on DESC LIMIT 1`,
-              lot.variant,
-              id
-            ) as StoredRow & {
-              readonly code: string;
-              readonly priced_on: string;
-            };
+            const last = lastPriceOf(lot.variant, id) as LotPriceRow;
             // The days it was cheap stay in the history: the end is a day without a price.
             if (last.priced_on === today)
               daily.update(last.id, last.version, { sell_price: null });

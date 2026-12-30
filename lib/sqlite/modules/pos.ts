@@ -118,7 +118,6 @@ const posModule = (
           : {
               ...basis,
               bullionTotal: bullionIn(basis, line),
-              fineTotal: mulDiv(basis.fine, line.quantity, ONE),
             },
     };
   };

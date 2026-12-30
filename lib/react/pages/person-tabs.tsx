@@ -1,18 +1,17 @@
 import {
-  Reference,
   TableCard,
   useNavigation,
   useOpen,
   WriteButton,
 } from "@handijitcom/app-kit/react";
-import { ITEM_DEBT_KINDS } from "@handijitcom/engine-specialty-retail";
 import { DataTable, formatDate, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
 import { readColumns } from "../cells";
-import { labelOf, quantity, tableFooter, useRun } from "../kit";
+import { tableFooter, useRun } from "../kit";
 import type { Route } from "../routes";
 import { useRows } from "../use-rows";
+import { heldColumns } from "./held-columns";
 import { invoiceTable } from "./InvoicePages";
 import type { InvoiceRow } from "./InvoicePages";
 
@@ -68,33 +67,7 @@ const HeldTab = ({ person }: { readonly person: string }): ReactElement => {
         isLoading={list.isLoading}
         emptyMessage={list.error ?? "Henüz emanet ya da borç yok."}
         columns={readColumns<HeldItem>("final", [
-          {
-            key: "product",
-            label: "Ürün",
-            isAlwaysVisible: true,
-            render: ({ product, product_name }) => (
-              <Reference
-                text={product_name}
-                onOpen={open("product", product)}
-              />
-            ),
-          },
-          {
-            key: "kind",
-            label: "Tür",
-            render: ({ kind }) => labelOf(ITEM_DEBT_KINDS, kind),
-          },
-          {
-            key: "quantity",
-            label: "Miktar",
-            isNumeric: true,
-            render: (row) => quantity(row.quantity),
-          },
-          {
-            key: "opened",
-            label: "Tarih",
-            render: ({ opened_on }) => formatDate(opened_on),
-          },
+          ...heldColumns<HeldItem>(open),
           {
             key: "closed",
             label: "Durum",

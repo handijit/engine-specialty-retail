@@ -59,6 +59,8 @@ What somebody who knows no computers gets wrong, on every screen: it is asked ab
 - "Önceki günü kopyala" fills only the prices that are empty, and says when there are none.
 - The question window is app-kit 8.31's: "Düzelt" is the main button and goes back to the field, "Evet, yine de" writes.
 - An invoice is named on the line of what it was cut for, "Satış … · Fatura …"; it has a line of its own only when the sale was paid at the till.
+- The package is larger, the data process 162 kB and the screens 156 kB gzip: the questions, records taken back in their
+  place, debts by hand, the tabs and the bottom bar are what it grew by.
 - app-kit 8.35 (react 19.2), report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
   domain-treasury 3.21, domain-commercial-document 2.32.
 - Lists tell the job, the money and the phone without opening the record; a long note wraps in its cell.

@@ -15,7 +15,6 @@ type RegisterLine = CartLine & {
   readonly isMedicine: boolean;
   readonly gold: {
     readonly bullionTotal: number;
-    readonly fineTotal: number;
     readonly vatBase?: number;
   } | null;
 };
