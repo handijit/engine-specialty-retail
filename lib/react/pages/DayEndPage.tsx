@@ -4,6 +4,7 @@ import {
   ListPage,
   useNavigation,
   useTabState,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { CashClosePort } from "@handijitcom/domain-treasury/react";
 import { CashCloseWizard } from "@handijitcom/domain-treasury/react";
@@ -17,6 +18,8 @@ import {
   formatDate,
   formatMoney,
   Input,
+  UISize,
+  UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
@@ -316,14 +319,17 @@ const DayEndList = ({ frame }: { readonly frame: Frame }): ReactElement => {
         {...(last === undefined
           ? {}
           : {
-              secondaryActions: [
-                {
-                  label: "Son gün sonunu geri al",
-                  isWrite: true,
-                  isDisabled: isBusy,
-                  onClick: () => setReopened(last),
-                },
-              ],
+              actions: (
+                <WriteButton
+                  type="button"
+                  variant={UIVariant.SECONDARY}
+                  size={UISize.MEDIUM}
+                  disabled={isBusy}
+                  onClick={() => setReopened(last)}
+                >
+                  Son gün sonunu geri al
+                </WriteButton>
+              ),
             })}
         search={{
           value: search,
