@@ -453,7 +453,7 @@ const SCREENS: readonly Screen[] = [
     name: "Taslak reçete",
     open: steps(at("Reçeteler"), row(/Hasan Çelik/), tab(/^İlaçlar/)),
     tabs: ["İlaçlar", "Bilgiler"],
-    dialogs: [dialog("Tamamla"), dialog("İlaç ekle")],
+    dialogs: [dialog("İlaç ekle"), dialog("Tamamla")],
   },
   {
     name: "Tamamlanan reçete",
