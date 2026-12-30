@@ -369,7 +369,7 @@ describe("an invoice", () => {
       const draft = draftOf(shop, given, "return");
       const { number } = issue(shop, draft);
       expect(
-        shop.call("outputs.render", { output: "invoice", record: draft })
+        shop.call("outputs.render", { output: "invoice", record: draft.id })
       ).toMatchObject({ fileName: { document: "İade faturası" } });
       const { document, related } = invoiceOf(shop, draft);
       expect(document).toMatchObject({
