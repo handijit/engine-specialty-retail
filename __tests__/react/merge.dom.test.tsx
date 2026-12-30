@@ -11,7 +11,8 @@ const menu = async (name: string): Promise<void> => {
   await settled();
 };
 
-it("takes a merge back from the menu, and its message goes with it", async () => {
+/** Two cards of one person, the first of them on its page. */
+const openTwins = async (): Promise<ReturnType<typeof openShop>> => {
   const shop = openShop();
   for (const name of ["Ayşe Yılmaz", "Ayşe Yılmz"])
     shop.save("party.contact", {
@@ -27,6 +28,21 @@ it("takes a merge back from the menu, and its message goes with it", async () =>
   );
   fireEvent.click(row as HTMLElement);
   await settled();
+  return shop;
+};
+
+it("leaves no merge window over the card once the other one was opened from it", async () => {
+  await openTwins();
+  await menu("Birleştir");
+  const dialog = within(await screen.findByTestId("merge-dialog"));
+  fireEvent.click(await dialog.findByRole("button", { name: "Ayşe Yılmz" }));
+  await settled();
+  await press("button", "Ayşe Yılmaz");
+  expect(screen.queryByTestId("merge-dialog")).toBeNull();
+});
+
+it("takes a merge back from the menu, and its message goes with it", async () => {
+  const shop = await openTwins();
   await menu("Birleştir");
   const dialog = within(await screen.findByRole("dialog"));
   // The card with the same phone is offered; it is the one that closes.

@@ -71,6 +71,7 @@ What somebody who knows no computers gets wrong, on every screen: it is asked ab
 
 ### Fixed
 
+- The merge window no longer waits over the card after the record that looks the same was opened from it.
 - A month of prescriptions with only visit fees, nothing of it the institution's to pay, is billed instead of ending in a
   database error.
 - A long customer name on the 80 mm receipt breaks inside the paper; it ran off it and was cut (domain-pos 1.3.2).

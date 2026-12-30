@@ -205,6 +205,7 @@ const MergeDialog = ({
                 const { kind } = (found.data ?? []).find(
                   (card) => card.id === id
                 ) as Card;
+                onClose();
                 navigation.navigate(personPage(id, kind, suppliers));
               }}
               onUse={setOther}
