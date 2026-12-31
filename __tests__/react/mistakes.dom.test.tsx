@@ -46,8 +46,9 @@ it("pays with Enter, and asks in the window whose debt it is", async () => {
   fireEvent.click(await screen.findByRole("option", { name: "Ayşe Yılmaz" }));
   await settled();
   await press("button", "Ödemeyi al");
+  // The amount and its currency never part at a line's end: the space between them is a no-break one.
   expect((await screen.findByTestId("sale-done")).textContent).toContain(
-    "100,00 TL borç yazıldı: Ayşe Yılmaz."
+    "100,00\u00a0TL borç yazıldı: Ayşe Yılmaz."
   );
 });
 
