@@ -36,9 +36,12 @@ it("opens the list of every figure of the bar", async () => {
   await screen.findAllByRole("navigation");
   for (const id of BAR_FIGURES) {
     fireEvent.click(
-      within(screen.getByRole("contentinfo")).getByRole("button", {
-        name: new RegExp(`^Rakam ${id}`, "u"),
-      })
+      within(screen.getByRole("region", { name: "Durum çubuğu" })).getByRole(
+        "button",
+        {
+          name: new RegExp(`^Rakam ${id}`, "u"),
+        }
+      )
     );
     await settled();
     const [page, tab] = LISTS[id];
