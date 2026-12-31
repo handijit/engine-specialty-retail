@@ -128,6 +128,22 @@ const suggestSimit: Step = async (page) => {
   await box.waitFor({ state: "hidden" });
   await tab(/^Öneri/)(page);
 };
+/** Only a prescription with something in it is finished: its one box was taken out by a press before. */
+const refillClaim: Step = async (page) => {
+  const complete = page.getByRole("button", { name: "Tamamla", exact: true });
+  const isThere = await complete
+    .waitFor({ timeout: 3_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (isThere) return;
+  await click(page, "İlaç ekle");
+  const box = dialogOf(page);
+  // By hand only what has no data matrix is added.
+  await find(box.getByRole("combobox", { name: /^İlaç/ }), "Simit");
+  await field(box, /^Miktar/).fill("1");
+  await button(box, "Ekle").click();
+  await box.waitFor({ state: "hidden" });
+};
 /** Ticks the row with `text`; a second visit finds it ticked. */
 const tick =
   (text: RegExp): Step =>
@@ -453,7 +469,10 @@ const SCREENS: readonly Screen[] = [
     name: "Taslak reçete",
     open: steps(at("Reçeteler"), row(/Hasan Çelik/), tab(/^İlaçlar/)),
     tabs: ["İlaçlar", "Bilgiler"],
-    dialogs: [dialog("İlaç ekle"), dialog("Tamamla")],
+    dialogs: [
+      dialog("İlaç ekle"),
+      { name: "Tamamla", open: steps(refillClaim, press("Tamamla")) },
+    ],
   },
   {
     name: "Tamamlanan reçete",
