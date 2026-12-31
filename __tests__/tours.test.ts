@@ -29,3 +29,17 @@ it.each([
     menu.map((item) => `${MENU[item].term} word`)
   );
 });
+
+it("a step of a task names its page's tab, whatever tab the page was left on", () => {
+  const [, ...tasks] = toursOf(programWith(ITEMS), []);
+  const unnamed = tasks.flatMap(({ id, steps }) =>
+    steps
+      .filter(
+        ({ route }) =>
+          route !== undefined && route.view !== "today" && !("tab" in route)
+      )
+      .map((step) => `${id}: ${step.id}`)
+  );
+  expect(tasks.length).toBeGreaterThan(5);
+  expect(unnamed).toEqual([]);
+});

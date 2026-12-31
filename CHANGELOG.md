@@ -71,6 +71,7 @@ What somebody who knows no computers gets wrong, on every screen: it is asked ab
 
 ### Fixed
 
+- A guided tour shows every step also when its page was left open on another tab; the step was skipped.
 - The merge window no longer waits over the card after the record that looks the same was opened from it.
 - A month of prescriptions with only visit fees, nothing of it the institution's to pay, is billed instead of ending in a
   database error.

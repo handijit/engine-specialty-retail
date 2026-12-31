@@ -90,7 +90,10 @@ const generalTour = ({ menu, term }: Program): Tour => ({
   ],
 });
 
-/** The tours of the tasks, each with the module its screens belong to. */
+/**
+ * The tours of the tasks, each with the module its screens belong to. A step names its page's
+ * tab: a page open behind comes back on the tab it was left on.
+ */
 const taskTours = (
   title: (item: MenuItemId) => string
 ): readonly (Tour & { readonly module: string })[] => [
@@ -106,7 +109,7 @@ const taskTours = (
         title: "Ürünleri okutun",
         content:
           "Barkodu okutun ya da ürünün adını yazıp Enter'a basın. Satırı açınca miktarı, fiyatı ve iskontoyu değiştirirsiniz.",
-        route: { view: "till" },
+        route: { view: "till", tab: "register" },
       },
       {
         id: "pay",
@@ -114,7 +117,7 @@ const taskTours = (
         title: "Ödemeyi alın",
         content:
           "Nakit için F8'e, kredi kartı için F9'a basın. Ödeme ikiye bölünecekse ödeme penceresinde Ödeme ekle'yi kullanın.",
-        route: { view: "till" },
+        route: { view: "till", tab: "register" },
       },
       {
         id: "print",
@@ -138,7 +141,7 @@ const taskTours = (
         title: "Veresiye yazın",
         content:
           "Ürünleri okutun, müşteriyi seçin ve F10'a basın. Müşteri yeniyse Yeni müşteri ile oradan eklersiniz.",
-        route: { view: "till" },
+        route: { view: "till", tab: "register" },
       },
       {
         id: "debtors",
@@ -170,7 +173,7 @@ const taskTours = (
         title: "Mal kabulü başlatın",
         content:
           "Tedarikçiyi seçin. e-Fatura dosyasını verirseniz ürünler ve fiyatlar kendiliğinden gelir; elle de yazabilirsiniz.",
-        route: { view: "receivings" },
+        route: { view: "receivings", tab: "draft" },
       },
       {
         id: "count",
@@ -226,7 +229,7 @@ const taskTours = (
         title: "Öneriden sipariş oluşturun",
         content:
           "Azalan ürünler tedarikçisine göre ayrılmış gelir. Miktarları değiştirebilirsiniz; her tedarikçiye ayrı sipariş açılır.",
-        route: { view: "replenish" },
+        route: { view: "replenish", tab: "suggestion" },
       },
       {
         id: "orders",
