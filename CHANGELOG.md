@@ -4,6 +4,13 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- A long name or description takes a second line in an account's movements, and the card payments still to come: the
+  amounts beside it no longer leave the window at 1280 pixels.
+
 ## [1.1.0] - 2026-12-31
 
 What somebody who knows no computers gets wrong, on every screen: it is asked about, said, or put right in its place.

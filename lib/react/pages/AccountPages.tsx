@@ -490,7 +490,9 @@ const PendingTable = ({
               valueDate === null ? "–" : formatDate(valueDate),
           },
           {
+            // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
             key: "text",
+            isWrapped: true,
             label: "Açıklama",
             render: ({ description }) => description || "",
           },
@@ -664,7 +666,9 @@ const AccountPage: FC<{ readonly id: string }> = ({ id }) => {
                           `${kindLabel}${isTakenBack ? " (geri alındı)" : ""}`,
                       },
                       {
+                        // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
                         key: "text",
+                        isWrapped: true,
                         label: "Açıklama",
                         render: ({ description, party }) =>
                           [party, description].filter(Boolean).join(" · ") ||
