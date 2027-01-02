@@ -371,6 +371,7 @@ const SupplierReturnPage: FC = () => {
                     columns={readColumns<Picked>("page", [
                       {
                         key: "name",
+                        isWrapped: true,
                         label: "Ürün",
                         isAlwaysVisible: true,
                         render: ({ name }) => name,
@@ -581,6 +582,7 @@ const ReturnListsPage: FC = () => {
               },
               {
                 key: "supplier",
+                isWrapped: true,
                 label: term("supplier"),
                 isAlwaysVisible: true,
                 render: ({ supplier, supplier_name }) => (
@@ -799,6 +801,7 @@ const ReturnListPage: FC<{ readonly id: string }> = ({ id }) => {
                       [
                         {
                           key: "name",
+                          isWrapped: true,
                           label: "Ürün",
                           isAlwaysVisible: true,
                           render: ({ name, product }) => (

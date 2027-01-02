@@ -259,6 +259,7 @@ const ClaimList = ({
               },
               {
                 key: "patient",
+                isWrapped: true,
                 label: "Hasta",
                 isAlwaysVisible: true,
                 render: ({ patient, patient_name }) => (
@@ -267,6 +268,7 @@ const ClaimList = ({
               },
               {
                 key: "institution",
+                isWrapped: true,
                 label: "Kurum",
                 render: ({ institution, institution_name }) => (
                   <Link
@@ -1324,6 +1326,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
                       [
                         {
                           key: "name",
+                          isWrapped: true,
                           label: "İlaç",
                           isAlwaysVisible: true,
                           render: ({ isEquivalent, name }) =>
@@ -1371,6 +1374,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
                           ? [
                               {
                                 key: "institution",
+                                isWrapped: true,
                                 label: "Kurum",
                                 isMoney: true,
                                 render: ({ institution }: Line) =>
@@ -1378,6 +1382,7 @@ const ClaimPage: FC<{ readonly id: string }> = ({ id }) => {
                               },
                               {
                                 key: "patient",
+                                isWrapped: true,
                                 label: "Hasta",
                                 isMoney: true,
                                 render: ({ patient }: Line) =>

@@ -573,6 +573,7 @@ const Shortages = ({ frame, onChanged }: TabProps): ReactElement => {
             [
               {
                 key: "product",
+                isWrapped: true,
                 label: "Ürün",
                 isAlwaysVisible: true,
                 render: ({ product, product_name }) => (
@@ -711,6 +712,7 @@ const Orders = ({
         columns={readColumns<Order>("final", [
           {
             key: "supplier",
+            isWrapped: true,
             label: term("supplier"),
             isAlwaysVisible: true,
             render: ({ party_name, supplier }) => (
@@ -719,6 +721,7 @@ const Orders = ({
           },
           {
             key: "contents",
+            isWrapped: true,
             label: "Ürünler",
             render: ({ contents }) => contents,
           },

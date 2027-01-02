@@ -4,12 +4,17 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package follows
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.1] - 2027-01-02
+
+### Changed
+
+- Needs app-kit 8.40.1, ui 4.36.3, domain-treasury 3.21.2 and domain-commercial-document 2.32.2.
 
 ### Fixed
 
-- A long name or description takes a second line in an account's movements, and the card payments still to come: the
-  amounts beside it no longer leave the window at 1280 pixels.
+- A long name, description or list of products takes a second line in every list and record with amounts: products,
+  labels, goods received, purchase terms, orders, sales, repairs, prescriptions, people, suppliers, institutions, counts,
+  an account's movements and the card payments still to come. At 1280 pixels the amounts beside it stay in the window.
 
 ## [1.1.0] - 2026-12-31
 

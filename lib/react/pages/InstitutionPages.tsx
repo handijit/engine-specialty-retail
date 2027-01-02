@@ -108,6 +108,7 @@ const InstitutionsPage: FC = () => {
           columns={inCells([
             {
               key: "name",
+              isWrapped: true,
               label: "Kurum",
               isAlwaysVisible: true,
               render: ({ name }) => name,

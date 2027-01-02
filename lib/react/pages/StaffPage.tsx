@@ -110,6 +110,7 @@ const EmployeeList = ({
             [
               {
                 key: "name",
+                isWrapped: true,
                 label: "Ad",
                 isAlwaysVisible: true,
                 render: ({ name }) => name,

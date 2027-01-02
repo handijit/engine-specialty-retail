@@ -745,6 +745,7 @@ const ProductPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       columns={readColumns<Equivalent>("computed", [
                         {
                           key: "name",
+                          isWrapped: true,
                           label: "Ürün",
                           isAlwaysVisible: true,
                           render: ({ name, productId }) => (

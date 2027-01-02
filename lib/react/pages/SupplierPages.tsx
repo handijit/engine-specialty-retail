@@ -135,6 +135,7 @@ const SuppliersPage: FC = () => {
           columns={inCells([
             {
               key: "name",
+              isWrapped: true,
               label: term("supplier"),
               isAlwaysVisible: true,
               render: ({ name }) => name,
@@ -155,6 +156,7 @@ const SuppliersPage: FC = () => {
             },
             {
               key: "last_work",
+              isWrapped: true,
               label: "Son gelen mal",
               readOnly: "computed",
               render: ({ last_work }) => last_work,
@@ -263,6 +265,7 @@ const TermsTable = ({
           [
             {
               key: "product",
+              isWrapped: true,
               label: "Ürün",
               isAlwaysVisible: true,
               render: ({ product, product_name }) => (
@@ -276,6 +279,7 @@ const TermsTable = ({
               ? [
                   {
                     key: "supplier",
+                    isWrapped: true,
                     label: term("supplier"),
                     render: ({ supplier: id, supplier_name }: Term) => (
                       <Reference
@@ -676,6 +680,7 @@ const SupplierPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                     },
                     {
                       key: "contents",
+                      isWrapped: true,
                       label: "Ürünler",
                       render: ({ contents }) => contents,
                     },

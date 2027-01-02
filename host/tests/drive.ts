@@ -148,3 +148,27 @@ export const inDays = (count: number): string =>
   new Date(Date.now() + count * 86_400_000).toLocaleDateString("sv-SE", {
     timeZone: "Europe/Istanbul",
   });
+
+export type Row = Readonly<Record<string, unknown>>;
+
+/** Asks the program what its own screens ask; a refusal fails the test with its sentence. */
+export const ask = async (
+  page: Page,
+  channel: string,
+  input: object = {}
+): Promise<Row> => {
+  const answer = await page.evaluate(
+    (asked) =>
+      (
+        window as unknown as {
+          desktop: {
+            invoke: Record<string, (request: unknown) => Promise<unknown>>;
+          };
+        }
+      ).desktop.invoke["program:invoke"]?.(asked) as Promise<Row>,
+    { channel, input }
+  );
+  if (answer["ok"] === false)
+    throw new Error(`${channel}: ${JSON.stringify(answer)}`);
+  return (answer["row"] ?? answer["value"] ?? answer) as Row;
+};

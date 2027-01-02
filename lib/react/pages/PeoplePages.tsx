@@ -184,6 +184,7 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
   const columns: ComponentProps<typeof DataTable<Person>>["columns"] = [
     {
       key: "name",
+      isWrapped: true,
       label: "Ad",
       isAlwaysVisible: true,
       render: ({ name }) => name,
@@ -253,6 +254,7 @@ const PersonList = ({ frame, tab }: ListProps): ReactElement => {
     // What it was is as long as its products: after the figures, which are read at a glance.
     {
       key: "last_work",
+      isWrapped: true,
       label: "Son alışveriş",
       readOnly: "computed",
       render: ({ last_work }) => last_work,
@@ -396,6 +398,7 @@ const ReportList = ({ frame }: { readonly frame: Frame }): ReactElement => {
           [
             {
               key: "patient",
+              isWrapped: true,
               label: "Hasta",
               isAlwaysVisible: true,
               render: ({ patient, patient_name }) => (
@@ -493,6 +496,7 @@ const SalesTab = ({ person }: { readonly person: string }): ReactElement => {
           },
           {
             key: "contents",
+            isWrapped: true,
             label: "Ürünler",
             render: ({ contents }) => contents,
           },
@@ -571,6 +575,7 @@ const ClaimsTab = ({ person }: { readonly person: string }): ReactElement => {
           },
           {
             key: "institution",
+            isWrapped: true,
             label: "Kurum",
             render: ({ institution, institution_name }) => (
               <Link

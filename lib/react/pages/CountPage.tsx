@@ -141,6 +141,7 @@ const LineTable = ({
       columns={readColumns<Line>("computed", [
         {
           key: "name",
+          isWrapped: true,
           label: "Ürün",
           isAlwaysVisible: true,
           render: ({ name, product }) => (
@@ -481,6 +482,7 @@ const CountPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             columns={readColumns<Reading>("log", [
               {
                 key: "name",
+                isWrapped: true,
                 label: "Ürün",
                 isAlwaysVisible: true,
                 render: ({ name, product }) => (

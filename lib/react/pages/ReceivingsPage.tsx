@@ -227,6 +227,7 @@ const Deliveries = ({
         columns={readColumns<Receiving>("final", [
           {
             key: "supplier",
+            isWrapped: true,
             label: term("supplier"),
             isAlwaysVisible: true,
             render: ({ supplier, supplier_name }) => (
@@ -235,6 +236,7 @@ const Deliveries = ({
           },
           {
             key: "contents",
+            isWrapped: true,
             label: "Ürünler",
             render: ({ contents }) => contents,
           },

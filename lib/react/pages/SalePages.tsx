@@ -146,6 +146,7 @@ const useSaleColumns = (
       : [
           {
             key: "contact",
+            isWrapped: true,
             label: term("customer"),
             render: ({ contact, contact_name }: SaleRow) =>
               contact === null ? (
@@ -160,6 +161,7 @@ const useSaleColumns = (
         ]),
     {
       key: "contents",
+      isWrapped: true,
       label: "Ürünler",
       render: ({ contents }) => contents,
     },
@@ -275,6 +277,7 @@ const SaleList = ({
 const lineColumns: ComponentProps<typeof DataTable<RegisterLine>>["columns"] = [
   {
     key: "name",
+    isWrapped: true,
     label: "Ürün",
     isAlwaysVisible: true,
     render: ({ detail, name }) => (
@@ -948,6 +951,7 @@ const ReturnPage: FC<{
             },
             {
               key: "customer",
+              isWrapped: true,
               label: "Kime",
               render: ({ customerName }) => customerName || "",
             },

@@ -1,5 +1,5 @@
 // Every table on the smallest window (1280×720): its last column of money stands inside the box the
-// table is seen in, also beside a long description, and no amount is cut. `LOOK=<folder>` keeps a
+// table is seen in, also beside long names and descriptions, and no amount is cut. `LOOK=<folder>` keeps a
 // picture of every screen walked.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -7,15 +7,62 @@ import { join } from "node:path";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { ask, menu, openRow, tab } from "./drive";
+import type { Row } from "./drive";
 import { launchHost, passFirstStart, test } from "./launch";
 
 const OUT = process.env["LOOK"];
 const LONG =
   "Geçen aydan kalan iki parça ürünün farkı, müşteriyle telefonda konuşulup anlaşıldı";
 
+const NAME = "Küçükosmanoğulları Yedek Parça Sanayi ve Ticaret Limited Şirketi";
+/** The columns whose words have no end: whoever it is, whatever was sold or came in. */
+const NAMED =
+  "^(Ad|İstenen işlem|Not|Neden|Müşteri|Hasta|Kime|Kimden|Kişi|Firma|Kurum|Tedarikçi|Toptancı|Depo|Atölye|Ürün|Ürünler|İlaç|Belge|Kampanya|Son alışveriş|Son gelen mal|Ne sayılıyor|Ölçen|Görev)$";
+/** Seven digits before the comma. */
+const AMOUNT = 123_456_789;
+
+/**
+ * Writes long words into those columns of the tables on view, and seven digits into their amounts.
+ * An account's statement decides by its words which of them wrap: it is measured with saved ones.
+ */
+const fill = (page: Page): Promise<void> =>
+  page.evaluate(
+    ({ long, name, named }) => {
+      for (const table of document.querySelectorAll("table")) {
+        if (
+          !table.checkVisibility() ||
+          table.getAttribute("aria-label") === "Hesap dökümü"
+        )
+          continue;
+        const heads = [...table.querySelectorAll("thead tr:last-child > *")];
+        for (const row of [
+          ...table.querySelectorAll<HTMLTableRowElement>("tbody tr"),
+        ].slice(0, 30)) {
+          if (row.cells.length !== heads.length) continue;
+          for (const [at, cell] of [...row.cells].entries()) {
+            const text = document
+              .createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+              .nextNode();
+            const said = text?.nodeValue ?? "";
+            if (text === null) continue;
+            const label = heads[at]?.textContent.trim() ?? "";
+            if (/^-?\d[\d.]*,\d\d\sTL/u.test(said))
+              text.nodeValue = said.replace(/\d[\d.]*,\d\d/u, "1.234.567,89");
+            // A count under such a heading ("3 çeşit") stays one.
+            else if (/^\d/u.test(said)) continue;
+            else if (label.startsWith("Açıklama")) text.nodeValue = long;
+            else if (new RegExp(named, "u").test(label)) text.nodeValue = name;
+          }
+        }
+      }
+    },
+    { long: LONG, name: NAME, named: NAMED }
+  );
+
 /** What stands outside, as "Hesap dökümü: Bakiye +42 px". */
 const outside = (page: Page): Promise<string[]> =>
-  page.evaluate((long) => {
+  page.evaluate(() => {
     const money = /\d,\d{2}(?:\s(?:TL|USD|EUR|GBP|g))?(?:\s\p{L}+)?$/u;
     const found: string[] = [];
     for (const table of document.querySelectorAll("table")) {
@@ -24,18 +71,6 @@ const outside = (page: Page): Promise<string[]> =>
       const rows = [
         ...table.querySelectorAll<HTMLTableRowElement>("tbody tr"),
       ].slice(0, 30);
-      const told = heads.findIndex((head) =>
-        /^Açıklama/u.test(head.textContent.trim())
-      );
-      if (told !== -1)
-        for (const row of rows) {
-          const cell = row.cells[told];
-          if (cell === undefined || row.cells.length !== heads.length) continue;
-          const text = document
-            .createTreeWalker(cell, NodeFilter.SHOW_TEXT)
-            .nextNode();
-          if (text !== null) text.nodeValue = long;
-        }
       let box: Element = table;
       while (
         box.parentElement !== null &&
@@ -73,7 +108,7 @@ const outside = (page: Page): Promise<string[]> =>
         found.push(`${name}: a cut amount`);
     }
     return found;
-  }, LONG);
+  });
 
 test("every table shows its last amount at 1280×720", async () => {
   test.setTimeout(25 * 60_000);
@@ -102,6 +137,7 @@ test("every table shows its last amount at 1280×720", async () => {
         ),
       });
     }
+    await fill(page);
     found.push(...(await outside(page)).map((each) => `${place}: ${each}`));
   };
   const close = async (): Promise<void> => {
@@ -210,5 +246,70 @@ test("every table shows its last amount at 1280×720", async () => {
   await app.close();
   expect(count).toBeGreaterThan(20);
   expect(accounts).toBeGreaterThan(2);
+  expect(found).toEqual([]);
+});
+
+test("saved long names leave the amounts of the lists, the till and a statement in sight", async () => {
+  const { app, page } = await launchHost();
+  page.setDefaultTimeout(10_000);
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 720);
+  });
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+  const person = await ask(page, "party.contact:save", {
+    id: null,
+    version: null,
+    name: NAME,
+    kind: "customer",
+    phone: "0532 111 22 33",
+  });
+  for (const description of [LONG, NAME])
+    await ask(page, "party.charge", {
+      contact: person["id"],
+      amount: AMOUNT,
+      description,
+    });
+  await ask(page, "billing.collect", {
+    contact: person["id"],
+    amount: AMOUNT,
+    method: "cash",
+  });
+  const { tills } = (await ask(page, "treasury.session.read")) as {
+    tills: readonly Row[];
+  };
+  await ask(page, "treasury.expense", {
+    account: tills[0]?.["accountId"],
+    amount: AMOUNT,
+    kind: "income",
+    description: LONG,
+  });
+  const content = page
+    .locator(".hd-app-shell__content")
+    .filter({ visible: true });
+  const found: string[] = [];
+  const look = async (where: string, words: string): Promise<void> => {
+    await expect(
+      content.getByRole("row").filter({ hasText: words }).first()
+    ).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({
+      path: test.info().outputPath(`${where}.png`),
+    });
+    found.push(...(await outside(page)).map((each) => `${where}: ${each}`));
+  };
+  await menu(page, "Kişiler");
+  await tab(page, /^Müşteriler/u);
+  await look("list", NAME);
+  await openRow(page, new RegExp(NAME, "u"));
+  await tab(page, /^Hesap dökümü/u);
+  await look("statement", LONG);
+  await expect(
+    content.getByRole("table", { name: "Hesap dökümü" })
+  ).toContainText("1.234.567,89");
+  await menu(page, "Kasa");
+  await tab(page, /^Kasalar/u);
+  await openRow(page, /\d\.\d{3}\.\d{3},\d\d TL/u);
+  await look("till", LONG);
+  await app.close();
   expect(found).toEqual([]);
 });

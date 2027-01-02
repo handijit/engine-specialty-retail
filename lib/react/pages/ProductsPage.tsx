@@ -167,6 +167,7 @@ const ProductList = ({
           [
             {
               key: "name",
+              isWrapped: true,
               label: "Ürün",
               isAlwaysVisible: true,
               render: ({ name }) => name,
@@ -341,6 +342,7 @@ const LabelList = ({ frame, onChanged }: TabProps): ReactElement => {
             selection.column,
             {
               key: "product",
+              isWrapped: true,
               label: "Ürün",
               isAlwaysVisible: true,
               render: ({ product, product_name }) => (
@@ -514,6 +516,7 @@ const ExpiringList = ({ frame, onChanged }: TabProps): ReactElement => {
             selection.column,
             {
               key: "product",
+              isWrapped: true,
               label: "Ürün",
               isAlwaysVisible: true,
               render: ({ name, product }) => (
@@ -661,6 +664,7 @@ const DebtList = ({ frame, onChanged }: TabProps): ReactElement => {
             [
               {
                 key: "contact",
+                isWrapped: true,
                 label: term("customer"),
                 isAlwaysVisible: true,
                 render: ({ contact, contact_name }) => (

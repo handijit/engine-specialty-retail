@@ -217,6 +217,7 @@ const JobList = ({
           [
             {
               key: "contact",
+              isWrapped: true,
               label: "Müşteri",
               isAlwaysVisible: true,
               render: ({ contact, contact_name }) => (
@@ -226,6 +227,7 @@ const JobList = ({
             { key: "piece", label: "Ürün", render: ({ piece }) => piece },
             {
               key: "wanted",
+              isWrapped: true,
               label: "İstenen işlem",
               render: ({ wanted }) => wanted ?? "",
             },
@@ -260,6 +262,7 @@ const JobList = ({
             },
             {
               key: "workshop",
+              isWrapped: true,
               label: "Atölye",
               render: ({ workshop, workshop_name }) => (
                 <Link view="supplier" id={workshop} text={workshop_name} />

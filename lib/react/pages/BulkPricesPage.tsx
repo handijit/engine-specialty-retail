@@ -80,6 +80,7 @@ const ChangeTable = ({
         ...first,
         {
           key: "name",
+          isWrapped: true,
           label: "Ürün",
           isAlwaysVisible: true,
           render: ({ name, product }) => (

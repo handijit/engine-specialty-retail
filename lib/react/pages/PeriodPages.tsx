@@ -130,6 +130,7 @@ const PeriodTable = ({
           ? [
               {
                 key: "institution",
+                isWrapped: true,
                 label: "Kurum",
                 isAlwaysVisible: true,
                 render: ({ institution: id, institution_name }: Period) => (
@@ -768,6 +769,7 @@ const PeriodPage: FC<{ readonly id: string }> = ({ id }) => {
                     },
                     {
                       key: "patient",
+                      isWrapped: true,
                       label: "Hasta",
                       render: ({ patient_name }) => patient_name,
                     },

@@ -64,7 +64,12 @@ const invoiceTable = (
         <Reference text={party_name} onOpen={open("person", contact)} />
       ),
     },
-    { key: "contents", label: "Ürünler", render: ({ contents }) => contents },
+    {
+      key: "contents",
+      isWrapped: true,
+      label: "Ürünler",
+      render: ({ contents }) => contents,
+    },
     of("payable"),
     {
       ...of("open_amount"),

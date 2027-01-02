@@ -21,6 +21,7 @@ const heldColumns = <Each extends HeldRow>(
 ): readonly DataTableColumn<Each>[] => [
   {
     key: "product",
+    isWrapped: true,
     label: "Ürün",
     isAlwaysVisible: true,
     render: ({ product, product_name }) => (

@@ -171,6 +171,7 @@ const UnitList = ({
               },
               {
                 key: "product",
+                isWrapped: true,
                 label: "Ürün",
                 isAlwaysVisible: true,
                 // The name opens the piece itself; its model is a click further, on the piece's page.

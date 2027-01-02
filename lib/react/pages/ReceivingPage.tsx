@@ -893,6 +893,7 @@ const ReceivingPage: FC<{ readonly id: string; readonly tab?: string }> = ({
             columns={readColumns<Reading>("log", [
               {
                 key: "name",
+                isWrapped: true,
                 label: "Ürün",
                 isAlwaysVisible: true,
                 render: ({ name, product }) => (
@@ -1039,6 +1040,7 @@ const ReceivingPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       [
                         {
                           key: "name",
+                          isWrapped: true,
                           label: "Ürün",
                           isAlwaysVisible: true,
                           render: ({ name, product }) => (
@@ -1180,6 +1182,7 @@ const ReceivingPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       columns={readColumns<Extra>("computed", [
                         {
                           key: "name",
+                          isWrapped: true,
                           label: "Ürün",
                           isAlwaysVisible: true,
                           render: ({ name, product }) => (
